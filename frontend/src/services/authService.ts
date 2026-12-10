@@ -1,0 +1,22 @@
+import { apiRequest } from "./api";
+
+export interface AuthUser {
+	id: number;
+	nombre: string;
+	username: string;
+	rol: string;
+	activo: boolean;
+	autenticado: boolean;
+}
+
+export function getCurrentUser() {
+	return apiRequest<AuthUser>("/auth/me");
+}
+
+export function login(username: string, password: string) {
+	return apiRequest<AuthUser>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+}
+
+export async function logout() {
+	await apiRequest<void>("/auth/logout", { method: "POST" });
+}

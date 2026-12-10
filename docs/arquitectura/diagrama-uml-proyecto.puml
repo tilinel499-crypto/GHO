@@ -1,0 +1,362 @@
+@startuml
+title Plataforma de Trazabilidad HDO - arquitectura y modelo de entidades
+left to right direction
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+package "Frontend React" as FE {
+  class AppRoutes <<rutas>>
+  class LoginPage <<pantalla>>
+  class DiscosPage <<pantalla>>
+  class SectionPage <<pantallas operativas>>
+  class AuthContext <<sesion>> {
+    user
+    loading
+    signIn()
+    signOut()
+  }
+  class OperationsContext <<demo local>> {
+    OperationsData
+    localStorage
+  }
+  class ApiClient <<HTTP + CSRF>> {
+    apiRequest()
+    fetchDisks()
+    createDisk()
+    updateDisk()
+  }
+  class AuthService <<HTTP>> {
+    getCurrentUser()
+    login()
+    logout()
+  }
+  class RevisionCapturePage <<pantalla local>>
+
+  AppRoutes --> LoginPage
+  AppRoutes --> DiscosPage
+  AppRoutes --> SectionPage
+  LoginPage --> AuthContext
+  AuthContext --> AuthService
+  DiscosPage --> ApiClient : inventario persistente
+  DiscosPage --> OperationsContext : estado de vista/historial local
+  SectionPage --> OperationsContext : incidencias y operaciones demo
+  RevisionCapturePage --> OperationsContext : captura local; backend incompleto
+}
+
+package "Backend Spring Boot / REST" as API {
+  class AutenticacionController <</api/auth>> {
+    GET /csrf
+    POST /bootstrap-admin
+    POST /login
+    GET /me
+    POST /logout
+  }
+  class DiscoController <</api/discos>> {
+    GET /
+    GET /{id}
+    POST /
+    PUT /{id}
+    DELETE /{id}
+  }
+  class IncidenciaController <</api/incidencias>> {
+    GET /
+    GET /{id}
+    GET /por-activo
+    POST /
+    PATCH /{id}/estado
+  }
+  class OrdenTrabajoController <</api/ordenes-trabajo>> {
+    GET /
+    GET /{id}
+    POST /
+    PATCH /{id}/estado
+  }
+  class UsuarioController <</api/usuarios>> {
+    GET /
+    POST /
+    PATCH /{id}/activo
+  }
+  interface DiscoService
+  class DiscoServiceImpl
+  interface IncidenciaService
+  class IncidenciaServiceImpl
+  interface OrdenTrabajoService
+  class OrdenTrabajoServiceImpl
+  interface UsuarioService
+  class UsuarioServiceImpl
+  class RepositoriosJPA <<Spring Data>>
+  class ApiSecurityConfig <<seguridad>> {
+    sesion HTTP
+    CSRF cookie
+    CORS
+    method security
+  }
+  class UsuarioUserDetailsService <<UserDetailsService>>
+  class AuthenticationManager <<Spring Security>>
+  class BCryptPasswordEncoder <<hash de contrasenas>>
+  class RevisionController <<vacio>>
+  interface RevisionService <<vacia>>
+  class RevisionServiceImpl <<vacia>>
+
+  DiscoController --> DiscoService
+  DiscoService <|.. DiscoServiceImpl
+  DiscoServiceImpl --> RepositoriosJPA
+  IncidenciaController --> IncidenciaService
+  IncidenciaService <|.. IncidenciaServiceImpl
+  IncidenciaServiceImpl --> RepositoriosJPA
+  OrdenTrabajoController --> OrdenTrabajoService
+  OrdenTrabajoService <|.. OrdenTrabajoServiceImpl
+  OrdenTrabajoServiceImpl --> RepositoriosJPA
+  UsuarioController --> UsuarioService
+  UsuarioService <|.. UsuarioServiceImpl
+  UsuarioServiceImpl --> RepositoriosJPA
+  AutenticacionController --> UsuarioService
+  AutenticacionController --> AuthenticationManager
+  AuthenticationManager --> UsuarioUserDetailsService
+  UsuarioUserDetailsService --> RepositoriosJPA
+  ApiSecurityConfig --> AuthenticationManager
+  ApiSecurityConfig --> BCryptPasswordEncoder
+  RevisionController --> RevisionService
+  RevisionService <|.. RevisionServiceImpl
+}
+
+ApiClient --> DiscoController : /api/discos
+AuthService --> AutenticacionController : /api/auth
+SectionPage ..> IncidenciaController : API disponible; pantalla aun local
+SectionPage ..> OrdenTrabajoController : API disponible; pantalla aun local
+RevisionCapturePage ..> RevisionController : API aun no implementada
+
+package "Entidades JPA persistentes" as JPA {
+  class Terminal <<@Entity>> {
+    id: Long
+    nombre: String
+    ubicacion: String
+    estado: String
+    activo: boolean
+    fechaCreacion: LocalDateTime
+  }
+
+  class Unidad <<@Entity>> {
+    id: Long
+    clave: String
+    nombre: String
+    estado: String
+    activo: boolean
+    fechaCreacion: LocalDateTime
+    terminal: Terminal
+  }
+
+  class Disco <<@Entity>> {
+    id: Long
+    clave: String
+    numeroSerie: String
+    marca: String
+    modelo: String
+    capacidadGb: Integer
+    estado: String
+    fechaInstalacion: LocalDate
+    fechaUltimaRevision: LocalDate
+    fechaProximaRevision: LocalDate
+    periodoRevisionDias: Integer
+    activo: boolean
+    observaciones: String
+    unidadActual: Unidad
+    terminalActual: Terminal
+    fechaCreacion: LocalDateTime
+    fechaActualizacion: LocalDateTime
+    unidadClave: String
+    terminalNombre: String
+    edificio: String
+    cuarto: String
+    rack: String
+    grabador: String
+    bahia: String
+    fechaCompra: LocalDate
+    fechaGarantia: LocalDate
+    vidaUtilAnios: Integer
+    fechaRetiro: LocalDate
+    motivoRetiro: String
+    temperaturaC: Integer
+    horasUso: Long
+    estadoSmart: String
+    sectoresDanados: Integer
+    responsableRevision: String
+    resultadoRevision: String
+    proveedor: String
+    factura: String
+    costoCompra: BigDecimal
+  }
+
+  class Revision <<@Entity>> {
+    id: Long
+    disco: Disco
+    fechaRevision: LocalDate
+    responsable: String
+    resultado: String
+    observaciones: String
+    periodoDias: Integer
+    estadoAnterior: String
+    estadoNuevo: String
+    fechaCreacion: LocalDateTime
+  }
+
+  class Incidencia <<@Entity>> {
+    id: Long
+    disco: Disco [0..1]
+    activoTipo: String
+    activoId: String
+    tipo: String
+    descripcion: String
+    severidad: String
+    fechaReporte: LocalDate
+    estado: String
+    slaHoras: Integer
+    fechaCierre: LocalDateTime
+    responsable: String
+    fechaCreacion: LocalDateTime
+  }
+
+  class HistorialTrazabilidad <<@Entity>> {
+    id: Long
+    disco: Disco
+    accion: String
+    descripcion: String
+    fecha: LocalDateTime
+    usuario: String
+    entidadRelacionada: String
+  }
+
+  class OrdenTrabajo <<@Entity>> {
+    id: Long
+    titulo: String
+    activo: String
+    activoTipo: String
+    terminal: String
+    responsable: String
+    prioridad: String
+    estado: String
+    fecha: LocalDate
+    vencimiento: LocalDate
+    fechaCreacion: LocalDateTime
+    fechaCierre: LocalDateTime
+  }
+
+  class EventoOperativo <<@Entity>> {
+    id: Long
+    entidadTipo: String
+    entidadId: String
+    accion: String
+    usuario: String
+    valorAnterior: String
+    valorNuevo: String
+    nota: String
+    fecha: LocalDateTime
+  }
+
+  class Rol <<@Entity>> {
+    id: Long
+    nombre: String
+    descripcion: String
+  }
+
+  class Usuario <<@Entity>> {
+    id: Long
+    nombre: String
+    username: String
+    password: String
+    rol: Rol
+    activo: boolean
+    fechaCreacion: LocalDateTime
+  }
+
+  Terminal "1" o-- "0..*" Unidad : contiene
+  Terminal "1" o-- "0..*" Disco : terminalActual
+  Unidad "0..1" o-- "0..*" Disco : unidadActual
+  Disco "1" *-- "0..*" Revision : revisiones
+  Disco "0..1" o-- "0..*" Incidencia : disco
+  Disco "1" *-- "0..*" HistorialTrazabilidad : trazabilidad
+  Rol "1" o-- "0..*" Usuario : asigna
+
+  OrdenTrabajo ..> Disco : referencia texto activo/activoTipo; no FK
+  EventoOperativo ..> OrdenTrabajo : entidadTipo + entidadId; sin FK
+  EventoOperativo ..> Incidencia : entidadTipo + entidadId; sin FK
+}
+
+package "Modelo conceptual sugerido (NO implementado)" as Proposal {
+  class MovimientoDisco <<propuesta>> {
+    id: Long
+    discoId: Long
+    unidadId: Long [0..1]
+    terminalId: Long [0..1]
+    usuarioId: Long
+    fechaInicio: LocalDateTime
+    fechaFin: LocalDateTime [0..1]
+    tipoMovimiento: String
+    observaciones: String
+  }
+
+  class RevisionConUsuario <<propuesta>> {
+    responsable: Usuario
+    hallazgos: String
+    seguimientoRequerido: boolean
+  }
+
+  class IncidenciaConUsuarios <<propuesta>> {
+    reportadaPor: Usuario
+    asignadaA: Usuario [0..1]
+  }
+
+  class OrdenConRelaciones <<propuesta>> {
+    disco: Disco [0..1]
+    terminal: Terminal [0..1]
+    responsable: Usuario
+  }
+
+  Disco "1" -- "0..*" MovimientoDisco
+  Unidad "0..1" -- "0..*" MovimientoDisco
+  Terminal "0..1" -- "0..*" MovimientoDisco
+  Usuario "1" -- "0..*" MovimientoDisco : registra
+  Usuario "1" -- "0..*" RevisionConUsuario : responsable
+  Usuario "1" -- "0..*" IncidenciaConUsuarios : reporta/asignada
+  Disco "1" -- "0..*" IncidenciaConUsuarios : solo si aplica a discos
+  Disco "0..1" -- "0..*" OrdenConRelaciones : cardinalidad por confirmar
+  Terminal "0..1" -- "0..*" OrdenConRelaciones
+  Usuario "1" -- "0..*" OrdenConRelaciones : responsable
+}
+
+note bottom of Proposal
+  Las asociaciones y cardinalidades de esta propuesta deben validarse con el
+  negocio. Actor humano obligatorio es un supuesto; ajustar para procesos auto.
+end note
+
+package "Clases de dominio vacias / pendientes" as Pending {
+  class Auditoria <<pendiente>>
+  class Camara <<pendiente>>
+  class Diagnostico <<pendiente>>
+  class EvidenciaRevision <<pendiente>>
+  class Grabador <<pendiente>>
+  class MovimientoActivo <<pendiente>>
+  class Rack <<pendiente>>
+  class Refaccion <<pendiente>>
+  class ReglaDiagnostico <<pendiente>>
+  class SolicitudReemplazo <<pendiente>>
+}
+
+note bottom of Pending
+  Estos archivos existen, pero no tienen @Entity ni campos implementados.
+  Las pantallas que muestran estos conceptos usan datos locales de demostracion.
+end note
+
+note right of OperationsContext
+  El estado de operaciones se persiste en localStorage.
+  No equivale a persistencia en PostgreSQL.
+end note
+
+note bottom of JPA
+  Persistencia configurada con PostgreSQL.
+  Las relaciones dibujadas corresponden a asociaciones JPA reales.
+  activoTipo/activoId y entidadTipo/entidadId son referencias textuales.
+  DELETE de disco hoy es fisico; la baja logica es una recomendacion pendiente.
+end note
+@enduml

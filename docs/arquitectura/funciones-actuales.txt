@@ -1,0 +1,336 @@
+PLATAFORMA DE TRAZABILIDAD HDO
+Inventario funcional del codigo actual
+Fecha de revision: 2026-10-12
+
+1. RESUMEN
+
+La plataforma tiene un frontend React con pantallas de inventario y operacion, y
+un backend Spring Boot que expone API REST y usa JPA. El frontend conserva un
+contexto de datos de demostracion en localStorage. Discos y autenticacion tienen
+servicios HTTP propios. El backend tambien expone API para incidencias y ordenes,
+pero sus pantallas frontend todavia no la consumen. Revisiones sigue local: su
+controlador, interfaz de servicio e implementacion backend estan vacios.
+
+Flujo arquitectonico:
+Usuario -> React / rutas -> servicios HTTP -> controladores REST -> servicios
+por dominio -> implementaciones Spring -> repositorios JPA -> PostgreSQL.
+
+El frontend usa AuthContext para sesion y OperationsContext para datos de
+demostracion. El backend configura PostgreSQL en application.properties; las
+pruebas usan H2. La ejecucion local del backend tambien depende de tener un JDK
+que soporte Java 25, version declarada en backend/pom.xml.
+
+2. FUNCIONES DISPONIBLES EN EL FRONTEND
+
+Navegacion y acceso:
+- Pagina de bienvenida, inicio de sesion y rutas de operaciones bajo MainLayout.
+- AuthContext consulta la sesion actual, inicia sesion y cierra sesion.
+- Navbar muestra al usuario y ofrece salida de sesion.
+- Las rutas internas usan MainLayout; su acceso depende del estado de autenticacion.
+
+Inventario de discos:
+- Consultar, buscar y filtrar discos por clave, estado y terminal.
+- Registrar y editar fichas de disco, con ubicacion, ciclo de vida, salud SMART,
+  revisiones, proveedor, factura y costo.
+- Mostrar detalle, QR, galeria de fotos y calculo heuristico de riesgo.
+- El modulo carga, crea y actualiza discos usando la API. El retiro y la solicitud
+  de reemplazo que aparecen en la ficha modifican el estado local de demostracion;
+  no deben confundirse con operaciones persistidas en PostgreSQL.
+
+Operaciones y reportes visibles:
+- Dashboard, control corporativo, inteligencia operativa, operaciones de campo e
+  integraciones.
+- Revisiones y calendario de mantenimiento.
+- La captura y el calendario de revisiones son locales; RevisionController,
+  RevisionService y RevisionServiceImpl estan vacios en el backend actual.
+- Alertas por horas de uso, garantia, revisiones vencidas, SMART, sectores danados
+  y temperatura.
+- Incidencias con estado, prioridad, SLA e historial de seguimiento en el modelo
+  local del frontend.
+- Ordenes de trabajo con responsable, prioridad, vencimiento y estado, tambien
+  mantenidas localmente por las pantallas actuales.
+- Reemplazos, movimientos, auditoria, terminales, camaras, grabadores, racks,
+  refacciones, proveedores, documentos y activos complementarios como pantallas
+  de demostracion/contexto local.
+- Exportacion CSV, impresion de reportes, codigos QR y busqueda global.
+- El riesgo del disco se calcula en el frontend con edad, horas, sectores,
+  incidencias y temperatura/SMART; es una heuristica, no un servicio predictivo.
+
+El estado de esos modulos locales se guarda bajo la clave
+gho-trazabilidad-operaciones-demo-v2 en localStorage. Los registros iniciales
+incluyen datos de prueba; no son registros confirmados de PostgreSQL.
+
+3. API REST DEL BACKEND
+
+Autenticacion (/api/auth):
+- GET /csrf: obtiene token CSRF.
+- POST /bootstrap-admin: crea el primer administrador si la clave de bootstrap
+  esta configurada y aun no existen usuarios.
+- POST /login: autentica y crea sesion HTTP.
+- GET /me: devuelve el usuario autenticado.
+- POST /logout: invalida la sesion.
+
+Discos (/api/discos):
+- GET / y GET /{id}: consultar inventario y ficha.
+- POST /: registrar disco.
+- PUT /{id}: actualizar disco.
+- DELETE /{id}: eliminar disco.
+
+Incidencias (/api/incidencias):
+- GET / y GET /{id}: consultar incidencias.
+- GET /por-activo?tipo=...&id=...: filtrar por activo.
+- POST /: registrar incidencia.
+- PATCH /{id}/estado: cambiar estado y registrar seguimiento.
+- PATCH /{id}/sla: configurar o quitar el objetivo opcional de atención.
+- PATCH /{id}/analisis: registrar síntomas, causa sugerida/confirmada y acción
+  correctiva con valores anteriores/nuevos en EventoOperativo.
+- IncidenciaServiceImpl valida prioridad/estado, verifica el disco cuando se
+  proporciona y no asigna SLA predeterminado.
+
+Ordenes de trabajo (/api/ordenes-trabajo):
+- GET / y GET /{id}: consultar ordenes.
+- POST /: crear orden.
+- PATCH /{id}/estado: cambiar estado.
+- OrdenTrabajoServiceImpl valida prioridad/vencimiento, impide reabrir ordenes
+  finalizadas y registra eventos de creacion/cambio de estado.
+
+Usuarios (/api/usuarios):
+- GET /: consultar usuarios.
+- POST /: crear usuario.
+- PATCH /{id}/activo: activar/desactivar usuario.
+
+La seguridad esta implementada en ApiSecurityConfig: sesion HTTP, proteccion CSRF
+con cookie XSRF-TOKEN, CORS para el frontend local y method security.
+UsuarioUserDetailsService carga usuarios activos y sus roles; Spring Security usa
+BCryptPasswordEncoder para codificar/verificar contrasenas. Incidencias y ordenes
+restringen altas/cambios de estado a Administrador, Supervisor o Tecnico. El
+controlador de discos expone CRUD sin restricciones @PreAuthorize propias, asi que
+la autorizacion por operacion debe definirse y endurecerse. DELETE /{id} elimina
+fisicamente el disco; la baja logica es recomendacion, no comportamiento actual.
+
+Servicios concretos:
+- DiscoService / DiscoServiceImpl: consultas y operaciones CRUD de discos.
+- IncidenciaService / IncidenciaServiceImpl: consultas, alta, validacion, cambio
+  de estado y registro de eventos operativos.
+- OrdenTrabajoService / OrdenTrabajoServiceImpl: consultas, alta, validacion,
+  cambio de estado y registro de eventos operativos.
+- UsuarioService / UsuarioServiceImpl: usuarios, asignacion de rol, BCrypt y
+  activacion/desactivacion.
+- RevisionController, RevisionService y RevisionServiceImpl existen como
+  archivos, pero estan vacios; no hay flujo de revisiones persistido en backend.
+
+4. MODELO PERSISTENTE JPA
+
+Entidades que actualmente tienen @Entity y campos implementados:
+
+Terminal
+- id, nombre, ubicacion, estado, activo, fechaCreacion.
+- Tiene unidades y discos cuya terminalActual apunta a esta terminal.
+
+Unidad
+- id, clave, nombre, estado, activo, fechaCreacion.
+- Pertenece opcionalmente a una Terminal; contiene discos por unidadActual.
+
+Disco
+- id, clave, numeroSerie, marca, modelo, capacidadGb, estado, fechaInstalacion,
+  fechaUltimaRevision, fechaProximaRevision, periodoRevisionDias, activo,
+  observaciones, unidadActual, terminalActual, fechaCreacion,
+  fechaActualizacion, unidadClave, terminalNombre, edificio, cuarto, rack,
+  grabador, bahia, fechaCompra, fechaGarantia, vidaUtilAnios, fechaRetiro,
+  motivoRetiro, temperaturaC, horasUso, estadoSmart, sectoresDanados,
+  responsableRevision, resultadoRevision, proveedor, factura y costoCompra.
+- Genera valores predeterminados de estado/salud/uso y actualiza fecha de
+  modificacion mediante callbacks JPA.
+
+Revision
+- id, disco, fechaRevision, responsable, resultado, observaciones, periodoDias,
+  estadoAnterior, estadoNuevo y fechaCreacion.
+
+Incidencia
+- id, disco opcional, activoTipo, activoId, tipo, descripcion, severidad,
+  fechaReporte, estado, slaHoras, fechaCierre, responsable y fechaCreacion.
+- Permite relacionar opcionalmente una incidencia con Disco; activoTipo/activoId
+  tambien sirven como referencia textual a otros activos.
+
+OrdenTrabajo
+- id, titulo, activo, activoTipo, terminal, responsable, prioridad, estado,
+  fecha, vencimiento, fechaCreacion y fechaCierre.
+- activo y activoTipo son referencias textuales, no una FK JPA a Disco.
+
+HistorialTrazabilidad
+- id, disco, accion, descripcion, fecha, usuario y entidadRelacionada.
+
+EventoOperativo
+- id, entidadTipo, entidadId, accion, usuario, valorAnterior, valorNuevo, nota
+  y fecha. Sirve para historial polimorfico; entidadTipo/entidadId son valores,
+  no una FK JPA.
+
+Rol
+- id, nombre y descripcion.
+
+Usuario
+- id, nombre, username, password, rol, activo y fechaCreacion.
+- La contrasena se almacena codificada mediante BCrypt en el servicio de usuarios.
+
+Relaciones persistentes:
+- Terminal 1 a muchos Unidad.
+- Terminal 1 a muchos Disco por terminalActual.
+- Unidad 1 a muchos Disco por unidadActual.
+- Disco 1 a muchos Revision.
+- Disco 1 a muchos Incidencia; el disco puede faltar en una incidencia.
+- Disco 1 a muchos HistorialTrazabilidad.
+- Rol 1 a muchos Usuario.
+- EventoOperativo no tiene FK; asocia eventos por tipo e identificador textual.
+- OrdenTrabajo no tiene FK a Disco; referencia el activo con tipo e identificador.
+
+Decisiones/riesgos observables del modelo actual:
+- Disco conserva ubicacion actual, pero no existe entidad persistente que guarde
+  cada asignacion o traslado anterior.
+- Revision.responsable, Incidencia.responsable, OrdenTrabajo.responsable y los
+  campos usuario de trazabilidad/eventos son texto, no FK a Usuario.
+- OrdenTrabajo.activo/terminal y las referencias polimorficas son texto sin
+  integridad referencial JPA.
+- Disco conserva unidadClave/terminalNombre junto a relaciones opcionales
+  Unidad/Terminal; la API actual guarda esos datos descriptivos y no asigna las
+  asociaciones JPA actuales.
+- Las mediciones tecnicas guardan el valor actual en Disco; no hay historial de
+  diagnosticos persistido.
+
+5. CLASES DE DOMINIO AUN NO IMPLEMENTADAS COMO ENTIDADES
+
+Los siguientes archivos existen bajo entity, pero actualmente son clases vacias
+sin @Entity ni campos: Auditoria, Camara, Diagnostico, EvidenciaRevision,
+Grabador, MovimientoActivo, Rack, Refaccion, ReglaDiagnostico y
+SolicitudReemplazo. Las pantallas/contexto del frontend pueden representar esos
+conceptos, pero esas clases vacias no crean tablas ni persistencia JPA.
+
+6. LIMITES Y SIGUIENTES TRABAJOS
+
+Propuesta conceptual de arquitectura (no implementada):
+- Incorporar MovimientoDisco/AsignacionDisco con disco, unidad y terminal, usuario
+  registrador, tipo, inicio/fin y observaciones; conservar en Disco la ubicacion
+  actual y usar movimientos para reconstruir el historial.
+- Definir si terminal representa ubicacion fisica o sitio donde se registra el
+  movimiento, sin mezclar ambos significados.
+- Evaluar FK a Usuario para responsable/reportante/asignado en revisiones,
+  incidencias, ordenes y movimientos; decidir tambien como se registran procesos
+  automaticos sin usuario humano.
+- Confirmar si incidencias solo son de discos. Si abarcan otros activos, definir
+  validacion formal para activoTipo/activoId. Definir si una orden referencia
+  cero/uno o varios discos y si su terminal debe ser FK.
+- Evaluar entidad Diagnostico para mediciones cambiantes, datos duplicados de
+  ubicacion/responsable, responsabilidades distintas de HistorialTrazabilidad y
+  EventoOperativo, estados controlados y baja logica.
+- Acordar politica uniforme para created_at/updated_at y, donde aplique,
+  created_by/updated_by. No todos los registros necesariamente requieren todos.
+
+Las lineas discontinuas del diagrama identifican esta propuesta; no son cambios
+hechos al esquema. Hay que confirmar alcance, multiplicidades y reglas con la
+empresa antes de implementarla.
+
+- Conectar las pantallas de incidencias y ordenes al backend ya existente.
+- Completar RevisionController/RevisionService/RevisionServiceImpl antes de
+  considerar las revisiones una capacidad persistente.
+- Implementar las entidades/repositorios faltantes para movimientos,
+  reemplazos, evidencia, inventario de refacciones, camaras, grabadores y racks.
+- Decidir y aplicar autorizacion por rol de forma consistente en endpoints.
+- Implementar almacenamiento real de archivos; las referencias de evidencia del
+  frontend son texto local y no son una carga de archivos.
+- Revisar que el contrato de campos JSON del disco permanezca alineado entre DTO,
+  entidad y frontend.
+- Probar la conexion PostgreSQL con credenciales locales y JDK 25.
+
+Este documento describe el codigo fuente inspeccionado, no certifica que el
+backend este actualmente conectado a la base de datos del equipo.
+
+7. EVALUACION CUALITATIVA
+
+Esta valoracion es orientativa; no es una auditoria certificada ni demuestra que
+el sistema funcione en el ambiente de la empresa.
+
+- Arquitectura: bien encaminada. Presentacion, API, servicios, persistencia y
+  motor de base de datos tienen separacion reconocible.
+- Funcionalidad visual: amplia, con inventario, paneles y modulos operativos.
+- Persistencia: parcial. El flujo de discos escribe al backend; varios otros
+  modulos siguen usando estado local. Auth tiene endpoints/servicio, pero debe
+  probarse de extremo a extremo en el ambiente real.
+- Trazabilidad: por consolidar. Hay entidad de historial y eventos, pero el
+  guardado de discos no escribe ahi y las revisiones no tienen backend funcional.
+- Seguridad: hay sesion, CSRF y roles en algunas operaciones; falta verificar y
+  probar permisos para cada endpoint, en especial inventario y administracion.
+
+La prueba DiscoApiIntegrationTests usa H2 y comprueba alta, consulta individual,
+listado, claves/series duplicadas y eliminacion. No prueba edicion, persistencia
+del historial, permisos de usuario ni conexion real a PostgreSQL. H2 da evidencia
+de integracion de API, pero no reemplaza pruebas contra PostgreSQL.
+
+8. HALLAZGO DEL FLUJO ACTUAL DE DISCOS
+
+POST /api/discos y PUT /api/discos/{id} pasan por DiscoController y
+DiscoServiceImpl hacia DiscoRepository. DiscoServiceImpl guarda o actualiza la
+entidad Disco, pero no inyecta ni invoca HistorialTrazabilidadRepository,
+EventoOperativoRepository o un servicio de trazabilidad. HistorialTrazabilidad
+existe como entidad, pero no queda registrado por ese flujo.
+
+Despues de recibir la respuesta, DiscosPage agrega auditoria e historial mediante
+OperationsContext. OperationsContext persiste esos datos en localStorage; por lo
+tanto, los eventos que aparecen ahi no son historial central compartido de
+PostgreSQL ni se garantizan al abrir otro navegador. El alta/edicion del disco si
+se guarda por API, separado de esa bitacora local.
+
+Consecuencia: actualmente no hay una transaccion de negocio que cambie el disco y
+guarde su historial persistente como una sola unidad. La mejora recomendada es
+mover esa responsabilidad a un servicio de Spring transaccional que actualice el
+disco y escriba el evento en la misma transaccion; una falla debe revertir ambos.
+Tambien deben obtenerse el usuario y los valores anterior/nuevo de una fuente
+confiable, no confiar esos datos de auditoria al navegador.
+
+El nombre HistorialTrazabilidad puede reservarse para el recorrido del disco
+(asignaciones, retiro, revisiones); EventoOperativo puede ser la bitacora general
+de incidencias y ordenes. Hay que confirmar esa division para no registrar dos
+veces el mismo cambio. La auditoria de seguridad (accesos, intentos fallidos y
+acciones administrativas) es otra responsabilidad y no debe confundirse con el
+historial de negocio.
+
+9. RUTA RECOMENDADA PARA EL MVP
+
+Etapa 1 - Estabilizar la base:
+- Arrancar con JDK 25 y verificar conexion PostgreSQL con credenciales locales.
+- Revisar esquema/validaciones y probar sesion, CSRF y autorizacion por rol.
+
+Etapa 2 - Cerrar trazabilidad del disco:
+- Completar alta, consulta y edicion; definir reglas de asignacion y retiro.
+- Implementar y persistir revisiones con fecha, responsable, resultado y hallazgos.
+- Guardar movimientos/historial junto con los cambios de negocio en transacciones.
+
+Etapa 3 - Integrar operaciones:
+- Conectar incidencias y ordenes a las APIs ya existentes.
+- Implementar movimientos y reemplazos que formen parte del proceso confirmado.
+- Reemplazar localStorage en los flujos criticos y verificar recuperacion desde
+  una nueva sesion/navegador.
+
+Etapa 4 - Validar y preparar entrega:
+- Ejecutar pruebas funcionales, de autorizacion y contra PostgreSQL.
+- Validar casos de uso con Tecnologias Abordo; preparar datos de prueba, manual
+  de usuario y documentacion tecnica.
+- Registrar limites y modulos que queden para otra etapa.
+
+QR, CSV y reportes que ya funcionan pueden conservarse, pero no deben desplazar
+el cierre de los procesos nucleares. Las alertas dependen de datos actualizados y
+reglas acordadas. El puntaje de riesgo actual es una heuristica informativa, no
+un modelo predictivo validado.
+
+10. CRITERIOS DE ACEPTACION DEL MVP
+
+Marcar un criterio solo despues de probar el comportamiento completo; una
+pantalla o un endpoint existente no bastan como evidencia.
+
+[ ] Un usuario autorizado registra y consulta un disco persistido en PostgreSQL.
+[ ] Asignar y retirar un disco conserva todas sus asignaciones anteriores.
+[ ] Cada revision conserva fecha, responsable, resultado y observaciones.
+[ ] Los cambios relevantes generan historial persistente y consultable.
+[ ] Las incidencias se guardan en backend y se recuperan desde otra sesion.
+[ ] Un usuario sin permisos no puede ejecutar operaciones restringidas llamando
+    directamente a la API.
+[ ] Proxima revision y alertas se actualizan segun reglas acordadas.
+[ ] Un error no deja datos actuales e historial en estados inconsistentes.

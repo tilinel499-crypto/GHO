@@ -1,0 +1,138 @@
+package mx.gho.trazabilidad.serviceImpl;
+
+import mx.gho.trazabilidad.dto.request.ActualizarEstadoRecepcionRequest;
+import mx.gho.trazabilidad.dto.request.RecepcionDiscoRequest;
+import mx.gho.trazabilidad.entity.Disco;
+import mx.gho.trazabilidad.entity.EventoOperativo;
+import mx.gho.trazabilidad.entity.RecepcionDisco;
+import mx.gho.trazabilidad.repository.DiscoRepository;
+import mx.gho.trazabilidad.repository.EventoOperativoRepository;
+import mx.gho.trazabilidad.repository.RecepcionDiscoRepository;
+import mx.gho.trazabilidad.service.RecepcionDiscoService;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+@Service
+@Transactional
+public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
+	private static final List<String> ACTIVE_STATES = List.of("Recibido", "En revisión");
+	private static final Set<String> VALID_STATES = Set.of("En revisión", "Devuelto", "Salida registrada");
+
+	private final RecepcionDiscoRepository receptionRepository;
+	private final DiscoRepository diskRepository;
+	private final EventoOperativoRepository eventRepository;
+
+	public RecepcionDiscoServiceImpl(RecepcionDiscoRepository receptionRepository,
+			DiscoRepository diskRepository, EventoOperativoRepository eventRepository) {
+		this.receptionRepository = receptionRepository;
+		this.diskRepository = diskRepository;
+		this.eventRepository = eventRepository;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<RecepcionDisco> findAll() {
+		return receptionRepository.findAllByOrderByFechaRecepcionDesc();
+	}
+
+	@Override
+	public RecepcionDisco create(RecepcionDiscoRequest request) {
+		Disco disk = diskRepository.findByIdForUpdate(request.discoId())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
+		if (!disk.isActivo() || "Retirado".equalsIgnoreCase(disk.getEstado()) || "Destruido".equalsIgnoreCase(disk.getEstado())
+				|| "Retirado".equalsIgnoreCase(disk.getEtapaCicloVida())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede recibir un disco retirado o inactivo");
+		}
+		if (receptionRepository.existsByDiscoIdAndEstadoIn(disk.getId(), ACTIVE_STATES)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "El disco ya tiene una recepción activa");
+		}
+
+		RecepcionDisco receipt = new RecepcionDisco();
+		receipt.setDisco(disk);
+		receipt.setTerminal(request.terminal().trim());
+		receipt.setRecibidoPor(request.recibidoPor().trim());
+		receipt.setCondicionLlegada(request.condicionLlegada().trim());
+		receipt.setEstado("Recibido");
+		receipt.setFechaRecepcion(request.fechaRecepcion());
+		RecepcionDisco saved = receptionRepository.save(receipt);
+		updateLifecycle(disk, "Pendiente de revisión", request.fechaRecepcion(), saved.getRecibidoPor(),
+				"Disco recibido para revisión: " + saved.getCondicionLlegada());
+		recordEvent(saved, "DISCO_RECIBIDO", null, saved.getEstado(), saved.getRecibidoPor(), saved.getCondicionLlegada());
+		return saved;
+	}
+
+	@Override
+	public RecepcionDisco changeStatus(Long id, ActualizarEstadoRecepcionRequest request) {
+		if (!VALID_STATES.contains(request.estado())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El estado de recepción no es válido");
+		}
+		RecepcionDisco receipt = receptionRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recepción no encontrada"));
+		if (!ACTIVE_STATES.contains(receipt.getEstado())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "La recepción ya fue concluida");
+		}
+		if (receipt.getEstado().equals(request.estado())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "La recepción ya tiene ese estado");
+		}
+
+		String previous = receipt.getEstado();
+		receipt.setEstado(request.estado());
+		if ("Devuelto".equals(request.estado()) || "Salida registrada".equals(request.estado())) {
+			receipt.setFechaSalida(LocalDateTime.now());
+			receipt.setNotaSalida(request.nota().trim());
+		}
+		RecepcionDisco saved = receptionRepository.save(receipt);
+		String nextStage = "En revisión".equals(request.estado())
+				? "En revisión"
+				: (receipt.getDisco().getUnidadClave() != null || receipt.getDisco().getTerminalNombre() != null
+						? "Asignado" : "Disponible");
+		updateLifecycle(receipt.getDisco(), nextStage, LocalDateTime.now(), request.responsable(),
+				"Recepción " + request.estado() + ": " + request.nota().trim());
+		recordEvent(saved, "RECEPCION_" + request.estado().toUpperCase().replace(' ', '_'), previous,
+				request.estado(), request.responsable().trim(), request.nota().trim());
+		return saved;
+	}
+
+	private void recordEvent(RecepcionDisco receipt, String action, String previous, String next, String user, String note) {
+		EventoOperativo event = new EventoOperativo();
+		event.setEntidadTipo("DISCO");
+		event.setEntidadId(String.valueOf(receipt.getDisco().getId()));
+		event.setAccion(action);
+		event.setUsuario(user);
+		event.setValorAnterior(previous);
+		event.setValorNuevo(next);
+		event.setNota(note);
+		event.setFecha(LocalDateTime.now());
+		eventRepository.save(event);
+	}
+
+	private void updateLifecycle(Disco disk, String nextStage, LocalDateTime startedAt, String user, String note) {
+		String previousStage = disk.getEtapaCicloVida();
+		if (previousStage == null) {
+			previousStage = "Retirado".equalsIgnoreCase(disk.getEstado()) || "Destruido".equalsIgnoreCase(disk.getEstado())
+					? "Retirado"
+					: disk.getUnidadClave() != null || disk.getTerminalNombre() != null ? "Asignado" : "Disponible";
+		}
+		if (previousStage.equals(nextStage)) return;
+		disk.setEtapaCicloVida(nextStage);
+		disk.setFechaInicioEtapa(startedAt);
+		diskRepository.save(disk);
+
+		EventoOperativo event = new EventoOperativo();
+		event.setEntidadTipo("DISCO");
+		event.setEntidadId(String.valueOf(disk.getId()));
+		event.setAccion("CICLO_VIDA_ACTUALIZADO");
+		event.setUsuario(user.trim());
+		event.setValorAnterior(previousStage);
+		event.setValorNuevo(nextStage);
+		event.setNota(note);
+		event.setFecha(LocalDateTime.now());
+		eventRepository.save(event);
+	}
+}

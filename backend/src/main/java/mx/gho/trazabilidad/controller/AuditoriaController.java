@@ -24,6 +24,8 @@ public class AuditoriaController {
 	@GetMapping
 	public List<EventoOperativoResponse> findEvents(
 			@RequestParam(required = false) String entidadTipo,
+			@RequestParam(required = false) String entidadId,
+			@RequestParam(required = false) String accion,
 			@RequestParam(required = false) String usuario,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime hasta,
@@ -33,7 +35,8 @@ public class AuditoriaController {
 					org.springframework.http.HttpStatus.BAD_REQUEST, "El inicio del periodo debe ser anterior al fin");
 		}
 		int boundedLimit = Math.max(1, Math.min(limite, 500));
-		return repository.buscarEventos(blankToNull(entidadTipo), blankToNull(usuario), desde, hasta,
+		return repository.buscarEventos(blankToNull(entidadTipo), blankToNull(entidadId), blankToNull(accion),
+				blankToNull(usuario), desde, hasta,
 				PageRequest.of(0, boundedLimit)).getContent().stream().map(EventoOperativoResponse::from).toList();
 	}
 

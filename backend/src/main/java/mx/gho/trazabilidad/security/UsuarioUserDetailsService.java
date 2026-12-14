@@ -10,6 +10,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 @Service
 public class UsuarioUserDetailsService implements UserDetailsService {
     private final UsuarioRepository usuarioRepository;
@@ -24,9 +27,21 @@ public class UsuarioUserDetailsService implements UserDetailsService {
         Usuario usuario = usuarioRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciales no válidas"));
         if (!usuario.isActivo() || usuario.getRol() == null) throw new UsernameNotFoundException("Credenciales no válidas");
+        Set<String> authorities = new LinkedHashSet<>();
+        String role = usuario.getRol().getNombre();
+        authorities.add("ROLE_" + role);
+        switch (role) {
+            case "Coordinador" -> authorities.add("ROLE_Tecnico");
+            case "Jefe" -> {
+                authorities.add("ROLE_Supervisor");
+                authorities.add("ROLE_Tecnico");
+            }
+            case "Gerente" -> authorities.add("ROLE_Consulta");
+            default -> { }
+        }
         return User.withUsername(usuario.getUsername())
                 .password(usuario.getPassword())
-                .authorities(new SimpleGrantedAuthority("ROLE_" + usuario.getRol().getNombre()))
+                .authorities(authorities.stream().map(SimpleGrantedAuthority::new).toList())
                 .disabled(!usuario.isActivo())
                 .build();
     }

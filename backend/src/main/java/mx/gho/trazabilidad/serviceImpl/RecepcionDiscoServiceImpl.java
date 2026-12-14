@@ -1,6 +1,7 @@
 package mx.gho.trazabilidad.serviceImpl;
 
 import mx.gho.trazabilidad.dto.request.ActualizarEstadoRecepcionRequest;
+import mx.gho.trazabilidad.dto.request.ActualizarChecklistRecepcionRequest;
 import mx.gho.trazabilidad.dto.request.RecepcionDiscoRequest;
 import mx.gho.trazabilidad.entity.Disco;
 import mx.gho.trazabilidad.entity.EventoOperativo;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -23,6 +25,7 @@ import java.util.Set;
 public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 	private static final List<String> ACTIVE_STATES = List.of("Recibido", "En revisión");
 	private static final Set<String> VALID_STATES = Set.of("En revisión", "Devuelto", "Salida registrada");
+	private static final Set<String> REQUIRED_CHECKLIST = Set.of("serial", "condition", "documents", "location");
 
 	private final RecepcionDiscoRepository receptionRepository;
 	private final DiscoRepository diskRepository;
@@ -43,6 +46,11 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 
 	@Override
 	public RecepcionDisco create(RecepcionDiscoRequest request) {
+		Set<String> completedChecklist = new HashSet<>(request.checklist());
+		if (!completedChecklist.equals(REQUIRED_CHECKLIST)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Completa la verificación de serie, condición física, documentos y ubicación antes de registrar la recepción");
+		}
 		Disco disk = diskRepository.findByIdForUpdate(request.discoId())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
 		if (!disk.isActivo() || "Retirado".equalsIgnoreCase(disk.getEstado()) || "Destruido".equalsIgnoreCase(disk.getEstado())
@@ -60,10 +68,30 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 		receipt.setCondicionLlegada(request.condicionLlegada().trim());
 		receipt.setEstado("Recibido");
 		receipt.setFechaRecepcion(request.fechaRecepcion());
+		receipt.setChecklist(String.join(",", REQUIRED_CHECKLIST.stream().sorted().toList()));
 		RecepcionDisco saved = receptionRepository.save(receipt);
 		updateLifecycle(disk, "Pendiente de revisión", request.fechaRecepcion(), saved.getRecibidoPor(),
 				"Disco recibido para revisión: " + saved.getCondicionLlegada());
 		recordEvent(saved, "DISCO_RECIBIDO", null, saved.getEstado(), saved.getRecibidoPor(), saved.getCondicionLlegada());
+		return saved;
+	}
+
+	@Override
+	public RecepcionDisco updateChecklist(Long id, ActualizarChecklistRecepcionRequest request, String user) {
+		RecepcionDisco receipt = receptionRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recepción no encontrada"));
+		if (!ACTIVE_STATES.contains(receipt.getEstado())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede modificar el checklist de una recepción concluida");
+		}
+		Set<String> completedChecklist = new HashSet<>(request.checklist());
+		if (!REQUIRED_CHECKLIST.containsAll(completedChecklist)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El checklist contiene verificaciones desconocidas");
+		}
+		String previous = receipt.getChecklist() == null ? "" : receipt.getChecklist();
+		receipt.setChecklist(String.join(",", completedChecklist.stream().sorted().toList()));
+		RecepcionDisco saved = receptionRepository.save(receipt);
+		recordEvent(saved, "RECEPCION_CHECKLIST_ACTUALIZADO", previous, saved.getChecklist(),
+				user, "Checklist de recepción actualizado");
 		return saved;
 	}
 
@@ -79,6 +107,12 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 		}
 		if (receipt.getEstado().equals(request.estado())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "La recepción ya tiene ese estado");
+		}
+		if (("Devuelto".equals(request.estado()) || "Salida registrada".equals(request.estado()))
+				&& !new HashSet<>(receipt.getChecklist() == null || receipt.getChecklist().isBlank()
+						? List.of() : List.of(receipt.getChecklist().split(","))).equals(REQUIRED_CHECKLIST)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"No se puede concluir la recepción: faltan verificaciones obligatorias");
 		}
 
 		String previous = receipt.getEstado();

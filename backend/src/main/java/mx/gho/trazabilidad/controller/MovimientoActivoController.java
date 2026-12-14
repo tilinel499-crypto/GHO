@@ -6,6 +6,8 @@ import mx.gho.trazabilidad.dto.response.MovimientoActivoResponse;
 import mx.gho.trazabilidad.service.MovimientoActivoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,7 +35,11 @@ public class MovimientoActivoController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-	public MovimientoActivoResponse create(@Valid @RequestBody MovimientoActivoRequest request) {
-		return movimientoService.create(request);
+	public MovimientoActivoResponse create(@Valid @RequestBody MovimientoActivoRequest request,
+			Authentication authentication) {
+		boolean globalAccess = authentication.getAuthorities().stream()
+				.map(GrantedAuthority::getAuthority)
+				.anyMatch(role -> role.equals("ROLE_Administrador") || role.equals("ROLE_Supervisor"));
+		return movimientoService.create(request, authentication.getName(), globalAccess);
 	}
 }

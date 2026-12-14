@@ -1,0 +1,1 @@
+org.springframework.boot.env.EnvironmentPostProcessor=mx.gho.trazabilidad.config.RenderDatabaseUrlEnvironmentPostProcessor

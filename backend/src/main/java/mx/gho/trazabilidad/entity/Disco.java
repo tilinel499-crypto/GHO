@@ -11,8 +11,10 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
+import org.hibernate.annotations.Check;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,8 +23,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "discos")
+@Table(name = "discos", uniqueConstraints = @UniqueConstraint(
+        name = "uk_discos_grabador_bahia", columnNames = { "grabador_id", "bahia" }))
+@Check(constraints = "terminal_propietaria = 'Atlacomulco' AND tipo_disco IN ('HDD', 'SSD')")
 public class Disco {
+
+    public static final String TERMINAL_PROPIETARIA_FIJA = "Atlacomulco";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -43,6 +49,13 @@ public class Disco {
     @Column(name = "capacidad_gb")
     private Integer capacidadGb;
 
+    @Column(name = "tipo_disco", nullable = false, length = 10, columnDefinition = "varchar(10) default 'HDD'")
+    private String tipoDisco = "HDD";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "grabador_id")
+    private Grabador grabadorActual;
+
     @Column(nullable = false, length = 50)
     private String estado;
 
@@ -60,6 +73,18 @@ public class Disco {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    @Column(name = "eliminado", nullable = false)
+    private boolean eliminado;
+
+    @Column(name = "fecha_eliminacion")
+    private LocalDateTime fechaEliminacion;
+
+    @Column(name = "eliminado_por", length = 100)
+    private String eliminadoPor;
+
+    @Column(name = "motivo_eliminacion", length = 500)
+    private String motivoEliminacion;
 
     @Column(length = 500)
     private String observaciones;
@@ -83,6 +108,12 @@ public class Disco {
 
     @Column(name = "terminal_nombre", length = 150)
     private String terminalNombre;
+
+    @Column(name = "ubicacion_resguardo", length = 150)
+    private String ubicacionResguardo;
+
+    @Column(name = "terminal_propietaria", nullable = false, updatable = false, length = 150)
+    private String terminalPropietaria = TERMINAL_PROPIETARIA_FIJA;
 
     @Column(length = 150)
     private String edificio;
@@ -161,7 +192,6 @@ public class Disco {
 
     public Disco() {
     }
-
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -172,6 +202,7 @@ public class Disco {
         if (horasUso == null) horasUso = 0L;
         if (sectoresDanados == null) sectoresDanados = 0;
         if (vidaUtilAnios == null) vidaUtilAnios = 4;
+        if (terminalPropietaria == null) terminalPropietaria = TERMINAL_PROPIETARIA_FIJA;
     }
 
     @PreUpdate
@@ -231,6 +262,22 @@ public class Disco {
         this.capacidadGb = capacidadGb;
     }
 
+    public String getTipoDisco() {
+        return tipoDisco;
+    }
+
+    public void setTipoDisco(String tipoDisco) {
+        this.tipoDisco = tipoDisco;
+    }
+
+    public Grabador getGrabadorActual() {
+        return grabadorActual;
+    }
+
+    public void setGrabadorActual(Grabador grabadorActual) {
+        this.grabadorActual = grabadorActual;
+    }
+
     public String getEstado() {
         return estado;
     }
@@ -286,6 +333,15 @@ public class Disco {
         this.activo = activo;
     }
 
+    public boolean isEliminado() { return eliminado; }
+    public void setEliminado(boolean eliminado) { this.eliminado = eliminado; }
+    public LocalDateTime getFechaEliminacion() { return fechaEliminacion; }
+    public void setFechaEliminacion(LocalDateTime fechaEliminacion) { this.fechaEliminacion = fechaEliminacion; }
+    public String getEliminadoPor() { return eliminadoPor; }
+    public void setEliminadoPor(String eliminadoPor) { this.eliminadoPor = eliminadoPor; }
+    public String getMotivoEliminacion() { return motivoEliminacion; }
+    public void setMotivoEliminacion(String motivoEliminacion) { this.motivoEliminacion = motivoEliminacion; }
+
     public String getObservaciones() {
         return observaciones;
     }
@@ -330,6 +386,9 @@ public class Disco {
     public void setUnidadClave(String unidadClave) { this.unidadClave = unidadClave; }
     public String getTerminalNombre() { return terminalNombre; }
     public void setTerminalNombre(String terminalNombre) { this.terminalNombre = terminalNombre; }
+    public String getUbicacionResguardo() { return ubicacionResguardo; }
+    public void setUbicacionResguardo(String ubicacionResguardo) { this.ubicacionResguardo = ubicacionResguardo; }
+    public String getTerminalPropietaria() { return terminalPropietaria; }
     public String getEdificio() { return edificio; }
     public void setEdificio(String edificio) { this.edificio = edificio; }
     public String getCuarto() { return cuarto; }

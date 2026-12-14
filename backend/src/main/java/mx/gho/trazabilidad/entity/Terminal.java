@@ -24,6 +24,9 @@ public class Terminal {
     @Column(nullable = false, length = 150)
     private String nombre;
 
+    @Column(length = 10, unique = true)
+    private String codigo;
+
     @Column(length = 200)
     private String ubicacion;
 
@@ -59,6 +62,14 @@ public class Terminal {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public String getCodigo() {
+        return codigo;
+    }
+
+    public void setCodigo(String codigo) {
+        this.codigo = codigo;
     }
 
     public String getUbicacion() {

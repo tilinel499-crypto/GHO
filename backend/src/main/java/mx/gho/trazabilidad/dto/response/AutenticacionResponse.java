@@ -8,7 +8,9 @@ public record AutenticacionResponse(
         String username,
         String rol,
         boolean activo,
-        boolean autenticado
+        boolean autenticado,
+        Long terminalId,
+        String terminalNombre
 ) {
     public static AutenticacionResponse from(Usuario usuario) {
         if (usuario == null) {
@@ -21,7 +23,9 @@ public record AutenticacionResponse(
                 usuario.getUsername(),
                 usuario.getRol() != null ? usuario.getRol().getNombre() : "SIN_ROL",
                 usuario.isActivo(),
-                true
+                true,
+                usuario.getTerminal() == null ? null : usuario.getTerminal().getId(),
+                usuario.getTerminal() == null ? null : usuario.getTerminal().getNombre()
         );
     }
 }

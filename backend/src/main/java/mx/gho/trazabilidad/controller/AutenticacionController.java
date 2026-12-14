@@ -72,7 +72,7 @@ public class AutenticacionController {
 			created.setDescripcion("Administración de la plataforma");
 			return rolRepository.save(created);
 		});
-		UsuarioRequest userRequest = new UsuarioRequest(request.nombre(), request.username(), request.password(), role.getNombre());
+		UsuarioRequest userRequest = new UsuarioRequest(request.nombre(), request.username(), request.password(), role.getNombre(), null);
 		Usuario user = usuarioService.create(userRequest);
 		return AutenticacionResponse.from(user);
 	}
@@ -83,7 +83,12 @@ public class AutenticacionController {
 		try {
 			authentication = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password()));
 		} catch (AuthenticationException exception) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos");
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario, contraseña o perfil incorrectos.");
+		}
+		Usuario user = usuarioRepository.findByUsername(authentication.getName())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario, contraseña o perfil incorrectos."));
+		if (!request.rol().equals(user.getRol().getNombre())) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario, contraseña o perfil incorrectos.");
 		}
 		HttpSession session = servletRequest.getSession(true);
 		servletRequest.changeSessionId();
@@ -91,8 +96,6 @@ public class AutenticacionController {
 		context.setAuthentication(authentication);
 		SecurityContextHolder.setContext(context);
 		securityContextRepository.saveContext(context, servletRequest, servletResponse);
-		Usuario user = usuarioRepository.findByUsername(authentication.getName())
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales no válidas"));
 		return AutenticacionResponse.from(user);
 	}
 

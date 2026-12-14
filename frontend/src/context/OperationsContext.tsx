@@ -13,14 +13,18 @@ export interface DiskRecord {
   marca: string;
   modelo: string;
   capacidadGb: number;
+  tipoDisco?: "HDD" | "SSD";
   numeroSerie: string;
   unidad: string;
   terminal: string;
+  ubicacionResguardo?: string;
+  terminalPropietaria?: string;
   edificio: string;
   cuarto: string;
   rack: string;
   dvr: string;
   bahia: string;
+  grabadorId?: string;
   fechaCompra: string;
   fechaInstalacion: string;
   fechaGarantia: string;
@@ -28,6 +32,7 @@ export interface DiskRecord {
   fechaRetiro: string;
   motivoRetiro: string;
   estado: DiskStatus;
+  activo?: boolean;
   temperaturaC: number;
   horasUso: number;
   smart: SmartStatus;
@@ -49,6 +54,8 @@ export interface ReviewRecord {
   id: string;
   discoId: string;
   fecha: string;
+  fechaRegistro?: string;
+  terminalCaptura?: string | null;
   responsable: string;
   resultado: string;
   observaciones: string;
@@ -70,6 +77,8 @@ export interface IncidentRecord {
   responsable: string;
   estado: IncidentStatus;
   fecha: string;
+  fechaCreacion?: string;
+  fechaPrimeraRespuesta?: string;
   fechaCierre?: string;
   prioridad?: IncidentPriority;
   slaHoras?: number;
@@ -143,7 +152,7 @@ export interface UserRecord {
   id: string;
   nombre: string;
   usuario: string;
-  rol: "Administrador" | "Supervisor" | "Tecnico" | "Consulta";
+  rol: "Administrador" | "Supervisor" | "Tecnico" | "Consulta" | "Auxiliar" | "Coordinador" | "Jefe" | "Gerente";
   activo: boolean;
 }
 
@@ -205,11 +214,14 @@ export interface DiskReceptionRecord {
   fechaRecepcion: string;
   fechaSalida?: string;
   notaSalida?: string;
+  checklist: string[];
 }
 
 export interface MovementRecord {
   id: string;
   discoId: string;
+  unidadId?: string;
+  unidadClave?: string;
   tipo?: string;
   antes: string;
   ahora: string;

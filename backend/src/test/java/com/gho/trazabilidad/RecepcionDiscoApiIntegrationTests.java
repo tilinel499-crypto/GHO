@@ -36,8 +36,14 @@ class RecepcionDiscoApiIntegrationTests {
 				.andReturn();
 		Number diskId = com.jayway.jsonpath.JsonPath.read(disk.getResponse().getContentAsString(), "$.id");
 		String payload = """
-				{"discoId":%d,"terminal":"Terminal Norte","recibidoPor":"Tecnico turno","condicionLlegada":"Carcasa íntegra","fechaRecepcion":"%s"}
+				{"discoId":%d,"terminal":"Terminal Norte","recibidoPor":"Tecnico turno","condicionLlegada":"Carcasa íntegra","fechaRecepcion":"%s","checklist":["serial","condition","documents","location"]}
 				""".formatted(diskId.longValue(), LocalDateTime.now().withNano(0));
+		mockMvc.perform(post("/api/recepciones-discos")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"discoId":%d,"terminal":"Terminal Norte","recibidoPor":"Tecnico turno","condicionLlegada":"Carcasa íntegra","fechaRecepcion":"%s","checklist":["serial"]}
+								""".formatted(diskId.longValue(), LocalDateTime.now().withNano(0))))
+				.andExpect(status().isBadRequest());
 
 		String receiptResponse = mockMvc.perform(post("/api/recepciones-discos")
 						.contentType(MediaType.APPLICATION_JSON)
@@ -45,6 +51,7 @@ class RecepcionDiscoApiIntegrationTests {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.discoClave").value(key))
 				.andExpect(jsonPath("$.estado").value("Recibido"))
+				.andExpect(jsonPath("$.checklist.length()").value(4))
 				.andReturn().getResponse().getContentAsString();
 		Number receiptId = com.jayway.jsonpath.JsonPath.read(receiptResponse, "$.id");
 		mockMvc.perform(get("/api/discos/{id}", diskId.longValue()))

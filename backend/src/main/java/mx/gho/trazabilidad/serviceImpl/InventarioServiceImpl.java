@@ -48,7 +48,7 @@ public class InventarioServiceImpl implements InventarioService {
 	@Override
 	@Transactional(readOnly = true)
 	public InventarioResumenResponse getSummary() {
-		List<Disco> disks = discoRepository.findAll();
+		List<Disco> disks = discoRepository.findByEliminadoFalse();
 		List<ReservaInventario> reservations = reservationRepository.findAllByEstadoOrderByFechaReservaDesc(ACTIVE_RESERVATION);
 		Map<Long, ReservaInventario> reservationsByDisk = new LinkedHashMap<>();
 		reservations.forEach(reservation -> reservationsByDisk.put(reservation.getDisco().getId(), reservation));
@@ -103,8 +103,10 @@ public class InventarioServiceImpl implements InventarioService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede reservar un disco retirado o inactivo");
 		}
 		String stage = lifecycleStage(disk);
-		if (!"Disponible".equals(stage) || hasText(disk.getTerminalNombre()) || hasText(disk.getUnidadClave())) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se pueden reservar discos disponibles en almacén");
+		if (!"Disponible".equals(stage) || hasText(disk.getUnidadClave())
+				|| disk.getGrabadorActual() != null || hasText(disk.getGrabador())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"Solo se pueden reservar discos disponibles que no estén asignados a un autobús o grabador");
 		}
 		if (reservationRepository.existsByDiscoIdAndEstado(disk.getId(), ACTIVE_RESERVATION)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "El disco ya tiene una reserva activa");
@@ -144,7 +146,7 @@ public class InventarioServiceImpl implements InventarioService {
 		Map<Long, Boolean> reserved = new LinkedHashMap<>();
 		reservations.forEach(reservation -> reserved.put(reservation.getDisco().getId(), true));
 		MutableStock stock = new MutableStock();
-		for (Disco disk : discoRepository.findAll()) {
+		for (Disco disk : discoRepository.findByEliminadoFalse()) {
 			if (locationOf(disk).equalsIgnoreCase(location)) addDisk(stock, disk, reserved.containsKey(disk.getId()));
 		}
 		return stock;

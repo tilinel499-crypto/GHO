@@ -7,9 +7,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -26,12 +29,15 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 @Configuration
 @EnableMethodSecurity
 @Profile("!test")
 public class ApiSecurityConfig {
+    private static final AuthenticationTrustResolver AUTHENTICATION_TRUST_RESOLVER =
+            new AuthenticationTrustResolverImpl();
 
     @Bean
     SecurityFilterChain applicationSecurity(HttpSecurity http) throws Exception {
@@ -42,11 +48,63 @@ public class ApiSecurityConfig {
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me").permitAll()
                         .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/bootstrap-admin").permitAll()
-                    .requestMatchers("/api/**").authenticated()
+                    .requestMatchers("/api/**").access((authentication, context) -> {
+                        var currentUser = authentication.get();
+                        boolean authenticated = currentUser.isAuthenticated()
+                                && !AUTHENTICATION_TRUST_RESOLVER.isAnonymous(currentUser);
+                        boolean auxiliary = currentUser.getAuthorities().stream()
+                                .anyMatch(authority -> authority.getAuthority().equals("ROLE_Auxiliar"));
+                        boolean manager = currentUser.getAuthorities().stream()
+                                .anyMatch(authority -> authority.getAuthority().equals("ROLE_Gerente"));
+                        boolean coordinator = currentUser.getAuthorities().stream()
+                                .anyMatch(authority -> authority.getAuthority().equals("ROLE_Coordinador"));
+                        return new AuthorizationDecision(authenticated
+                                && (!auxiliary || isAllowedForAuxiliary(context.getRequest()))
+                                && (!coordinator || isAllowedForCoordinator(context.getRequest()))
+                                && (!manager || isReadOnlyForManager(context.getRequest())));
+                    })
                     .anyRequest().permitAll())
                 .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
                 .build();
+    }
+
+    private static boolean isAllowedForAuxiliary(HttpServletRequest request) {
+        String path = request.getServletPath();
+        String method = request.getMethod();
+        if ("GET".equals(method) && path.startsWith("/api/catalogos/") && path.endsWith("/opciones")) {
+            return true;
+        }
+        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/discos", "/api/unidades",
+                "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
+                "/api/operaciones-diarias").contains(path)) {
+            return true;
+        }
+        return "POST".equals(method)
+                && Set.of("/api/auth/logout", "/api/operaciones-diarias").contains(path);
+    }
+
+    private static boolean isReadOnlyForManager(HttpServletRequest request) {
+        return "GET".equals(request.getMethod())
+                || ("POST".equals(request.getMethod()) && "/api/auth/logout".equals(request.getServletPath()));
+    }
+
+    private static boolean isAllowedForCoordinator(HttpServletRequest request) {
+        String path = request.getServletPath();
+        String method = request.getMethod();
+        if ("GET".equals(method) && path.startsWith("/api/catalogos/") && path.endsWith("/opciones")) {
+            return true;
+        }
+        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/usuarios",
+                "/api/usuarios/roles-disponibles", "/api/discos", "/api/unidades",
+                "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
+                "/api/operaciones-diarias").contains(path)) {
+            return true;
+        }
+        return "POST".equals(method)
+                && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias").contains(path);
     }
 
     private static final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {

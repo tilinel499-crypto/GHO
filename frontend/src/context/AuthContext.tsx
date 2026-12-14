@@ -4,7 +4,7 @@ import { getCurrentUser, login as loginRequest, logout as logoutRequest, type Au
 interface AuthContextValue {
 	user: AuthUser | null;
 	loading: boolean;
-	signIn: (username: string, password: string) => Promise<void>;
+	signIn: (username: string, password: string, role: string) => Promise<void>;
 	signOut: () => Promise<void>;
 }
 
@@ -24,8 +24,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		getCurrentUser().then(setUser).catch(() => setUser(null)).finally(() => setLoading(false));
 	}, [demoMode]);
 
-	async function signIn(username: string, password: string) {
-		const authenticatedUser = await loginRequest(username, password);
+	async function signIn(username: string, password: string, role: string) {
+		const authenticatedUser = await loginRequest(username, password, role);
 		setUser(authenticatedUser);
 	}
 

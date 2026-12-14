@@ -1,0 +1,247 @@
+@startuml
+title Entidades principales de trazabilidad GHO
+hide methods
+skinparam classAttributeIconSize 0
+
+entity "Terminal" as Terminal {
+  * id : Long
+  --
+  codigo : String
+  nombre : String
+}
+entity "Unidad" as Unidad {
+  * id : Long
+  --
+  clave : String
+  activa : Boolean
+}
+entity "Grabador" as Grabador {
+  * id : Long
+  --
+  unidadId : Long
+  terminalId : Long
+}
+entity "Bandeja" as Bandeja {
+  * id : Long
+  --
+  grabadorId : Long
+  posicion : String
+  codigoQr : String
+}
+entity "AsignacionDiscoActual" as Asignacion {
+  * id : Long
+  --
+  bandejaId : Long
+  discoId : Long
+}
+entity "Disco" as Disco {
+  * id : Long
+  --
+  clave : String
+  numeroSerie : String
+  estado : String
+  ubicacionResguardo : String
+}
+entity "OperacionDiariaTecnica" as OperacionDiaria {
+  * id : Long
+  --
+  unidadId : Long
+  discoBajaId : Long
+  discoSubeId : Long
+  bandejaId : Long
+  chofer : String
+  destino : String
+  ubicacionResguardo : String
+}
+entity "Revision" as Revision {
+  * id : Long
+  --
+  discoId : Long
+  resultado : String
+  incidenciaId : Long
+  ordenTrabajoId : Long
+}
+entity "IntervencionTecnica" as Intervencion {
+  * id : Long
+  --
+  unidadId : Long
+  bandejaId : Long
+  discoRetiradoId : Long
+  discoInstaladoId : Long
+  tecnico : String
+  estado : String
+}
+entity "Incidencia" as Incidencia {
+  * id : Long
+  --
+  discoId : Long
+  activoTipo : String
+  activoId : String
+}
+entity "OrdenTrabajo" as Orden {
+  * id : Long
+  --
+  incidenciaId : Long
+  activoTipo : String
+  activoId : String
+  estado : String
+}
+entity "MovimientoActivo" as Movimiento {
+  * id : Long
+  --
+  discoId : Long
+  unidadId : Long
+  responsable : String
+}
+entity "Rol" as Rol {
+  * id : Long
+  --
+  nombre : String
+}
+entity "Usuario" as Usuario {
+  * id : Long
+  --
+  rolId : Long
+  terminalId : Long
+  username : String
+}
+entity "EventoOperativo" as Evento {
+  * id : Long
+  --
+  entidadTipo : String
+  entidadId : String
+  usuario : String
+}
+entity "ArchivoEvidencia" as Evidencia {
+  * id : Long
+  --
+  tipoObjetivo : String
+  idObjetivo : String
+  nombreAlmacenado : String
+}
+
+Terminal "0..1" -- "0..*" Unidad : asignacion de flota
+Terminal "0..1" -- "0..*" Grabador : ubicacion
+Unidad "0..1" -- "0..1" Grabador : equipo a bordo
+Grabador "1" -- "0..*" Bandeja : contiene
+Bandeja "1" -- "0..1" Asignacion : asignacion vigente
+Disco "1" -- "0..1" Asignacion : instalado
+Terminal "0..1" -- "0..*" Disco : ubicacion actual
+Unidad "0..1" -- "0..*" Disco : asignacion actual
+Grabador "0..1" -- "0..*" Disco : ubicacion actual
+Unidad "1" -- "0..*" OperacionDiaria : unidad atendida
+Bandeja "0..1" -- "0..*" OperacionDiaria : posicion atendida
+Disco "1" -- "0..*" OperacionDiaria : disco que baja
+Disco "1" -- "0..*" OperacionDiaria : disco que sube
+Disco "1" -- "0..*" Revision : revisiones
+Unidad "1" -- "0..*" Intervencion : intervenciones
+Bandeja "0..1" -- "0..*" Intervencion : bandeja atendida
+Disco "0..1" -- "0..*" Intervencion : disco retirado
+Disco "0..1" -- "0..*" Intervencion : disco instalado
+Disco "0..1" -- "0..*" Incidencia : incidencia de disco
+Disco "1" -- "0..*" Movimiento : historial de movimientos
+Unidad "0..1" -- "0..*" Movimiento : unidad asociada
+Rol "1" -- "0..*" Usuario : autoriza
+Terminal "0..1" -- "0..*" Usuario : alcance de terminal
+
+note right of Revision
+  incidenciaId y ordenTrabajoId son identificadores escalares.
+  No son relaciones JPA ni claves foraneas.
+end note
+note right of Orden
+  incidenciaId y activoTipo/activoId son valores escalares,
+  no relaciones JPA.
+end note
+note bottom of Evento
+  entidadTipo y entidadId forman una referencia polimorfica
+  sin clave foranea a la entidad objetivo.
+end note
+note bottom of Evidencia
+  tipoObjetivo e idObjetivo forman una referencia polimorfica
+  sin clave foranea a la entidad objetivo.
+end note
+@enduml
+
+@startuml
+title Flujo de registro de revision tecnica
+autonumber
+actor Tecnico
+boundary "Captura de revision" as UI
+control "RevisionService" as RevisionService
+database "PostgreSQL" as DB
+control "IncidenciaService" as IncidenciaService
+control "OrdenTrabajoService" as OrdenService
+
+Tecnico -> UI : Captura resultado y mediciones
+UI -> RevisionService : Envia solicitud con identificador unico
+RevisionService -> RevisionService : Valida fechas, observaciones y usuario autenticado
+RevisionService -> DB : Busca solicitud repetida
+alt Solicitud ya procesada
+  DB --> RevisionService : Devuelve revision existente
+  RevisionService --> UI : Respuesta idempotente
+else Solicitud nueva
+  RevisionService -> DB : Bloquea disco y verifica que siga activo
+  DB --> RevisionService : Datos actuales del disco
+  RevisionService -> RevisionService : Verifica politica preventiva y mediciones
+  RevisionService -> DB : Guarda revision y actualiza datos SMART del disco
+  alt Resultado con hallazgos
+    RevisionService -> IncidenciaService : Crea incidencia asociada al disco
+    IncidenciaService -> DB : Guarda incidencia y evento
+    RevisionService -> OrdenService : Crea orden de trabajo de seguimiento
+    OrdenService -> DB : Guarda orden y evento
+  else Resultado conforme
+    RevisionService -> RevisionService : No crea incidencia ni orden
+  end
+  RevisionService -> DB : Guarda referencias de seguimiento y evento de revision
+  DB --> RevisionService : Confirma transaccion
+  RevisionService --> UI : Devuelve revision y seguimiento generado
+end
+UI --> Tecnico : Muestra folio y resultado
+@enduml
+
+@startuml
+title Flujo de registro y seguimiento de intervencion tecnica
+autonumber
+actor Tecnico
+boundary "Pantalla de intervenciones" as UI
+collections "Cola local del navegador" as Cola
+control "IntervencionTecnicaService" as Service
+database "PostgreSQL" as DB
+
+Tecnico -> UI : Captura unidad, actividad y motivo
+UI -> Service : Envia intervencion con clave de sincronizacion
+alt API disponible
+  Service -> DB : Busca unidad y valida acceso por terminal
+  DB --> Service : Unidad activa
+  Service -> DB : Comprueba clave de sincronizacion existente
+  alt Clave ya registrada
+    DB --> Service : Intervencion existente
+    Service --> UI : Devuelve registro existente
+  else Registro nuevo
+    Service -> DB : Resuelve bandeja y discos opcionales
+    Service -> DB : Guarda intervencion y evento operativo
+    DB --> Service : Confirma transaccion
+    Service --> UI : Devuelve intervencion guardada
+  end
+  opt Tecnico actualiza el estado
+    UI -> Service : Solicita cambio de estado
+    Service -> DB : Verifica propietario o rol administrador
+    Service -> DB : Guarda cambio y evento operativo
+    Service --> UI : Devuelve estado actualizado
+  end
+else API no disponible
+  UI -> Cola : Guarda solicitud pendiente
+  loop Al recuperar conectividad
+    UI -> Service : Reintenta con la misma clave de sincronizacion
+    Service -> DB : Persiste una vez o devuelve registro existente
+    Service --> UI : Confirma sincronizacion
+    UI -> Cola : Retira solicitud sincronizada
+  end
+end
+UI --> Tecnico : Muestra estado de captura
+
+note over Service,DB
+  La intervencion no modifica por si sola la asignacion
+  actual de la bandeja ni la ubicacion de los discos.
+end note
+@enduml

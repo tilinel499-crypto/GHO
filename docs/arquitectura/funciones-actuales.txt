@@ -1,6 +1,11 @@
 PLATAFORMA DE TRAZABILIDAD HDO
-Inventario funcional del codigo actual
+Inventario tecnico historico del codigo
 Fecha de revision: 2026-10-12
+
+AVISO: este documento es un corte tecnico historico y puede contener estados de
+implementacion que ya cambiaron. Para el catalogo funcional vigente, con
+capacidades presentes separadas de mejoras propuestas, consulta:
+docs/arquitectura/catalogo-funcional-empresarial.md
 
 1. RESUMEN
 

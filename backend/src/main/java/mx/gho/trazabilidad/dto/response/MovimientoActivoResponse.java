@@ -8,6 +8,8 @@ public record MovimientoActivoResponse(
 	Long id,
 	Long discoId,
 	String discoClave,
+	Long unidadId,
+	String unidadClave,
 	String tipo,
 	String antes,
 	String despues,
@@ -17,6 +19,8 @@ public record MovimientoActivoResponse(
 ) {
 	public static MovimientoActivoResponse from(MovimientoActivo movement) {
 		return new MovimientoActivoResponse(movement.getId(), movement.getDisco().getId(), movement.getDisco().getClave(),
+				movement.getUnidad() == null ? null : movement.getUnidad().getId(),
+				movement.getUnidad() == null ? null : movement.getUnidad().getClave(),
 				movement.getTipo(), movement.getAntes(), movement.getDespues(), movement.getResponsable(), movement.getMotivo(), movement.getFecha());
 	}
 }

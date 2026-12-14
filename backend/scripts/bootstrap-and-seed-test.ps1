@@ -189,10 +189,10 @@ try {
     Write-Host "Disco creado: $($testDisk.clave) (ID $($testDisk.id))"
 
     $review = Invoke-ApiJson -Session $session -Uri $serviceUri -Method "POST" -Path "/api/revisiones" -Body @{
+        solicitudId    = [guid]::NewGuid().ToString()
         discoId        = [long]$testDisk.id
         fecha          = $today
         proximaRevision = $nextReview
-        responsable    = $adminName
         resultado      = "Con hallazgos"
         observaciones  = "Prueba de persistencia: SMART en advertencia y requiere seguimiento técnico."
         mediciones     = @{

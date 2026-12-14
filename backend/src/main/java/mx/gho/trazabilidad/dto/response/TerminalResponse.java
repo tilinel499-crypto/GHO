@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 public record TerminalResponse(
         Long id,
         String nombre,
+        String codigo,
         String ubicacion,
         String estado,
         boolean activo,
@@ -16,6 +17,7 @@ public record TerminalResponse(
         return new TerminalResponse(
                 terminal.getId(),
                 terminal.getNombre(),
+                terminal.getCodigo(),
                 terminal.getUbicacion(),
                 terminal.getEstado(),
                 terminal.isActivo(),

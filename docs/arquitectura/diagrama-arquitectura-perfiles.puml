@@ -1,0 +1,126 @@
+@startuml
+title GHO - Arquitectura de la plataforma
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Usuario" as User
+
+package "Cliente web" as Client {
+  component "Navegador" as Browser
+  component "Aplicacion React 19" as Frontend
+  component "Rutas y paginas" as Pages
+  component "Contexto de autenticacion" as AuthContext
+  component "Servicio HTTP y CSRF" as ApiClient
+
+  Browser --> Frontend : HTTPS o HTTP
+  Frontend --> Pages : renderiza interfaz
+  Frontend --> AuthContext : conserva usuario en memoria
+  Pages --> ApiClient : solicita operaciones
+}
+
+package "API y backend" as Server {
+  component "API REST Spring Boot 3.5" as RestApi
+  component "Controladores REST" as Controllers
+  component "Seguridad Spring" as Security
+  component "Servicios de aplicacion" as Services
+  component "Repositorios Spring Data JPA" as Repositories
+  component "Entidades y DTO" as Domain
+  component "Archivos de evidencia" as EvidenceStore
+
+  RestApi --> Security : pasa por filtros de seguridad
+  Security --> Controllers : autoriza y enruta
+  Controllers --> Services : valida y delega
+  Services --> Repositories : consulta y persiste
+  Repositories --> Domain : mapea entidades
+  Services --> EvidenceStore : guarda archivos
+}
+
+database "PostgreSQL" as Postgres
+component "Almacenamiento de evidencias local" as Files
+
+User --> Browser : interactua
+ApiClient --> RestApi : JSON y cookie de sesion
+ApiClient --> Security : cookie XSRF en cambios
+Security --> Repositories : carga cuenta y rol
+Repositories --> Postgres : SQL mediante JPA
+EvidenceStore --> Files : lectura y escritura
+
+note bottom of Security
+  Sesion HTTP, token CSRF en cookie y control de acceso
+  por autenticacion y permisos de endpoint.
+end note
+@enduml
+
+@startuml
+title GHO - Perfiles y permisos de referencia
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Administrador" as Admin
+actor "Supervisor" as Supervisor
+actor "Tecnico" as Technician
+actor "Consulta" as Reader
+
+rectangle "Capacidades protegidas por la API" {
+  usecase "Consultar inventario y trazabilidad" as ReadAssets
+  usecase "Capturar operaciones y revisiones" as Capture
+  usecase "Registrar y actualizar discos" as MaintainDisks
+  usecase "Importar y administrar identificadores" as ImportDisks
+  usecase "Aprobar solicitudes de soporte" as ApproveRequests
+  usecase "Consultar SLA y escalamientos" as ReadSla
+  usecase "Administrar politicas SLA y preventivas" as EditPolicies
+  usecase "Administrar usuarios y terminales" as ManageUsers
+  usecase "Consultar y verificar respaldos" as VerifyBackups
+  usecase "Crear respaldos y registrar pruebas" as CreateBackups
+}
+
+Admin --> ReadAssets
+Admin --> Capture
+Admin --> MaintainDisks
+Admin --> ImportDisks
+Admin --> ApproveRequests
+Admin --> ReadSla
+Admin --> EditPolicies
+Admin --> ManageUsers
+Admin --> VerifyBackups
+Admin --> CreateBackups
+
+Supervisor --> ReadAssets
+Supervisor --> Capture
+Supervisor --> MaintainDisks
+Supervisor --> ImportDisks
+Supervisor --> ApproveRequests
+Supervisor --> ReadSla
+Supervisor --> VerifyBackups
+
+Technician --> ReadAssets
+Technician --> Capture
+Technician --> MaintainDisks
+
+Reader --> ReadAssets
+
+note bottom of Technician
+  El alcance de unidades y discos se limita por terminal
+  en las operaciones que aplican esa regla.
+end note
+
+note bottom of Reader
+  Consulta tiene lectura global en operaciones y unidades
+  y lectura de discos segun el endpoint.
+end note
+
+note right of EditPolicies
+  Politicas SLA y mantenimiento preventivo:
+  solo Administrador puede modificarlas.
+end note
+
+note bottom of ManageUsers
+  La matriz resume capacidades frecuentes, no sustituye
+  las reglas @PreAuthorize de cada endpoint.
+  La interfaz oculta algunos accesos, pero la API es
+  la autoridad de autorizacion.
+end note
+@enduml

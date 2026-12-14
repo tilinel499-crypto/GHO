@@ -44,6 +44,9 @@ public class RecepcionDisco {
 	@Column(length = 1000)
 	private String notaSalida;
 
+	@Column(length = 255)
+	private String checklist;
+
 	public Long getId() { return id; }
 	public Disco getDisco() { return disco; }
 	public void setDisco(Disco disco) { this.disco = disco; }
@@ -61,4 +64,6 @@ public class RecepcionDisco {
 	public void setFechaSalida(LocalDateTime fechaSalida) { this.fechaSalida = fechaSalida; }
 	public String getNotaSalida() { return notaSalida; }
 	public void setNotaSalida(String notaSalida) { this.notaSalida = notaSalida; }
+	public String getChecklist() { return checklist; }
+	public void setChecklist(String checklist) { this.checklist = checklist; }
 }

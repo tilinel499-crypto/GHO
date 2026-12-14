@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useOperations } from "../../context/OperationsContext";
+import { fetchSupportRequests, type SupportRequestRecord } from "../../services/api";
 
 interface SearchResult {
   id: string;
@@ -30,21 +31,56 @@ interface LinkedAsset {
 
 function GlobalAssetSearch() {
   const { data } = useOperations();
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<SearchResult | null>(null);
+  const [requests, setRequests] = useState<SupportRequestRecord[]>([]);
+  const [requestSearchError, setRequestSearchError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const commands = [
+    { title: "Abrir mi trabajo", detail: "Consultar revisiones, incidencias y órdenes pendientes", to: "/campo", keywords: "trabajo pendientes técnico orden asignacion" },
+    { title: "Capturar operación diaria", detail: "Registrar el intercambio de discos D1/D2 de una unidad", to: "/operacion-diaria", keywords: "operacion diaria intercambio d1 d2 unidad bandeja" },
+    { title: "Escanear disco", detail: "Abrir lector de QR, código de barras o lector USB", to: "/captura-rapida", keywords: "escanear scanner qr codigo barra" },
+    { title: "Registrar disco", detail: "Dar de alta un disco en el inventario", to: "/discos?new=1", keywords: "nuevo alta crear disco" },
+    { title: "Registrar revisión", detail: "Capturar una revisión técnica", to: "/revisiones/nueva", keywords: "revision mantenimiento inspeccion" },
+    { title: "Reportar incidencia", detail: "Crear una incidencia operativa", to: "/incidencias?new=1", keywords: "incidencia reporte problema" },
+    { title: "Registrar movimiento", detail: "Trasladar un disco", to: "/movimientos?new=1", keywords: "movimiento traslado cambio ubicacion" },
+    { title: "Ver solicitudes", detail: "Buscar solicitudes y autorizaciones", to: "/solicitudes", keywords: "solicitud autorizacion soporte" },
+  ];
+
+  useEffect(() => {
+    let active = true;
+    fetchSupportRequests().then((items) => {
+      if (active) {
+        setRequests(items);
+        setRequestSearchError("");
+      }
+    }).catch((error: unknown) => {
+      if (active) setRequestSearchError(error instanceof Error ? error.message : "No se pudieron cargar las solicitudes para la búsqueda.");
+    });
+    return () => { active = false; };
+  }, []);
+
+  const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
+  const matchingCommands = commands.filter((command) => normalizedQuery.length < 2
+    ? true
+    : `${command.title} ${command.detail} ${command.keywords}`.toLocaleLowerCase("es-MX").includes(normalizedQuery))
+    .slice(0, normalizedQuery.length < 2 ? 4 : 6);
+  const matchingRequests = normalizedQuery.length < 2 ? [] : requests.filter((request) =>
+    `${request.folio} ${request.titulo} ${request.discoClave} ${request.terminal} ${request.estado}`
+      .toLocaleLowerCase("es-MX").includes(normalizedQuery)).slice(0, 5);
   const results = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("es-MX");
     if (term.length < 2) return [];
     const all: SearchResult[] = [
       ...data.terminales.map((terminal) => ({ id: `terminal-${terminal.id}`, recordId: terminal.id, title: terminal.nombre, detail: `${terminal.region} · terminal`, type: "Terminal" as const, to: "/terminales" })),
       ...data.racks.map((rack) => ({ id: `rack-${rack.id}`, recordId: rack.id, title: rack.nombre, detail: `${rack.terminal} · ${rack.edificio} · ${rack.cuarto}`, type: "Rack" as const, to: `/activos?rack=${encodeURIComponent(rack.id)}` })),
-      ...data.discos.map((disk) => ({ id: `disk-${disk.id}`, recordId: disk.id, title: disk.clave, detail: `${disk.terminal} · ${disk.dvr} · ${disk.estado}`, type: "Disco" as const, to: `/discos?disk=${encodeURIComponent(disk.id)}` })),
+      ...data.discos.map((disk) => ({ id: `disk-${disk.id}`, recordId: disk.id, title: disk.clave, detail: `${disk.numeroSerie} · Unidad ${disk.unidad || "sin asignar"} · ${disk.terminal} · ${disk.dvr} · ${disk.bahia} · ${disk.estado}`, type: "Disco" as const, to: `/discos?disk=${encodeURIComponent(disk.id)}` })),
       ...data.grabadores.map((recorder) => ({ id: `recorder-${recorder.id}`, recordId: recorder.id, title: recorder.id, detail: `${recorder.tipo} · ${recorder.terminal} · ${recorder.modelo}`, type: "DVR / NVR" as const, to: `/activos?recorder=${encodeURIComponent(recorder.id)}` })),
       ...data.camaras.map((camera) => ({ id: `camera-${camera.id}`, recordId: camera.id, title: camera.id, detail: `${camera.terminal} · ${camera.ubicacion} · ${camera.estado}`, type: "Cámara" as const, to: `/activos?camera=${encodeURIComponent(camera.id)}` })),
-      ...data.incidencias.map((incident) => ({ id: `incident-${incident.id}`, recordId: incident.id, title: incident.id, detail: `${incident.tipo} · ${incident.estado} · ${incident.responsable}`, type: "Incidencia" as const, to: "/incidencias" })),
-      ...data.ordenesTrabajo.map((order) => ({ id: `order-${order.id}`, recordId: order.id, title: order.id, detail: `${order.titulo} · ${order.terminal} · ${order.estado}`, type: "Orden" as const, to: "/ordenes" })),
+      ...data.incidencias.map((incident) => ({ id: `incident-${incident.id}`, recordId: incident.id, title: incident.id, detail: `${incident.tipo} · ${incident.estado} · ${incident.responsable}`, type: "Incidencia" as const, to: `/incidencias?incidencia=${encodeURIComponent(incident.id)}` })),
+      ...data.ordenesTrabajo.map((order) => ({ id: `order-${order.id}`, recordId: order.id, title: order.id, detail: `${order.titulo} · ${order.terminal} · ${order.estado}`, type: "Orden" as const, to: `/ordenes?orden=${encodeURIComponent(order.id)}` })),
     ];
     return all.filter((item) => `${item.title} ${item.detail} ${item.type}`.toLocaleLowerCase("es-MX").includes(term)).slice(0, 8);
   }, [data, query]);
@@ -114,8 +150,8 @@ function GlobalAssetSearch() {
     const diskKeys = new Set(relatedDisks.map((disk) => disk.clave));
     const activity: LinkedActivity[] = [
       ...data.revisiones.filter((review) => diskIds.has(review.discoId)).map((review) => ({ id: `review-${review.id}`, date: review.fecha, type: "Revisión", title: `${review.resultado} · ${review.responsable}`, detail: review.observaciones, to: "/revisiones" })),
-      ...data.incidencias.filter((incident) => diskIds.has(incident.discoId) || (selected?.type === "Incidencia" && incident.id === selected.recordId)).map((incident) => ({ id: `incident-${incident.id}`, date: incident.fecha, type: "Incidencia", title: `${incident.tipo} · ${incident.estado}`, detail: incident.descripcion, to: "/incidencias" })),
-      ...data.ordenesTrabajo.filter((order) => diskKeys.has(order.activo) || relatedTerminals.has(order.terminal) || (selected?.type === "Orden" && order.id === selected.recordId)).map((order) => ({ id: `order-${order.id}`, date: order.fecha, type: "Orden", title: `${order.titulo} · ${order.estado}`, detail: `${order.responsable} · vence ${order.vencimiento}`, to: "/ordenes" })),
+      ...data.incidencias.filter((incident) => diskIds.has(incident.discoId) || (selected?.type === "Incidencia" && incident.id === selected.recordId)).map((incident) => ({ id: `incident-${incident.id}`, date: incident.fecha, type: "Incidencia", title: `${incident.tipo} · ${incident.estado}`, detail: incident.descripcion, to: `/incidencias?incidencia=${encodeURIComponent(incident.id)}` })),
+      ...data.ordenesTrabajo.filter((order) => diskKeys.has(order.activo) || relatedTerminals.has(order.terminal) || (selected?.type === "Orden" && order.id === selected.recordId)).map((order) => ({ id: `order-${order.id}`, date: order.fecha, type: "Orden", title: `${order.titulo} · ${order.estado}`, detail: `${order.responsable} · vence ${order.vencimiento}`, to: `/ordenes?orden=${encodeURIComponent(order.id)}` })),
       ...data.movimientos.filter((movement) => diskIds.has(movement.discoId)).map((movement) => ({ id: `movement-${movement.id}`, date: movement.fecha, type: "Movimiento", title: "Cambio de ubicación", detail: `${movement.antes} → ${movement.ahora} · ${movement.responsable}`, to: "/movimientos" })),
       ...data.historial.filter((event) => diskIds.has(event.discoId)).map((event) => ({ id: `event-${event.id}`, date: event.fecha, type: event.accion, title: event.accion, detail: `${event.usuario} · ${event.descripcion}`, to: "/trazabilidad" })),
     ];
@@ -134,17 +170,37 @@ function GlobalAssetSearch() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  function openCommand(path: string) {
+    setOpen(false);
+    setQuery("");
+    navigate(path);
+  }
+
   return <div className="relative w-full max-w-sm">
     <label className="sr-only" htmlFor="global-asset-search">Buscar activos, sitios y eventos</label>
     <div className="flex items-center gap-2 border border-slate-200 bg-white px-3 py-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
       <span className="text-slate-400" aria-hidden="true">⌕</span>
-      <input ref={inputRef} id="global-asset-search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Buscar terminal, disco, cámara... · Ctrl K" value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setSelected(null); } }} />
+      <input ref={inputRef} id="global-asset-search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Buscar discos, trabajos o acciones · Ctrl K" value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setSelected(null); } }} />
       {query && <button type="button" className="text-xs text-slate-500" onClick={() => { setQuery(""); setOpen(false); }} aria-label="Limpiar busqueda">Limpiar</button>}
     </div>
-    {open && query.trim().length >= 2 && <>
+    {open && <>
       <button type="button" className="fixed inset-0 z-20 cursor-default" aria-label="Cerrar resultados" onClick={() => setOpen(false)} />
       <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[65vh] overflow-y-auto border border-slate-200 bg-white shadow-xl" role="listbox" aria-label="Resultados globales">
-        {results.length ? results.map((result) => <button key={result.id} type="button" role="option" aria-selected="false" onClick={() => { setSelected(result); setOpen(false); setQuery(""); }} className="block w-full border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50"><span className="flex items-center justify-between gap-3"><strong className="truncate text-sm text-slate-900">{result.title}</strong><span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700">{result.type}</span></span><span className="mt-1 block truncate text-xs text-slate-500">{result.detail}</span></button>) : <p className="px-4 py-5 text-sm text-slate-500">No hay resultados para “{query}”.</p>}
+        {matchingCommands.length > 0 && <section className="border-b border-slate-200">
+          <p className="px-4 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">{normalizedQuery.length < 2 ? "Acciones rápidas" : "Acciones"}</p>
+          {matchingCommands.map((command) => <button key={command.to} type="button" role="option" aria-selected="false" onClick={() => openCommand(command.to)} className="block w-full px-4 py-2 text-left hover:bg-blue-50"><strong className="block text-sm text-slate-900">{command.title}</strong><span className="mt-0.5 block text-xs text-slate-500">{command.detail}</span></button>)}
+        </section>}
+        {results.length > 0 && <section className="border-b border-slate-200">
+          <p className="px-4 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Registros</p>
+          {results.map((result) => <button key={result.id} type="button" role="option" aria-selected="false" onClick={() => { setSelected(result); setOpen(false); setQuery(""); }} className="block w-full border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50"><span className="flex items-center justify-between gap-3"><strong className="truncate text-sm text-slate-900">{result.title}</strong><span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700">{result.type}</span></span><span className="mt-1 block truncate text-xs text-slate-500">{result.detail}</span></button>)}
+        </section>}
+        {matchingRequests.length > 0 && <section className="border-b border-slate-200">
+          <p className="px-4 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Solicitudes</p>
+          {matchingRequests.map((request) => <Link key={request.id} role="option" aria-selected="false" to={`/solicitudes?solicitud=${request.id}`} onClick={() => { setOpen(false); setQuery(""); }} className="block border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"><span className="flex items-center justify-between gap-2"><strong className="text-sm text-slate-900">{request.folio} · {request.titulo}</strong><span className="shrink-0 text-[10px] font-bold uppercase text-blue-700">{request.estado.replaceAll("_", " ")}</span></span><span className="mt-1 block text-xs text-slate-500">{request.discoClave} · {request.terminal}</span></Link>)}
+        </section>}
+        {requestSearchError && <p role="status" className="border-b border-slate-100 px-4 py-2 text-xs text-amber-800">No se cargaron solicitudes para esta búsqueda: {requestSearchError}</p>}
+        {results.length === 0 && matchingCommands.length === 0 && matchingRequests.length === 0 && normalizedQuery.length >= 2 && <p className="px-4 py-5 text-sm text-slate-500">No hay resultados para “{query}”.</p>}
+        <p className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-400">Ctrl+K buscar · Ctrl+Enter guardar · Esc cerrar</p>
       </div>
     </>}
     {selected && <div className="fixed inset-0 z-50 bg-slate-950/45" role="presentation">

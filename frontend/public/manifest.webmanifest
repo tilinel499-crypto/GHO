@@ -1,0 +1,46 @@
+{
+  "id": "/captura-rapida",
+  "name": "GHO | Captura móvil",
+  "short_name": "GHO Cámara",
+  "description": "Escanea discos y registra su atención desde el teléfono.",
+  "start_url": "/captura-rapida?camera=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111112",
+  "theme_color": "#111112",
+  "icons": [
+    {
+      "src": "/camera-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/camera-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/camera-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Escanear disco",
+      "short_name": "Escanear",
+      "url": "/captura-rapida?camera=1",
+      "icons": [
+        {
+          "src": "/camera-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

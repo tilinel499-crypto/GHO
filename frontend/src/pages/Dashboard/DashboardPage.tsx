@@ -5,10 +5,18 @@ import Button from "../../components/ui/Button";
 import { getDiskRisk, useOperations } from "../../context/OperationsContext";
 import { fetchDisks, fetchIncidents, fetchReviews, fetchWorkOrders } from "../../services/api";
 import { useApiPolling } from "../../hooks/useApiPolling";
+import { createDiskCaptureQrUrl } from "../../utils/diskQr";
+import { useAuth } from "../../context/AuthContext";
+import ManagerDashboard from "./ManagerDashboard";
 
 const filters = ["Todo", "Trabajo", "Alta prioridad"];
 
 function DashboardPage() {
+  const { user } = useAuth();
+  return user?.rol === "Gerente" ? <ManagerDashboard /> : <OperationsDashboard />;
+}
+
+function OperationsDashboard() {
   const navigate = useNavigate();
   const { data, setData } = useOperations();
   const [activeFilter, setActiveFilter] = useState("Todo");
@@ -61,24 +69,31 @@ function DashboardPage() {
   ].sort((first, second) => first.severity - second.severity).slice(0, 4);
 
   return (
-    <div className="dashboard-screen mx-auto max-w-[1500px] text-slate-100">
-      <div className="mb-6 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-        <Link to="/dashboard" className="text-slate-400">Inicio</Link><span>/</span><span className="text-slate-300">Centro de operaciones</span>
-        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-900/40 px-3 py-1.5"><span className={`h-2 w-2 rounded-full ${dataStatus === "connected" ? refreshError ? "bg-amber-300" : "bg-emerald-400" : dataStatus === "error" ? "bg-rose-400" : "animate-pulse bg-amber-300"}`} />{dataStatus === "connected" ? refreshError ? "Datos conectados · sincronización pendiente" : `PostgreSQL · actualizado ${lastUpdatedAt?.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}${isRefreshing ? " · actualizando…" : ""}` : dataStatus === "error" ? "Sin conexión a datos" : "Cargando datos del servidor…"}</span>
+    <div className="dashboard-screen mx-auto max-w-[1500px]">
+      <div className="mb-6 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+        <Link to="/dashboard" className="text-stone-500">Inicio</Link><span>/</span><span className="text-stone-700">Centro de operaciones</span>
+        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-stone-900/10 bg-white/75 px-3 py-1.5 text-stone-700"><span className={`h-2 w-2 rounded-full ${dataStatus === "connected" ? refreshError ? "bg-amber-500" : "bg-emerald-500" : dataStatus === "error" ? "bg-rose-500" : "animate-pulse bg-amber-500"}`} />{dataStatus === "connected" ? refreshError ? "Datos conectados · sincronización pendiente" : `PostgreSQL · actualizado ${lastUpdatedAt?.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}${isRefreshing ? " · actualizando…" : ""}` : dataStatus === "error" ? "Sin conexión a datos" : "Cargando datos del servidor…"}</span>
       </div>
 
-      {refreshError && <div role="alert" className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${isConnected ? "border-amber-400/25 bg-amber-500/10 text-amber-100" : "border-rose-400/25 bg-rose-500/10 text-rose-100"}`}><span className="min-w-0 flex-1">{refreshError}{isConnected ? " Se conserva la última información cargada." : " Verifica que el backend esté encendido y que hayas iniciado sesión con una cuenta del servidor."}</span><button type="button" onClick={retry} className="font-semibold text-cyan-200 underline underline-offset-2">Reintentar</button></div>}
+      {refreshError && <div role="alert" className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${isConnected ? "border-amber-400/35 bg-amber-50 text-amber-900" : "border-rose-300 bg-rose-50 text-rose-900"}`}><span className="min-w-0 flex-1">{refreshError}{isConnected ? " Se conserva la última información cargada." : " Verifica que el backend esté encendido y que hayas iniciado sesión con una cuenta del servidor."}</span><button type="button" onClick={retry} className="font-semibold text-orange-800 underline underline-offset-2">Reintentar</button></div>}
 
-      <header className="mb-7 flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
-        <div><p className="text-xs font-bold uppercase tracking-[0.22em] text-cyan-300">GHO · OPERACIONES CCTV</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Controla todo desde aquí.</h1><p className="mt-2 max-w-2xl text-sm text-slate-400">Tareas, activos y actividad de la infraestructura de videovigilancia.</p></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to="/activos" className="rounded-full border border-white/10 bg-slate-900/50 px-3 py-2 text-xs text-slate-300">{isConnected ? `${activeAssets} discos en PostgreSQL` : dataStatus === "loading" ? "Consultando inventario…" : "Inventario no disponible"}</Link>
-          <Link to="/control-corporativo" className="rounded-full border border-white/10 bg-slate-900/50 px-3 py-2 text-xs text-slate-300">Control corporativo</Link>
-          <Link to="/campo" className="rounded-full border border-white/10 bg-slate-900/50 px-3 py-2 text-xs text-slate-300">Campo móvil</Link>
+      <header className="dashboard-hero mb-7 flex flex-col justify-between gap-6 p-5 sm:p-7 xl:flex-row xl:items-end">
+        <div className="relative z-10 max-w-2xl">
+          <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-cyan-200">GHO · Centro de operaciones</p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">La operación, clara de un vistazo.</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">Activos, mantenimiento y trabajo técnico en un solo espacio para priorizar lo que necesita atención.</p>
+          <Link to="/activos" className="mt-5 inline-flex items-center gap-2 rounded-full border border-emerald-200/15 bg-slate-950/25 px-3.5 py-2 text-xs font-medium text-emerald-100 transition hover:border-emerald-200/30 hover:bg-emerald-300/10">
+            <span className={`h-2 w-2 rounded-full ${dataStatus === "connected" ? refreshError ? "bg-amber-300" : "bg-emerald-400" : dataStatus === "error" ? "bg-rose-400" : "animate-pulse bg-amber-300"}`} />
+            {isConnected ? `${activeAssets} discos activos` : dataStatus === "loading" ? "Conectando con inventario…" : "Inventario sin conexión"}
+            <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        <div className="relative z-10 flex flex-wrap gap-2">
+          <Link to="/captura-rapida" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-200/20 bg-slate-950/25 px-4 py-2 text-xs font-semibold text-emerald-100 transition hover:border-emerald-200/40 hover:bg-emerald-300/10">
+            <span aria-hidden="true">⌗</span> Escanear QR
+          </Link>
+          <Button variant="secondary" icon="▧" onClick={() => navigate(disk ? `/revisiones/nueva?disk=${disk.id}` : "/revisiones/nueva")}>Nueva revisión</Button>
           <Button icon="+" data-shortcut-new onClick={() => navigate("/ordenes?new=1")}>Nueva orden</Button>
-          <Button variant="secondary" icon="▧" onClick={() => navigate(disk ? `/revisiones/nueva?disk=${disk.id}` : "/revisiones/nueva")}>Modo técnico</Button>
-          <button className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-slate-900/50 text-slate-200" title="Notificaciones" aria-label="Notificaciones">♧</button>
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-cyan-300 to-blue-500 text-xs font-black text-slate-950" title="Carlos Cruz">CC</span>
         </div>
       </header>
 
@@ -156,7 +171,7 @@ function DashboardPage() {
         <div className="grid content-start gap-4">
           <section className="dashboard-panel overflow-hidden p-5"><div className="flex items-center justify-between"><div><p className="text-xs uppercase tracking-wider text-blue-200">Nota del día</p><p className="mt-1 text-[10px] text-slate-500">{new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "short", year: "numeric" }).format(new Date())}</p></div><span className="grid h-9 w-9 place-items-center rounded-full bg-blue-500/15 text-cyan-200">✎</span></div><h2 className="mt-5 text-base font-semibold">Seguimiento de inventario</h2><p className="mt-2 text-xs leading-5 text-slate-400">{disk ? `${disk.clave} · ${disk.terminal}. SMART ${disk.smart}, ${disk.temperaturaC} °C y próxima revisión ${disk.proximaRevision}.` : isConnected ? "No hay discos registrados todavía." : "Conecta con el servidor para consultar el inventario."}</p><Link to={disk ? `/discos?disk=${disk.id}` : "/discos?new=1"} className="mt-4 inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-500/10 px-3 py-2 text-[11px] font-semibold text-blue-200">{disk ? "Abrir ficha" : "Registrar activo"} <span>↗</span></Link></section>
 
-          <section className="dashboard-panel p-5"><div className="flex items-center justify-between"><div><p className="text-xs uppercase tracking-wider text-blue-200">Activo seleccionado</p><h2 className="mt-1 text-base font-semibold">Ficha del activo</h2></div><Link to="/activos" className="text-xs text-slate-400">Ver activos ↗</Link></div>{disk ? <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-slate-950/30 p-3"><QRCodeSVG value={`${window.location.origin}/activos?disk=${encodeURIComponent(disk.id)}`} size={54} bgColor="transparent" fgColor="#dbeafe" /><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-100">{disk.clave}</p><p className="mt-1 text-[10px] text-slate-500">{disk.marca} {disk.modelo} · {disk.capacidadGb} GB</p><p className="mt-1 text-[10px] text-slate-500">{disk.terminal} · {disk.rack}</p></div></div> : <p className="mt-4 rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">{isConnected ? "No hay discos registrados." : "Inventario disponible al conectar con el servidor."}</p>}<Link to="/revisiones/nueva" className="mt-3 block text-right text-[11px] font-semibold text-cyan-300">Adjuntar evidencia de revisión →</Link></section>
+          <section className="dashboard-panel p-5"><div className="flex items-center justify-between"><div><p className="text-xs uppercase tracking-wider text-blue-200">Activo seleccionado</p><h2 className="mt-1 text-base font-semibold">Ficha del activo</h2></div><Link to="/activos" className="text-xs text-slate-400">Ver activos ↗</Link></div>{disk ? <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-slate-950/30 p-3"><QRCodeSVG value={createDiskCaptureQrUrl(disk.id)} size={54} bgColor="transparent" fgColor="#dbeafe" /><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-100">{disk.clave}</p><p className="mt-1 text-[10px] text-slate-500">{disk.marca} {disk.modelo} · {disk.capacidadGb} GB</p><p className="mt-1 text-[10px] text-slate-500">{disk.terminal} · {disk.rack}</p></div></div> : <p className="mt-4 rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">{isConnected ? "No hay discos registrados." : "Inventario disponible al conectar con el servidor."}</p>}<Link to="/revisiones/nueva" className="mt-3 block text-right text-[11px] font-semibold text-cyan-300">Adjuntar evidencia de revisión →</Link></section>
 
           <section className="dashboard-panel p-5"><div className="flex items-center justify-between"><div><p className="text-xs uppercase tracking-wider text-blue-200">Recordatorios</p><h2 className="mt-1 text-base font-semibold">Próximos 7 días</h2></div><Link to="/mantenimiento" className="text-[10px] font-semibold text-cyan-300">Agenda ↗</Link></div><div className="mt-4 space-y-3">{reminders.length ? reminders.map((reminder) => <Link key={reminder.id} to={reminder.to} className="flex items-start gap-3 border-b border-white/10 pb-3 last:border-0 last:pb-0"><span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${reminder.late ? "bg-rose-400" : "bg-amber-300"}`} /><span className="min-w-0 flex-1"><strong className="block text-xs text-slate-200">{reminder.title}</strong><span className="mt-1 block text-[10px] text-slate-500">{reminder.detail}</span></span><span className={`shrink-0 text-[9px] font-semibold ${reminder.late ? "text-rose-300" : "text-amber-200"}`}>{reminder.late ? "Vencido" : "Próximo"}</span></Link>) : <p className="rounded-lg border border-dashed border-white/10 p-4 text-center text-xs text-slate-500">No hay mantenimientos próximos.</p>}</div></section>
 
@@ -170,7 +185,7 @@ function DashboardPage() {
 }
 
 function DashboardKpi({ label, value, detail, tone }: { label: string; value: string; detail: string; tone: "blue" | "red" | "amber" | "violet" }) {
-  const colors = { blue: "bg-blue-500/15 text-cyan-200", red: "bg-red-500/15 text-red-200", amber: "bg-amber-500/15 text-amber-200", violet: "bg-violet-500/15 text-violet-200" };
+  const colors = { blue: "bg-emerald-500/15 text-emerald-200", red: "bg-red-500/15 text-red-200", amber: "bg-amber-500/15 text-amber-200", violet: "bg-violet-500/15 text-violet-200" };
   return <article className="dashboard-panel p-4"><span className={`inline-grid h-8 w-8 place-items-center rounded-xl text-xs font-bold ${colors[tone]}`}>{tone === "blue" ? "▦" : tone === "red" ? "!" : tone === "amber" ? "◷" : "☷"}</span><p className="mt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</p><p className="mt-1 text-2xl font-bold text-white">{value}</p><p className="mt-1 text-[10px] text-slate-500">{detail}</p></article>;
 }
 

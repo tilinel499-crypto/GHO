@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Button from "../../components/ui/Button";
+import AssetWorkspaceNav from "../../components/common/AssetWorkspaceNav";
 import type { DiskRecord } from "../../context/OperationsContext";
 import { fetchDisks } from "../../services/api";
 import {
@@ -167,6 +168,8 @@ function InventoryPage() {
         <Link className="inline-flex items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800" to="/discos?new=1">Registrar disco</Link>
       </div>
     </header>
+
+    <AssetWorkspaceNav workspace="inventory" />
 
     {error && <div role="alert" className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
     {notice && <div role="status" className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}

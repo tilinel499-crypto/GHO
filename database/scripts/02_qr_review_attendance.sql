@@ -1,0 +1,2 @@
+ALTER TABLE IF EXISTS registros_captura_qr
+    ADD COLUMN IF NOT EXISTS atendio_revision BOOLEAN NOT NULL DEFAULT FALSE;

@@ -8,14 +8,17 @@ public record DiscoResponse(
 		String marca,
 		String modelo,
 		Integer capacidadGb,
+		String tipoDisco,
 		String numeroSerie,
 		String unidad,
 		String terminal,
+		String terminalPropietaria,
 		String edificio,
 		String cuarto,
 		String rack,
 		String dvr,
 		String bahia,
+		Long grabadorId,
 		java.time.LocalDate fechaCompra,
 		java.time.LocalDate fechaInstalacion,
 		java.time.LocalDate fechaGarantia,
@@ -23,6 +26,7 @@ public record DiscoResponse(
 		java.time.LocalDate fechaRetiro,
 		String motivoRetiro,
 		String estado,
+		boolean activo,
 		Integer temperaturaC,
 		Long horasUso,
 		String smart,
@@ -38,7 +42,8 @@ public record DiscoResponse(
 		String observaciones,
 		String etapaCicloVida,
 		java.time.LocalDateTime fechaInicioEtapa,
-		Long discoSustitutoId
+		Long discoSustitutoId,
+		String ubicacionResguardo
 ) {
 	public static DiscoResponse from(Disco disco) {
 		String lifecycleStage = disco.getEtapaCicloVida();
@@ -53,14 +58,16 @@ public record DiscoResponse(
 		}
 		return new DiscoResponse(
 				disco.getId(), disco.getClave(), disco.getMarca(), disco.getModelo(), disco.getCapacidadGb(),
+				disco.getTipoDisco(),
 				disco.getNumeroSerie(), disco.getUnidadClave(), disco.getTerminalNombre(),
-				disco.getEdificio(), disco.getCuarto(), disco.getRack(), disco.getGrabador(), disco.getBahia(),
+				disco.getTerminalPropietaria(), disco.getEdificio(), disco.getCuarto(), disco.getRack(), disco.getGrabador(), disco.getBahia(),
+				disco.getGrabadorActual() == null ? null : disco.getGrabadorActual().getId(),
 				disco.getFechaCompra(), disco.getFechaInstalacion(), disco.getFechaGarantia(), disco.getVidaUtilAnios(),
-				disco.getFechaRetiro(), disco.getMotivoRetiro(), disco.getEstado(), disco.getTemperaturaC(),
+				disco.getFechaRetiro(), disco.getMotivoRetiro(), disco.getEstado(), disco.isActivo(), disco.getTemperaturaC(),
 				disco.getHorasUso(), disco.getEstadoSmart(), disco.getSectoresDanados(), disco.getFechaUltimaRevision(),
 				disco.getFechaProximaRevision(), disco.getPeriodoRevisionDias(), disco.getResponsableRevision(), disco.getResultadoRevision(),
 				disco.getProveedor(), disco.getFactura(), disco.getCostoCompra(), disco.getObservaciones(),
-				lifecycleStage, disco.getFechaInicioEtapa(), disco.getDiscoSustitutoId());
+				lifecycleStage, disco.getFechaInicioEtapa(), disco.getDiscoSustitutoId(), disco.getUbicacionResguardo());
 	}
 
 }

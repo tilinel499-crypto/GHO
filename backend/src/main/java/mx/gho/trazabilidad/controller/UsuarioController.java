@@ -1,10 +1,13 @@
 package mx.gho.trazabilidad.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import mx.gho.trazabilidad.dto.request.UsuarioRequest;
 import mx.gho.trazabilidad.dto.response.UsuarioResponse;
 import mx.gho.trazabilidad.service.UsuarioService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,14 +28,33 @@ public class UsuarioController {
 	public UsuarioController(UsuarioService usuarioService) { this.usuarioService = usuarioService; }
 
 	@GetMapping
-	@PreAuthorize("hasRole('Administrador')")
-	public List<UsuarioResponse> findAll() { return usuarioService.findAll().stream().map(UsuarioResponse::from).toList(); }
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador')")
+	public List<UsuarioResponse> findAll(Authentication authentication) {
+		return usuarioService.findAll(authentication.getName()).stream().map(UsuarioResponse::from).toList();
+	}
+
+	@GetMapping("/roles-disponibles")
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador')")
+	public List<String> availableRoles(Authentication authentication) {
+		return usuarioService.availableRoles(authentication.getName());
+	}
 
 	@PostMapping
-	@PreAuthorize("hasRole('Administrador')")
-	public UsuarioResponse create(@Valid @RequestBody UsuarioRequest request) { return UsuarioResponse.from(usuarioService.create(request)); }
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador')")
+	public UsuarioResponse create(@Valid @RequestBody UsuarioRequest request, Authentication authentication) {
+		return UsuarioResponse.from(usuarioService.create(request, authentication.getName()));
+	}
 
 	@PatchMapping("/{id}/activo")
 	@PreAuthorize("hasRole('Administrador')")
 	public UsuarioResponse setActive(@PathVariable Long id, @RequestParam boolean activo) { return UsuarioResponse.from(usuarioService.setActive(id, activo)); }
+
+	@PatchMapping("/{id}/terminal")
+	@PreAuthorize("hasRole('Administrador')")
+	public UsuarioResponse assignTerminal(@PathVariable Long id, @Valid @RequestBody AsignarTerminalRequest request,
+			org.springframework.security.core.Authentication authentication) {
+		return UsuarioResponse.from(usuarioService.assignTerminal(id, request.terminalId(), authentication.getName()));
+	}
+
+	public record AsignarTerminalRequest(@NotNull @Positive Long terminalId) {}
 }

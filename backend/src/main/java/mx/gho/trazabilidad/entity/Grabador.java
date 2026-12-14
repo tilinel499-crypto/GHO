@@ -13,6 +13,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.OneToOne;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -59,6 +61,11 @@ public class Grabador {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "terminal_id")
     private Terminal terminal;
+
+    @JsonIgnore
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "unidad_id", unique = true)
+    private Unidad unidad;
 
     @OneToMany(mappedBy = "grabador", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Camara> camaras = new ArrayList<>();
@@ -183,6 +190,14 @@ public class Grabador {
 
     public void setTerminal(Terminal terminal) {
         this.terminal = terminal;
+    }
+
+    public Unidad getUnidad() {
+        return unidad;
+    }
+
+    public void setUnidad(Unidad unidad) {
+        this.unidad = unidad;
     }
 
     public List<Camara> getCamaras() {

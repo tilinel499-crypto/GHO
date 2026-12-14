@@ -20,7 +20,7 @@ function MainLayout({ children }: MainLayoutProps) {
       const target = event.target instanceof HTMLElement ? event.target : null;
       const isEditingText = Boolean(target?.isContentEditable || target?.matches("input, textarea, select, [role='textbox']"));
 
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if ((event.ctrlKey || event.metaKey) && ["s", "enter"].includes(event.key.toLowerCase())) {
         const form = target?.closest("form");
         if (form instanceof HTMLFormElement) {
           event.preventDefault();
@@ -80,9 +80,9 @@ const pageLabels: Record<string, string> = {
   activos: "Activos", discos: "Discos", grabadores: "DVR / NVR", camaras: "Cámaras", refacciones: "Refacciones", unidades: "Unidades",
   revisiones: "Revisiones", mantenimiento: "Mantenimiento", incidencias: "Incidencias", ordenes: "Órdenes de trabajo",
   reemplazos: "Reemplazos", trazabilidad: "Historial", movimientos: "Movimientos", auditoria: "Auditoría", alertas: "Alertas",
-  riesgos: "Riesgos", usuarios: "Usuarios", roles: "Roles", configuracion: "Configuración", terminales: "Terminales", proveedores: "Proveedores",
+  riesgos: "Mantenimiento preventivo", usuarios: "Usuarios", roles: "Roles", configuracion: "Configuración", terminales: "Terminales", proveedores: "Proveedores",
   "asistente-tecnico": "Diagnóstico técnico",
-  "control-corporativo": "Control corporativo", "inteligencia-operativa": "Inteligencia operativa", campo: "Campo móvil", recepciones: "Recepción de discos", integraciones: "Integraciones",
+  "control-corporativo": "Control corporativo", "inteligencia-operativa": "Inteligencia operativa", integridad: "Integridad de datos", respaldos: "Respaldos y recuperación", sla: "SLA y escalamientos", campo: "Campo móvil", recepciones: "Recepción de discos", "operacion-diaria": "Operación diaria técnica", integraciones: "Integraciones",
 };
 
 function getBreadcrumbs(pathname: string) {

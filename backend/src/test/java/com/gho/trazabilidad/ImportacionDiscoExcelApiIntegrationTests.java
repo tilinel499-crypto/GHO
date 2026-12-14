@@ -28,7 +28,8 @@ class ImportacionDiscoExcelApiIntegrationTests {
 		MockMultipartFile file = new MockMultipartFile("file", "inventario.xlsx",
 				"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", workbook);
 
-		mockMvc.perform(multipart("/api/discos/importar/xlsx/preview").file(file))
+		mockMvc.perform(multipart("/api/discos/importar/xlsx/preview").file(file)
+						.header("X-Test-Role", "Supervisor"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.length()").value(2))
 				.andExpect(jsonPath("$[0][0]").value("clave"))
@@ -40,11 +41,13 @@ class ImportacionDiscoExcelApiIntegrationTests {
 	void rejectsFormulasAndNonXlsxFiles() throws Exception {
 		MockMultipartFile formulaFile = new MockMultipartFile("file", "inventario.xlsx",
 				"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", createWorkbook(true));
-		mockMvc.perform(multipart("/api/discos/importar/xlsx/preview").file(formulaFile))
+		mockMvc.perform(multipart("/api/discos/importar/xlsx/preview").file(formulaFile)
+						.header("X-Test-Role", "Supervisor"))
 				.andExpect(status().isBadRequest());
 
 		MockMultipartFile csvFile = new MockMultipartFile("file", "inventario.csv", "text/csv", "clave,estado".getBytes());
-		mockMvc.perform(multipart("/api/discos/importar/xlsx/preview").file(csvFile))
+		mockMvc.perform(multipart("/api/discos/importar/xlsx/preview").file(csvFile)
+						.header("X-Test-Role", "Supervisor"))
 				.andExpect(status().isBadRequest());
 	}
 

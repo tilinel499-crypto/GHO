@@ -14,6 +14,9 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -21,13 +24,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.zip.ZipInputStream;
 
 @Service
 @Transactional
 public class EvidenciaServiceImpl implements EvidenciaService {
 	private static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
-	private static final Set<String> TARGET_TYPES = Set.of("DISCO", "REVISION", "INCIDENCIA", "ORDEN_TRABAJO", "TERMINAL", "GRABADOR", "CAMARA", "RACK");
-	private static final Set<String> CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "application/pdf");
+	private static final Set<String> TARGET_TYPES = Set.of("DISCO", "MOVIMIENTO", "INCIDENCIA", "INTERVENCION", "REEMPLAZO",
+			"ORDEN_TRABAJO", "RECEPCION", "REVISION", "COMENTARIO", "SOLICITUD", "TERMINAL", "GRABADOR", "CAMARA", "RACK");
+	private static final Set<String> CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "application/pdf",
+			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv");
 
 	private final ArchivoEvidenciaRepository repository;
 	private final Path storageDirectory;
@@ -60,15 +66,15 @@ public class EvidenciaServiceImpl implements EvidenciaService {
 		} catch (IOException error) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo leer el archivo", error);
 		}
-		String contentType = detectContentType(contents);
-		if (!CONTENT_TYPES.contains(contentType)) {
-			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Solo se permiten imágenes JPG, PNG, WEBP o documentos PDF");
-		}
-
 		String originalName = StringUtils.cleanPath(archivo.getOriginalFilename() == null ? "evidencia" : archivo.getOriginalFilename());
 		originalName = originalName.substring(originalName.lastIndexOf('/') + 1).substring(Math.max(0, originalName.lastIndexOf('\\') + 1));
 		if (originalName.isBlank()) originalName = "evidencia";
 		if (originalName.length() > 255) originalName = originalName.substring(originalName.length() - 255);
+		String contentType = detectContentType(contents, originalName);
+		if (!CONTENT_TYPES.contains(contentType)) {
+			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+					"Solo se permiten imágenes JPG, PNG, WEBP, PDF, XLSX o CSV válidos");
+		}
 
 		String storedName = UUID.randomUUID().toString();
 		Path destination = storageDirectory.resolve(storedName).normalize();
@@ -145,12 +151,48 @@ public class EvidenciaServiceImpl implements EvidenciaService {
 		return value.trim();
 	}
 
-	private String detectContentType(byte[] contents) {
+	private String detectContentType(byte[] contents, String fileName) {
+		String lowerName = fileName.toLowerCase(Locale.ROOT);
 		if (contents.length >= 3 && (contents[0] & 0xFF) == 0xFF && (contents[1] & 0xFF) == 0xD8 && (contents[2] & 0xFF) == 0xFF) return "image/jpeg";
 		if (contents.length >= 8 && (contents[0] & 0xFF) == 0x89 && contents[1] == 0x50 && contents[2] == 0x4E && contents[3] == 0x47) return "image/png";
 		if (contents.length >= 12 && new String(contents, 0, 4, java.nio.charset.StandardCharsets.US_ASCII).equals("RIFF")
 				&& new String(contents, 8, 4, java.nio.charset.StandardCharsets.US_ASCII).equals("WEBP")) return "image/webp";
 		if (contents.length >= 5 && new String(contents, 0, 5, java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-")) return "application/pdf";
+		if (lowerName.endsWith(".xlsx") && isXlsxArchive(contents)) {
+			return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+		}
+		if (lowerName.endsWith(".csv") && isCsvText(contents)) return "text/csv";
 		return "application/octet-stream";
+	}
+
+	private boolean isXlsxArchive(byte[] contents) {
+		if (contents.length < 4 || contents[0] != 'P' || contents[1] != 'K') return false;
+		boolean contentTypes = false;
+		boolean workbook = false;
+		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(contents))) {
+			java.util.zip.ZipEntry entry;
+			while ((entry = zip.getNextEntry()) != null) {
+				if ("[Content_Types].xml".equals(entry.getName())) contentTypes = true;
+				if ("xl/workbook.xml".equals(entry.getName())) workbook = true;
+				if (contentTypes && workbook) return true;
+			}
+		} catch (IOException ignored) {
+			return false;
+		}
+		return false;
+	}
+
+	private boolean isCsvText(byte[] contents) {
+		if (contents.length == 0) return false;
+		for (byte value : contents) if (value == 0) return false;
+		try {
+			String text = StandardCharsets.UTF_8.newDecoder()
+					.onMalformedInput(CodingErrorAction.REPORT)
+					.onUnmappableCharacter(CodingErrorAction.REPORT)
+					.decode(java.nio.ByteBuffer.wrap(contents)).toString();
+			return text.contains(",") || text.contains(";") || text.contains("\n") || text.contains("\r");
+		} catch (java.nio.charset.CharacterCodingException exception) {
+			return false;
+		}
 	}
 }

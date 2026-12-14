@@ -49,6 +49,21 @@ public class Revision {
     @Column(name = "fecha_creacion", nullable = false)
     private LocalDateTime fechaCreacion;
 
+    @Column(name = "solicitud_id", length = 36, unique = true)
+    private String solicitudId;
+
+    @Column(name = "solicitud_hash", length = 64)
+    private String solicitudHash;
+
+    @Column(name = "terminal_captura", length = 150)
+    private String terminalCaptura;
+
+    @Column(name = "incidencia_id")
+    private Long incidenciaId;
+
+    @Column(name = "orden_trabajo_id")
+    private Long ordenTrabajoId;
+
     public Revision() {
     }
 
@@ -130,5 +145,45 @@ public class Revision {
 
     public void setFechaCreacion(LocalDateTime fechaCreacion) {
         this.fechaCreacion = fechaCreacion;
+    }
+
+    public String getSolicitudId() {
+        return solicitudId;
+    }
+
+    public void setSolicitudId(String solicitudId) {
+        this.solicitudId = solicitudId;
+    }
+
+    public String getSolicitudHash() {
+        return solicitudHash;
+    }
+
+    public void setSolicitudHash(String solicitudHash) {
+        this.solicitudHash = solicitudHash;
+    }
+
+    public String getTerminalCaptura() {
+        return terminalCaptura;
+    }
+
+    public void setTerminalCaptura(String terminalCaptura) {
+        this.terminalCaptura = terminalCaptura;
+    }
+
+    public Long getIncidenciaId() {
+        return incidenciaId;
+    }
+
+    public void setIncidenciaId(Long incidenciaId) {
+        this.incidenciaId = incidenciaId;
+    }
+
+    public Long getOrdenTrabajoId() {
+        return ordenTrabajoId;
+    }
+
+    public void setOrdenTrabajoId(Long ordenTrabajoId) {
+        this.ordenTrabajoId = ordenTrabajoId;
     }
 }

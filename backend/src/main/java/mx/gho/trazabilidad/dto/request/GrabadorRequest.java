@@ -1,6 +1,7 @@
 package mx.gho.trazabilidad.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 public record GrabadorRequest(
@@ -10,7 +11,8 @@ public record GrabadorRequest(
         @Size(max = 45) String ip,
         @Size(max = 200) String ubicacion,
         Boolean activo,
-        Integer capacidadMaxima,
-        Long terminalId
+        @Min(1) Integer capacidadMaxima,
+        Long terminalId,
+        Long unidadId
 ) {
 }

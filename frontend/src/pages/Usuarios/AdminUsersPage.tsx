@@ -1,0 +1,224 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useAuth } from "../../context/AuthContext";
+import { assignUserTerminal, createUser, fetchAvailableUserRoles, fetchTerminalOptions, fetchUsers, type TerminalOption, type UsuarioResponse } from "../../services/api";
+
+const TERMINAL_SCOPED_ROLES = new Set(["Tecnico", "Auxiliar", "Coordinador"]);
+
+const emptyForm = {
+    nombre: "",
+    username: "",
+    password: "",
+    rol: "Tecnico",
+    terminalId: "",
+};
+
+export default function AdminUsersPage() {
+    const { user } = useAuth();
+    const [users, setUsers] = useState<UsuarioResponse[]>([]);
+    const [terminals, setTerminals] = useState<TerminalOption[]>([]);
+    const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+    const [terminalDrafts, setTerminalDrafts] = useState<Record<number, string>>({});
+    const [savingTerminalId, setSavingTerminalId] = useState<number | null>(null);
+    const [form, setForm] = useState(emptyForm);
+    const [error, setError] = useState("");
+    const [message, setMessage] = useState("");
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        const isAdministrator = user?.rol === "Administrador";
+
+        Promise.all([
+            fetchUsers(),
+            fetchAvailableUserRoles(),
+            isAdministrator ? fetchTerminalOptions() : Promise.resolve([]),
+        ])
+            .then(([result, roles, terminalOptions]) => {
+                if (active) {
+                    setUsers(result);
+                    setAvailableRoles(roles);
+                    setTerminals(terminalOptions);
+                    setTerminalDrafts(Object.fromEntries(result.map((item) => [
+                        item.id,
+                        item.terminalId == null ? "" : String(item.terminalId),
+                    ])));
+                }
+            })
+            .catch((reason: unknown) => {
+                if (active) {
+                    setError(reason instanceof Error ? reason.message : "No se pudieron cargar los usuarios.");
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [user?.rol]);
+
+    if (user?.rol !== "Administrador" && user?.rol !== "Coordinador") {
+        return <p role="alert">Solo Administración o Coordinación puede gestionar cuentas.</p>;
+    }
+    const isAdministrator = user.rol === "Administrador";
+
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setError("");
+        setMessage("");
+        setSaving(true);
+
+        try {
+            const username = form.username.trim();
+            const created = await createUser({
+                ...form,
+                nombre: form.nombre.trim(),
+                username,
+                terminalId: isAdministrator ? form.terminalId : undefined,
+            });
+
+            setUsers((current) => [...current, created]);
+            setTerminalDrafts((current) => ({ ...current, [created.id]: String(created.terminalId ?? "") }));
+            setForm(emptyForm);
+            setMessage(`Cuenta ${username} creada con rol ${created.rol}.`);
+        } catch (reason: unknown) {
+            setError(reason instanceof Error ? reason.message : "No se pudo crear la cuenta.");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function saveTerminal(userId: number) {
+        const terminalId = terminalDrafts[userId];
+        if (!terminalId) return;
+        setError("");
+        setMessage("");
+        setSavingTerminalId(userId);
+        try {
+            const updated = await assignUserTerminal(userId, terminalId);
+            setUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
+            setMessage(`Terminal de ${updated.username} actualizada a ${updated.terminalNombre}.`);
+        } catch (reason: unknown) {
+            setError(reason instanceof Error ? reason.message : "No se pudo asignar la terminal.");
+        } finally {
+            setSavingTerminalId(null);
+        }
+    }
+
+    return (
+        <main className="mx-auto max-w-3xl space-y-6">
+            <header>
+                <h1 className="text-2xl font-bold">Gestión de cuentas</h1>
+                <p className="mt-2 text-sm text-slate-600">
+                    {isAdministrator
+                        ? "Crea perfiles para la operación y asígnalos a su terminal cuando corresponda."
+                        : `Puedes crear cuentas de Técnico y Auxiliar para ${user.terminalNombre ?? "tu terminal asignada"}.`}
+                </p>
+            </header>
+
+            <form onSubmit={handleSubmit} className="grid gap-4 border-y bg-white p-5">
+                <label>
+                    Nombre
+                    <input
+                        className="input mt-1"
+                        required
+                        maxLength={100}
+                        value={form.nombre}
+                        onChange={(event) => setForm({ ...form, nombre: event.target.value })}
+                    />
+                </label>
+                <label>
+                    Usuario
+                    <input
+                        className="input mt-1"
+                        required
+                        maxLength={100}
+                        value={form.username}
+                        onChange={(event) => setForm({ ...form, username: event.target.value })}
+                    />
+                </label>
+                <label>
+                    Contraseña temporal (mínimo 12 caracteres)
+                    <input
+                        className="input mt-1"
+                        type="password"
+                        required
+                        minLength={12}
+                        maxLength={128}
+                        value={form.password}
+                        onChange={(event) => setForm({ ...form, password: event.target.value })}
+                    />
+                </label>
+                <label>
+                    Tipo de cuenta
+                    <select
+                        className="input mt-1"
+                        required
+                        value={form.rol}
+                        onChange={(event) => setForm({ ...form, rol: event.target.value, terminalId: "" })}
+                    >
+                        {availableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+                    </select>
+                </label>
+                {isAdministrator && TERMINAL_SCOPED_ROLES.has(form.rol) && <label>
+                    Terminal asignada
+                    <select
+                        className="input mt-1"
+                        required
+                        value={form.terminalId}
+                        onChange={(event) => setForm({ ...form, terminalId: event.target.value })}
+                    >
+                        <option value="">Selecciona una terminal</option>
+                        {terminals.filter((terminal) => terminal.activo).map((terminal) => (
+                            <option key={terminal.id} value={terminal.id}>{terminal.nombre}</option>
+                        ))}
+                    </select>
+                </label>}
+                {!isAdministrator && <p className="text-sm">Terminal asignada: <strong>{user.terminalNombre ?? "sin terminal; solicita asignación a Administración"}</strong></p>}
+                {error && <p role="alert" className="text-red-700">{error}</p>}
+                {message && <p role="status" className="text-emerald-700">{message}</p>}
+
+                <button disabled={saving || availableRoles.length === 0} className="bg-blue-700 px-4 py-3 font-bold text-white disabled:opacity-50">
+                    {saving ? "Creando..." : "Crear cuenta"}
+                </button>
+            </form>
+
+            <section>
+                <h2 className="font-bold">Cuentas registradas</h2>
+                <ul className="mt-2 divide-y border-y bg-white">
+                    {users.map((item) => (
+                        <li key={item.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
+                            <span className="min-w-0 flex-1">
+                                {item.nombre} · {item.username} · {item.rol} · {item.activo ? "Activo" : "Inactivo"}
+                                {item.terminalNombre ? ` · ${item.terminalNombre}` : ""}
+                            </span>
+                            {isAdministrator && TERMINAL_SCOPED_ROLES.has(item.rol) && <>
+                                <select
+                                    aria-label={`Terminal de ${item.username}`}
+                                    className="input sm:max-w-64"
+                                    value={terminalDrafts[item.id] ?? ""}
+                                    onChange={(event) => setTerminalDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
+                                >
+                                    <option value="">Sin terminal asignada</option>
+                                    {item.terminalId != null && !terminals.some((terminal) => terminal.id === String(item.terminalId))
+                                        && <option value={item.terminalId}>{item.terminalNombre ?? "Terminal actual"}</option>}
+                                    {terminals.filter((terminal) => terminal.activo).map((terminal) => (
+                                        <option key={terminal.id} value={terminal.id}>{terminal.nombre}</option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    className="border border-blue-700 px-3 py-2 text-sm font-semibold text-blue-800 disabled:opacity-50"
+                                    disabled={!terminalDrafts[item.id]
+                                        || terminalDrafts[item.id] === String(item.terminalId ?? "")
+                                        || savingTerminalId === item.id}
+                                    onClick={() => void saveTerminal(item.id)}
+                                >
+                                    {savingTerminalId === item.id ? "Guardando..." : "Asignar"}
+                                </button>
+                            </>}
+                        </li>
+                    ))}
+                </ul>
+            </section>
+        </main>
+    );
+}

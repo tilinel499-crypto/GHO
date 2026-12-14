@@ -2,13 +2,19 @@ package mx.gho.trazabilidad.controller;
 
 import jakarta.validation.Valid;
 import mx.gho.trazabilidad.dto.request.GrabadorRequest;
+import mx.gho.trazabilidad.dto.response.GrabadorOpcionResponse;
 import mx.gho.trazabilidad.entity.Grabador;
 import mx.gho.trazabilidad.entity.Terminal;
+import mx.gho.trazabilidad.entity.Unidad;
+import mx.gho.trazabilidad.repository.UnidadRepository;
 import mx.gho.trazabilidad.service.GrabadorService;
 import mx.gho.trazabilidad.service.TerminalService;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,27 +37,69 @@ public class GrabadorController {
 
     private final GrabadorService grabadorService;
     private final TerminalService terminalService;
+    private final UnidadRepository unidadRepository;
+    private final TerminalAccessService terminalAccessService;
 
-    public GrabadorController(GrabadorService grabadorService, TerminalService terminalService) {
+    public GrabadorController(
+            GrabadorService grabadorService,
+            TerminalService terminalService,
+            UnidadRepository unidadRepository,
+            TerminalAccessService terminalAccessService) {
         this.grabadorService = grabadorService;
         this.terminalService = terminalService;
+        this.unidadRepository = unidadRepository;
+        this.terminalAccessService = terminalAccessService;
     }
 
     @GetMapping
-    public List<Grabador> findAll(@RequestParam(required = false) Long terminalId) {
-        if (terminalId != null) return grabadorService.findByTerminalId(terminalId);
-        return grabadorService.findAll();
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    public List<Grabador> findAll(@RequestParam(required = false) Long terminalId, Authentication authentication) {
+        if (hasGlobalReadAccess(authentication)) {
+            if (terminalId != null) return grabadorService.findByTerminalId(terminalId);
+            return grabadorService.findAll();
+        }
+        Long assignedTerminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
+        if (terminalId != null && !assignedTerminalId.equals(terminalId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "No puedes consultar grabadores de otra terminal.");
+        }
+        return grabadorService.findByTerminalId(assignedTerminalId);
+    }
+
+    @GetMapping("/opciones")
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    public List<GrabadorOpcionResponse> findOptions(Authentication authentication) {
+        List<Grabador> recorders = hasGlobalReadAccess(authentication)
+                ? grabadorService.findAll()
+                : grabadorService.findByTerminalId(
+                        terminalAccessService.requireUserTerminal(authentication.getName()).getId());
+        return recorders.stream()
+                .map(GrabadorOpcionResponse::from)
+                .toList();
     }
 
     @GetMapping("/{id}")
-    public Grabador findById(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    public Grabador findById(@PathVariable Long id, Authentication authentication) {
         Grabador grabador = grabadorService.findById(id);
         if (grabador == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Grabador no encontrado");
+        if (!hasGlobalReadAccess(authentication)) {
+            Long assignedTerminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
+            Long recorderTerminalId = grabador.getTerminal() == null
+                    ? grabador.getUnidad() == null || grabador.getUnidad().getTerminal() == null
+                            ? null : grabador.getUnidad().getTerminal().getId()
+                    : grabador.getTerminal().getId();
+            if (!assignedTerminalId.equals(recorderTerminalId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "No puedes consultar un grabador de otra terminal.");
+            }
+        }
         return grabador;
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
     public ResponseEntity<Grabador> create(@Valid @RequestBody GrabadorRequest request) {
         Grabador grabador = toEntity(request);
         grabador.setFechaCreacion(LocalDateTime.now());
@@ -60,7 +109,7 @@ public class GrabadorController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
     public Grabador update(@PathVariable Long id, @Valid @RequestBody GrabadorRequest request) {
         Grabador entidad = toEntity(request);
         return grabadorService.update(id, entidad);
@@ -89,6 +138,23 @@ public class GrabadorController {
             grabador.setTerminal(terminal);
         }
 
+        if (request.unidadId() != null) {
+            Unidad unidad = unidadRepository.findById(request.unidadId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unidad no encontrada"));
+            grabador.setUnidad(unidad);
+            if (request.terminalId() == null) {
+                grabador.setTerminal(unidad.getTerminal());
+            }
+        }
+
         return grabador;
+    }
+
+    private boolean hasGlobalReadAccess(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(authority -> authority.equals("ROLE_Administrador")
+                        || authority.equals("ROLE_Supervisor")
+                        || authority.equals("ROLE_Consulta"));
     }
 }

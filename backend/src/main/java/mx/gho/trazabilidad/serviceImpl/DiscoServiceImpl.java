@@ -22,18 +22,21 @@ public class DiscoServiceImpl implements DiscoService {
 
     @Override 
     public List<Disco> findAll() {
-        return discoRepository.findAll();
+        return discoRepository.findByEliminadoFalse();
 
     }
 
     @Override 
     public Disco findById(Long id) {
-        return discoRepository.findById(id).orElse(null);
+        return discoRepository.findByIdAndEliminadoFalse(id).orElse(null);
 
     }
 
     @Override 
     public Disco save(Disco disco) {
+        if (disco.getUbicacionResguardo() != null && disco.getUbicacionResguardo().isBlank()) {
+            disco.setUbicacionResguardo(null);
+        }
         return discoRepository.save(disco);
 
 
@@ -41,19 +44,25 @@ public class DiscoServiceImpl implements DiscoService {
 
     @Override 
     public Disco update(Long id, Disco disco) {
-        Disco discoActual = discoRepository.findById(id).orElseThrow(() -> new RuntimeException("Disco no encontrado"));
+        Disco discoActual = discoRepository.findByIdAndEliminadoFalse(id).orElseThrow(() -> new RuntimeException("Disco no encontrado"));
 
         discoActual.setClave(disco.getClave());
         discoActual.setNumeroSerie(disco.getNumeroSerie());
         discoActual.setMarca(disco.getMarca());
         discoActual.setModelo(disco.getModelo());
         discoActual.setCapacidadGb(disco.getCapacidadGb());
+        discoActual.setTipoDisco(disco.getTipoDisco());
+        discoActual.setGrabadorActual(disco.getGrabadorActual());
         discoActual.setEstado(disco.getEstado());
         discoActual.setActivo(disco.isActivo());
         discoActual.setObservaciones(disco.getObservaciones());
         discoActual.setFechaInstalacion(disco.getFechaInstalacion());
         discoActual.setUnidadClave(disco.getUnidadClave());
         discoActual.setTerminalNombre(disco.getTerminalNombre());
+        if (disco.getUbicacionResguardo() != null) {
+            String storageLocation = disco.getUbicacionResguardo().trim();
+            discoActual.setUbicacionResguardo(storageLocation.isEmpty() ? null : storageLocation);
+        }
         discoActual.setEdificio(disco.getEdificio());
         discoActual.setCuarto(disco.getCuarto());
         discoActual.setRack(disco.getRack());
@@ -102,7 +111,7 @@ public class DiscoServiceImpl implements DiscoService {
 
     @Override 
     public List<Disco> findByEstado(String estado) {
-        return discoRepository.findByEstado(estado);
+        return discoRepository.findByEstadoAndEliminadoFalse(estado);
 
     }
 

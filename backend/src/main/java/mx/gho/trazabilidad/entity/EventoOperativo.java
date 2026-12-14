@@ -2,6 +2,7 @@ package mx.gho.trazabilidad.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(EventoOperativoRequestMetadataListener.class)
 @Table(name = "eventos_operativos", indexes = @Index(name = "idx_evento_entidad_fecha", columnList = "entidad_tipo, entidad_id, fecha"))
 public class EventoOperativo {
 
@@ -42,6 +44,12 @@ public class EventoOperativo {
 	@Column(nullable = false)
 	private LocalDateTime fecha;
 
+	@Column(name = "ip_origen", length = 64)
+	private String ipOrigen;
+
+	@Column(name = "agente_usuario", length = 500)
+	private String agenteUsuario;
+
 	public EventoOperativo() { }
 
 	public Long getId() { return id; }
@@ -61,4 +69,8 @@ public class EventoOperativo {
 	public void setNota(String nota) { this.nota = nota; }
 	public LocalDateTime getFecha() { return fecha; }
 	public void setFecha(LocalDateTime fecha) { this.fecha = fecha; }
+	public String getIpOrigen() { return ipOrigen; }
+	public void setIpOrigen(String ipOrigen) { this.ipOrigen = ipOrigen; }
+	public String getAgenteUsuario() { return agenteUsuario; }
+	public void setAgenteUsuario(String agenteUsuario) { this.agenteUsuario = agenteUsuario; }
 }

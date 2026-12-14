@@ -9,10 +9,10 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public record RevisionRequest(
+	@NotBlank @Pattern(regexp = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}") String solicitudId,
 	@NotNull Long discoId,
 	@NotNull LocalDate fecha,
 	@NotNull LocalDate proximaRevision,
-	@NotBlank @Size(max = 100) String responsable,
 	@NotBlank @Pattern(regexp = "Conforme|Con hallazgos") String resultado,
 	@Size(max = 500) String observaciones,
 	@NotNull @Valid MedicionesRevisionRequest mediciones

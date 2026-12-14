@@ -13,11 +13,13 @@ public record EventoOperativoResponse(
 		String valorAnterior,
 		String valorNuevo,
 		String nota,
-		LocalDateTime fecha
+		LocalDateTime fecha,
+		String ipOrigen,
+		String agenteUsuario
 ) {
 	public static EventoOperativoResponse from(EventoOperativo event) {
 		return new EventoOperativoResponse(event.getId(), event.getEntidadTipo(), event.getEntidadId(),
 				event.getAccion(), event.getUsuario(), event.getValorAnterior(), event.getValorNuevo(),
-				event.getNota(), event.getFecha());
+				event.getNota(), event.getFecha(), event.getIpOrigen(), event.getAgenteUsuario());
 	}
 }

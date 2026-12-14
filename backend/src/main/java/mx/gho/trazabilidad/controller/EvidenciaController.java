@@ -3,16 +3,20 @@ package mx.gho.trazabilidad.controller;
 import mx.gho.trazabilidad.dto.response.ArchivoEvidenciaResponse;
 import mx.gho.trazabilidad.entity.ArchivoEvidencia;
 import mx.gho.trazabilidad.entity.EventoOperativo;
+import mx.gho.trazabilidad.repository.IntervencionTecnicaRepository;
+import mx.gho.trazabilidad.repository.ComentarioOperativoRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.service.EvidenciaService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,26 +29,37 @@ import org.springframework.web.multipart.MultipartFile;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/evidencias")
 public class EvidenciaController {
 	private final EvidenciaService evidenciaService;
 	private final EventoOperativoRepository eventoRepository;
+	private final ComentarioOperativoRepository commentRepository;
+	private final IntervencionTecnicaRepository interventionRepository;
 
-	public EvidenciaController(EvidenciaService evidenciaService, EventoOperativoRepository eventoRepository) {
+	public EvidenciaController(EvidenciaService evidenciaService, EventoOperativoRepository eventoRepository,
+			ComentarioOperativoRepository commentRepository, IntervencionTecnicaRepository interventionRepository) {
 		this.evidenciaService = evidenciaService;
 		this.eventoRepository = eventoRepository;
+		this.commentRepository = commentRepository;
+		this.interventionRepository = interventionRepository;
 	}
 
 	@GetMapping
-	public List<ArchivoEvidenciaResponse> findAll(@RequestParam String tipo, @RequestParam String id) {
+	public List<ArchivoEvidenciaResponse> findAll(@RequestParam String tipo, @RequestParam String id,
+			Authentication authentication) {
+		requireCommentAccess(tipo, id, authentication);
+		requireInterventionAccess(tipo, id, authentication, false, false);
 		return evidenciaService.findAll(tipo, id).stream().map(ArchivoEvidenciaResponse::from).toList();
 	}
 
 	@GetMapping("/{id}/contenido")
-	public ResponseEntity<Resource> load(@PathVariable Long id) {
+	public ResponseEntity<Resource> load(@PathVariable Long id, Authentication authentication) {
 		ArchivoEvidencia archivo = evidenciaService.findById(id);
+		requireCommentAccess(archivo.getTipoObjetivo(), archivo.getIdObjetivo(), authentication);
+		requireInterventionAccess(archivo.getTipoObjetivo(), archivo.getIdObjetivo(), authentication, false, false);
 		Resource resource = evidenciaService.load(id);
 		return ResponseEntity.ok()
 				.contentType(MediaType.parseMediaType(archivo.getTipoContenido()))
@@ -63,29 +78,92 @@ public class EvidenciaController {
 			@RequestParam String id,
 			@RequestParam("archivo") MultipartFile archivo,
 			Authentication authentication) {
+		requireCommentAccess(tipo, id, authentication);
+		requireInterventionAccess(tipo, id, authentication, false, false);
+		requireInterventionAccess(tipo, id, authentication, true, false);
 		ArchivoEvidencia saved = evidenciaService.save(tipo, id, archivo, authentication.getName());
-		recordEvent(saved, "EVIDENCIA_ADJUNTADA");
+		recordEvent(saved, "EVIDENCIA_ADJUNTADA", authentication.getName());
 		return ResponseEntity.status(201).body(ArchivoEvidenciaResponse.from(saved));
 	}
 
 	@DeleteMapping("/{id}")
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-	public ResponseEntity<Void> delete(@PathVariable Long id) {
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+	public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
 		ArchivoEvidencia evidence = evidenciaService.findById(id);
+		requireInterventionAccess(evidence.getTipoObjetivo(), evidence.getIdObjetivo(), authentication, true, true);
 		evidenciaService.delete(id);
-		recordEvent(evidence, "EVIDENCIA_ELIMINADA");
+		recordEvent(evidence, "EVIDENCIA_ELIMINADA", authentication.getName());
 		return ResponseEntity.noContent().build();
 	}
 
-	private void recordEvent(ArchivoEvidencia evidence, String action) {
+	private void recordEvent(ArchivoEvidencia evidence, String action, String username) {
 		EventoOperativo event = new EventoOperativo();
 		event.setEntidadTipo(evidence.getTipoObjetivo());
 		event.setEntidadId(evidence.getIdObjetivo());
 		event.setAccion(action);
-		event.setUsuario(evidence.getUsuario());
+		event.setUsuario(username);
 		event.setValorNuevo(evidence.getNombreOriginal());
 		event.setNota(evidence.getTipoContenido() + " · " + evidence.getTamano() + " bytes");
 		event.setFecha(LocalDateTime.now());
 		eventoRepository.save(event);
+	}
+
+	private void requireCommentAccess(String type, String id, Authentication authentication) {
+		if (!"COMENTARIO".equalsIgnoreCase(type)) return;
+		if (id == null || !id.trim().matches("\\d{1,19}")) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Comentario no encontrado");
+		}
+		long commentId;
+		try {
+			commentId = Long.parseLong(id.trim());
+		} catch (NumberFormatException invalidId) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Comentario no encontrado");
+		}
+		var comment = commentRepository.findById(commentId)
+				.orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Comentario no encontrado"));
+		boolean moderator = authentication != null && authentication.getAuthorities().stream()
+				.map(GrantedAuthority::getAuthority)
+				.anyMatch(Set.of("ROLE_Administrador", "ROLE_Supervisor")::contains);
+		if (comment.isPrivado() && !moderator) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Comentario no encontrado");
+		}
+	}
+
+	private void requireInterventionAccess(String type, String id, Authentication authentication,
+			boolean write, boolean delete) {
+		if (!"INTERVENCION".equalsIgnoreCase(type)) return;
+		if (id == null || !id.trim().matches("\\d{1,19}")) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Intervención no encontrada");
+		}
+		long interventionId;
+		try {
+			interventionId = Long.parseLong(id.trim());
+		} catch (NumberFormatException invalidId) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Intervención no encontrada");
+		}
+		var intervention = interventionRepository.findById(interventionId)
+				.orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Intervención no encontrada"));
+		boolean administrator = hasRole(authentication, "Administrador");
+		boolean supervisor = hasRole(authentication, "Supervisor");
+		boolean auditor = hasRole(authentication, "Consulta");
+		boolean technician = hasRole(authentication, "Tecnico");
+		boolean owner = technician && intervention.getTecnico().equalsIgnoreCase(authentication.getName());
+
+		if (write) {
+			boolean allowed = delete ? administrator : administrator || (owner && !supervisor && !auditor);
+			if (!allowed) {
+				throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN,
+						"Solo el técnico responsable puede adjuntar evidencia; únicamente Administración puede eliminarla.");
+			}
+			return;
+		}
+		if (!administrator && !supervisor && !auditor && !owner) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Intervención no encontrada");
+		}
+	}
+
+	private boolean hasRole(Authentication authentication, String role) {
+		return authentication != null && authentication.getAuthorities().stream()
+				.anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role));
 	}
 }

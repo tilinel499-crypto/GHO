@@ -9,5 +9,5 @@ public interface RevisionService {
 
 	List<RevisionResponse> findAll(Long discoId);
 	RevisionResponse findById(Long id);
-	RevisionResponse create(RevisionRequest request);
+	RevisionResponse create(RevisionRequest request, String usuarioAutenticado);
 }

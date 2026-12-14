@@ -1,0 +1,98 @@
+package mx.gho.trazabilidad.serviceImpl;
+
+import mx.gho.trazabilidad.dto.request.UsuarioRequest;
+import mx.gho.trazabilidad.entity.Rol;
+import mx.gho.trazabilidad.entity.Terminal;
+import mx.gho.trazabilidad.entity.Usuario;
+import mx.gho.trazabilidad.repository.EventoOperativoRepository;
+import mx.gho.trazabilidad.repository.RolRepository;
+import mx.gho.trazabilidad.repository.TerminalRepository;
+import mx.gho.trazabilidad.repository.UsuarioRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class UsuarioServiceImplTest {
+    @Mock private UsuarioRepository usuarioRepository;
+    @Mock private RolRepository rolRepository;
+    @Mock private TerminalRepository terminalRepository;
+    @Mock private EventoOperativoRepository eventoRepository;
+    @Mock private PasswordEncoder passwordEncoder;
+
+    private UsuarioServiceImpl service;
+    private Terminal assignedTerminal;
+    private Usuario coordinator;
+
+    @BeforeEach
+    void setUp() {
+        service = new UsuarioServiceImpl(
+                usuarioRepository, rolRepository, terminalRepository, eventoRepository, passwordEncoder);
+
+        assignedTerminal = new Terminal();
+        assignedTerminal.setId(7L);
+        assignedTerminal.setNombre("Terminal Norte");
+        assignedTerminal.setActivo(true);
+
+        Rol coordinatorRole = new Rol();
+        coordinatorRole.setNombre("Coordinador");
+        coordinator = new Usuario();
+        coordinator.setUsername("coordinacion");
+        coordinator.setRol(coordinatorRole);
+        coordinator.setTerminal(assignedTerminal);
+        coordinator.setActivo(true);
+    }
+
+    @Test
+    void coordinatorCreatesAuxiliaryInItsOwnTerminalWithoutSelectingAnotherTerminal() {
+        Rol auxiliaryRole = new Rol();
+        auxiliaryRole.setNombre("Auxiliar");
+        when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
+        when(usuarioRepository.findByUsername("aux-norte")).thenReturn(Optional.empty());
+        when(rolRepository.findByNombre("Auxiliar")).thenReturn(Optional.of(auxiliaryRole));
+        when(passwordEncoder.encode("temporary-pass")).thenReturn("encoded");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario created = service.create(
+                new UsuarioRequest("Auxiliar Norte", "aux-norte", "temporary-pass", "Auxiliar", null),
+                "coordinacion");
+
+        assertEquals("Auxiliar", created.getRol().getNombre());
+        assertEquals(assignedTerminal, created.getTerminal());
+        assertEquals("encoded", created.getPassword());
+    }
+
+    @Test
+    void coordinatorCannotCreateAnAdministrator() {
+        when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(
+                new UsuarioRequest("Admin", "new-admin", "temporary-pass", "Administrador", null),
+                "coordinacion"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void coordinatorCannotAssignCreatedUserToAnotherTerminal() {
+        when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(
+                new UsuarioRequest("Auxiliar Norte", "aux-norte", "temporary-pass", "Auxiliar", 8L),
+                "coordinacion"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+}

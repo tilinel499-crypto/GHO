@@ -33,6 +33,10 @@ public class Usuario {
     @JoinColumn(name = "rol_id", nullable = false)
     private Rol rol;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "terminal_id")
+    private Terminal terminal;
+
     @Column(nullable = false)
     private boolean activo = true;
 
@@ -84,6 +88,14 @@ public class Usuario {
 
     public void setRol(Rol rol) {
         this.rol = rol;
+    }
+
+    public Terminal getTerminal() {
+        return terminal;
+    }
+
+    public void setTerminal(Terminal terminal) {
+        this.terminal = terminal;
     }
 
     public boolean isActivo() {

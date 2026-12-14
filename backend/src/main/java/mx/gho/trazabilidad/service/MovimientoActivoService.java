@@ -7,5 +7,5 @@ import java.util.List;
 
 public interface MovimientoActivoService {
 	List<MovimientoActivoResponse> findAll(Long discoId);
-	MovimientoActivoResponse create(MovimientoActivoRequest request);
+	MovimientoActivoResponse create(MovimientoActivoRequest request, String username, boolean globalAccess);
 }

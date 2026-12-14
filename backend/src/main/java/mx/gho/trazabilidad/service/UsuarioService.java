@@ -14,8 +14,12 @@ public interface UsuarioService {
     Usuario update(Long id, Usuario usuario);
     void delete(Long id);
     Usuario findByUsername(String username);
+    List<Usuario> findAll(String requesterUsername);
+    List<String> availableRoles(String requesterUsername);
     Usuario create(UsuarioRequest request);
+    Usuario create(UsuarioRequest request, String requesterUsername);
     Usuario setActive(Long id, boolean active);
+    Usuario assignTerminal(Long id, Long terminalId, String changedBy);
 
 
 

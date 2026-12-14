@@ -55,11 +55,20 @@ class OrdenTrabajoApiIntegrationTests {
         mockMvc.perform(patch("/api/ordenes-trabajo/{id}/detalle", orderId.longValue())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"responsable":"Tecnico de turno","actividades":"Inspección visual y prueba de grabación","materiales":"Cable SATA × 1"}
+                                {"responsable":"Tecnico asignado","actividades":"Inspección visual y prueba de grabación","materiales":"Cable SATA × 1","vencimiento":"2026-10-12"}
                                 """))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.responsable").value("Tecnico asignado"))
+                .andExpect(jsonPath("$.vencimiento").value("2026-10-12"))
                 .andExpect(jsonPath("$.actividades").value("Inspección visual y prueba de grabación"))
                 .andExpect(jsonPath("$.materiales").value("Cable SATA × 1"));
+
+        mockMvc.perform(patch("/api/ordenes-trabajo/{id}/detalle", orderId.longValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"responsable":"Tecnico asignado","actividades":"","materiales":"","vencimiento":"2026-10-07"}
+                                """))
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/api/ordenes-trabajo/{id}/estado", orderId.longValue())
                         .contentType(MediaType.APPLICATION_JSON)

@@ -3,6 +3,8 @@ package mx.gho.trazabilidad.dto.request;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -12,6 +14,7 @@ public record DiscoRequest(
 	String marca,
 	String modelo,
 	Integer capacidadGb,
+	@Pattern(regexp = "HDD|SSD") String tipoDisco,
 	String numeroSerie,
 	String unidad,
 	String terminal,
@@ -20,6 +23,7 @@ public record DiscoRequest(
 	String rack,
 	String dvr,
 	String bahia,
+	Long grabadorId,
 	LocalDate fechaCompra,
 	LocalDate fechaInstalacion,
 	LocalDate fechaGarantia,
@@ -39,6 +43,7 @@ public record DiscoRequest(
 	String proveedor,
 	String factura,
 	BigDecimal costoCompra,
-	String observaciones
+	String observaciones,
+	@Size(max = 150) String ubicacionResguardo
 ) {
 }

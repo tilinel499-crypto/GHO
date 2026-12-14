@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { deleteAssetPhoto, listAssetPhotos, type StoredAssetPhoto } from "../../utils/assetPhotoStore";
 import { deleteEvidence, downloadEvidence, fetchEvidence, uploadEvidence, type EvidenceRecord } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 
 interface AssetPhotoGalleryProps {
   assetId: string;
   assetLabel: string;
+  readOnly?: boolean;
 }
 
 async function compressPhoto(file: File): Promise<Blob> {
@@ -20,7 +22,10 @@ async function compressPhoto(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("No se pudo comprimir la imagen.")), "image/jpeg", 0.78));
 }
 
-function AssetPhotoGallery({ assetId, assetLabel }: AssetPhotoGalleryProps) {
+function AssetPhotoGallery({ assetId, assetLabel, readOnly = false }: AssetPhotoGalleryProps) {
+  const { user } = useAuth();
+  const canUpload = !readOnly && (user?.rol === "Administrador" || user?.rol === "Supervisor" || user?.rol === "Tecnico");
+  const canDelete = !readOnly && (user?.rol === "Administrador" || user?.rol === "Supervisor");
   const [photos, setPhotos] = useState<StoredAssetPhoto[]>([]);
   const [serverEvidence, setServerEvidence] = useState<(EvidenceRecord & { blob: Blob })[]>([]);
   const [error, setError] = useState("");
@@ -87,20 +92,20 @@ function AssetPhotoGallery({ assetId, assetLabel }: AssetPhotoGalleryProps) {
   return (
     <section className="border-t border-slate-200 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h3 className="text-sm font-bold text-slate-900">Evidencias · {evidenceCount}</h3><p className="mt-1 text-xs text-slate-500">Imágenes JPG, PNG, WEBP o PDF · máximo 10 MB por archivo</p></div>
-        <label className="cursor-pointer border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{busy ? "Guardando..." : "Agregar evidencia"}<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} onChange={(event) => { void addFiles(event.target.files); event.currentTarget.value = ""; }} /></label>
+        <div><h3 className="text-sm font-bold text-slate-900">Documentos y evidencias · {evidenceCount}</h3><p className="mt-1 text-xs text-slate-500">JPG, PNG, WEBP, PDF, XLSX o CSV · máximo 10 MB por archivo</p></div>
+        {canUpload && <label className="cursor-pointer border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{busy ? "Guardando..." : "Agregar documento"}<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,.xlsx,.csv" multiple disabled={busy} onChange={(event) => { void addFiles(event.target.files); event.currentTarget.value = ""; }} /></label>}
       </div>
       {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
       {evidenceCount > 0 && <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {serverEvidence.map((item) => <EvidenceTile key={`server-${item.id}`} label={item.nombre} blob={item.blob} onRemove={() => { void removeServerEvidence(item); }} />)}
-        {photos.map((photo) => <EvidenceTile key={`local-${photo.id}`} label={photo.label} blob={photo.blob} onRemove={() => { void removeLocalPhoto(photo); }} />)}
+        {serverEvidence.map((item) => <EvidenceTile key={`server-${item.id}`} label={item.nombre} blob={item.blob} onRemove={canDelete ? () => { void removeServerEvidence(item); } : undefined} />)}
+        {photos.map((photo) => <EvidenceTile key={`local-${photo.id}`} label={photo.label} blob={photo.blob} onRemove={canDelete ? () => { void removeLocalPhoto(photo); } : undefined} />)}
       </div>}
       {!evidenceCount && <p className="mt-3 text-xs text-slate-400">Aún no hay evidencias para {assetLabel}.</p>}
     </section>
   );
 }
 
-function EvidenceTile({ label, blob, onRemove }: { label: string; blob: Blob; onRemove: () => void }) {
+function EvidenceTile({ label, blob, onRemove }: { label: string; blob: Blob; onRemove?: () => void }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     const objectUrl = URL.createObjectURL(blob);
@@ -108,9 +113,13 @@ function EvidenceTile({ label, blob, onRemove }: { label: string; blob: Blob; on
     return () => URL.revokeObjectURL(objectUrl);
   }, [blob]);
   return <figure className="relative min-w-0 border border-slate-200">
-    {blob.type === "application/pdf" ? <a href={url} target="_blank" rel="noreferrer" className="grid aspect-[4/3] place-items-center bg-slate-50 text-sm font-semibold text-blue-700">Abrir PDF</a> : <img src={url} alt={label} className="aspect-[4/3] w-full object-cover" />}
+    {blob.type === "application/pdf"
+      ? <a href={url} target="_blank" rel="noreferrer" className="grid aspect-[4/3] place-items-center bg-slate-50 text-sm font-semibold text-blue-700">Abrir PDF</a>
+      : blob.type.startsWith("image/")
+        ? <img src={url} alt={label} className="aspect-[4/3] w-full object-cover" />
+        : <a href={url} download={label} className="grid aspect-[4/3] place-items-center bg-slate-50 text-sm font-semibold text-blue-700">Descargar documento</a>}
     <figcaption className="truncate px-2 py-2 text-xs text-slate-600">{label}</figcaption>
-    <button type="button" className="absolute right-1 top-1 bg-white/95 px-2 py-1 text-xs text-red-700" aria-label={`Eliminar ${label}`} onClick={onRemove}>Eliminar</button>
+    {onRemove && <button type="button" className="absolute right-1 top-1 bg-white/95 px-2 py-1 text-xs text-red-700" aria-label={`Eliminar ${label}`} onClick={onRemove}>Eliminar</button>}
   </figure>;
 }
 

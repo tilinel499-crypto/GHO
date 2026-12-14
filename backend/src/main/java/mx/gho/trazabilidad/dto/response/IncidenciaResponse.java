@@ -18,6 +18,8 @@ public record IncidenciaResponse(
 		String estado,
 		String responsable,
 		LocalDate fechaReporte,
+		LocalDateTime fechaCreacion,
+		LocalDateTime fechaPrimeraRespuesta,
 		Integer slaHoras,
 		LocalDateTime fechaCierre,
 		String sintomaObservado,
@@ -33,7 +35,8 @@ public record IncidenciaResponse(
 				incidencia.getActivoTipo() != null ? incidencia.getActivoTipo() : (diskId == null ? null : "DISCO"),
 				incidencia.getActivoId() != null ? incidencia.getActivoId() : (diskId == null ? null : String.valueOf(diskId)),
 				incidencia.getTipo(), incidencia.getDescripcion(), incidencia.getSeveridad(), incidencia.getEstado(),
-				incidencia.getResponsable(), incidencia.getFechaReporte(), incidencia.getSlaHoras(), incidencia.getFechaCierre(),
+				incidencia.getResponsable(), incidencia.getFechaReporte(), incidencia.getFechaCreacion(),
+				incidencia.getFechaPrimeraRespuesta(), incidencia.getSlaHoras(), incidencia.getFechaCierre(),
 				incidencia.getSintomaObservado(), incidencia.getCausaAnalisis(), incidencia.getEstadoCausa(),
 				incidencia.getAccionCorrectiva(), evidencias, eventos.stream().map(SeguimientoResponse::from).toList());
 	}

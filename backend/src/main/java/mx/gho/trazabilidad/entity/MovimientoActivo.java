@@ -23,6 +23,10 @@ public class MovimientoActivo {
 	@JoinColumn(name = "disco_id", nullable = false)
 	private Disco disco;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "unidad_id")
+	private Unidad unidad;
+
 	@Column(nullable = false, length = 30)
 	private String tipo;
 
@@ -44,6 +48,8 @@ public class MovimientoActivo {
 	public Long getId() { return id; }
 	public Disco getDisco() { return disco; }
 	public void setDisco(Disco disco) { this.disco = disco; }
+	public Unidad getUnidad() { return unidad; }
+	public void setUnidad(Unidad unidad) { this.unidad = unidad; }
 	public String getTipo() { return tipo; }
 	public void setTipo(String tipo) { this.tipo = tipo; }
 	public String getAntes() { return antes; }

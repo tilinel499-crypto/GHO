@@ -9,6 +9,7 @@ import mx.gho.trazabilidad.repository.DiscoRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.IncidenciaRepository;
 import mx.gho.trazabilidad.service.IncidenciaService;
+import mx.gho.trazabilidad.service.OrdenTrabajoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.text.Normalizer;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 @Service
@@ -30,11 +33,14 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 	private final IncidenciaRepository incidenciaRepository;
 	private final DiscoRepository discoRepository;
 	private final EventoOperativoRepository eventoRepository;
+	private final OrdenTrabajoService ordenTrabajoService;
 
-	public IncidenciaServiceImpl(IncidenciaRepository incidenciaRepository, DiscoRepository discoRepository, EventoOperativoRepository eventoRepository) {
+	public IncidenciaServiceImpl(IncidenciaRepository incidenciaRepository, DiscoRepository discoRepository,
+			EventoOperativoRepository eventoRepository, OrdenTrabajoService ordenTrabajoService) {
 		this.incidenciaRepository = incidenciaRepository;
 		this.discoRepository = discoRepository;
 		this.eventoRepository = eventoRepository;
+		this.ordenTrabajoService = ordenTrabajoService;
 	}
 
 	@Override
@@ -51,6 +57,15 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 
 	@Override
 	public Incidencia create(IncidenciaRequest request) {
+		return create(request, true);
+	}
+
+	@Override
+	public Incidencia createFromReview(IncidenciaRequest request) {
+		return create(request, false);
+	}
+
+	private Incidencia create(IncidenciaRequest request, boolean createCriticalOrder) {
 		if ((request.discoId() == null) == (request.activoTipo() == null || request.activoTipo().isBlank() || request.activoId() == null || request.activoId().isBlank())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica discoId o el par activoTipo/activoId");
 		}
@@ -78,6 +93,9 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 		incidencia.setFechaCreacion(LocalDateTime.now());
 		Incidencia saved = incidenciaRepository.save(incidencia);
 		recordEvent(saved, "CREADA", null, "Abierto", request.responsable(), request.descripcion());
+		if (createCriticalOrder && isCritical(saved.getSeveridad())) {
+			ordenTrabajoService.createForCriticalIncident(saved);
+		}
 		return saved;
 	}
 
@@ -132,9 +150,14 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Documenta al menos 10 caracteres de resultado o motivo para cerrar/reabrir");
 		}
 		String previous = incidencia.getEstado();
+		LocalDateTime now = LocalDateTime.now();
 		incidencia.setEstado(estado);
+		if (("En proceso".equals(estado) || "Solucionado".equals(estado))
+				&& incidencia.getFechaPrimeraRespuesta() == null) {
+			incidencia.setFechaPrimeraRespuesta(now);
+		}
 		incidencia.setResponsable(responsable.trim());
-		incidencia.setFechaCierre("Solucionado".equals(estado) ? LocalDateTime.now() : null);
+		incidencia.setFechaCierre("Solucionado".equals(estado) ? now : null);
 		Incidencia saved = incidenciaRepository.save(incidencia);
 		recordEvent(saved, reopening ? "REABIERTA" : closing ? "RESUELTA" : "ESTADO_ACTUALIZADO", previous, estado, responsable, nota);
 		return saved;
@@ -155,6 +178,11 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 
 	private String normalize(String value) {
 		return value == null || value.isBlank() ? null : value.trim();
+	}
+
+	private boolean isCritical(String priority) {
+		return priority != null && "critica".equals(Normalizer.normalize(priority,
+				Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT));
 	}
 
 	private String formatAnalysis(String status, String symptom, String cause, String action) {

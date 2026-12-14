@@ -59,6 +59,7 @@ class IncidenciaApiIntegrationTests {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("En proceso"))
+                .andExpect(jsonPath("$.fechaPrimeraRespuesta").isNotEmpty())
                 .andExpect(jsonPath("$.historial.length()").value(2))
                 .andExpect(jsonPath("$.historial[0].despues").value("En proceso"));
 
@@ -124,6 +125,36 @@ class IncidenciaApiIntegrationTests {
                         .content("{\"slaHoras\":null}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slaHoras").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void createsRecordingIncidentLinkedToAUnit() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/incidencias")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "activoTipo": "UNIDAD",
+                                  "activoId": "UNIT-RECORDING-01",
+                                  "tipo": "Cámara interior sin grabación",
+                                  "descripcion": "Cámara o zona: interior. No se encontró video durante la revisión.",
+                                  "prioridad": "Media",
+                                  "responsable": "Tecnico de turno",
+                                  "fechaReporte": "2026-12-06"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.activoTipo").value("UNIDAD"))
+                .andExpect(jsonPath("$.activoId").value("UNIT-RECORDING-01"))
+                .andExpect(jsonPath("$.tipo").value("Cámara interior sin grabación"))
+                .andExpect(jsonPath("$.estado").value("Abierto"))
+                .andReturn();
+        Number id = com.jayway.jsonpath.JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(get("/api/incidencias/por-activo")
+                        .param("tipo", "UNIDAD")
+                        .param("id", "UNIT-RECORDING-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id.longValue()));
     }
 
     @Test

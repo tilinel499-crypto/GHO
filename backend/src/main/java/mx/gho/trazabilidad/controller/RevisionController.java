@@ -6,6 +6,7 @@ import mx.gho.trazabilidad.dto.response.RevisionResponse;
 import mx.gho.trazabilidad.service.RevisionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,7 +40,7 @@ public class RevisionController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-	public RevisionResponse create(@Valid @RequestBody RevisionRequest request) {
-		return revisionService.create(request);
+	public RevisionResponse create(@Valid @RequestBody RevisionRequest request, Authentication authentication) {
+		return revisionService.create(request, authentication.getName());
 	}
 }

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import mx.gho.trazabilidad.dto.response.CargaTecnicoResponse;
 
 import java.util.List;
 
@@ -59,5 +60,10 @@ public class OrdenTrabajoController {
 	private OrdenTrabajoResponse toResponse(OrdenTrabajo order) {
 		List<EventoOperativo> events = eventoRepository.findByEntidadTipoAndEntidadIdOrderByFechaDesc("ORDEN_TRABAJO", String.valueOf(order.getId()));
 		return OrdenTrabajoResponse.from(order, events);
+	}
+	@GetMapping ("/resumen/carga-tecnicos")
+	@PreAuthorize ("hasAnyRole('Administrador','Supervisor')")
+	public List<CargaTecnicoResponse> cargaTecnicos() {
+		return ordenService.cargaTecnicos();
 	}
 }

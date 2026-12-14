@@ -1,0 +1,13 @@
+.git
+.gitignore
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/target
+**/dist
+**/coverage
+**/.devcerts.local
+frontend/public/hdo-phone-test-ca.crt
+backend.zip
+*.zip

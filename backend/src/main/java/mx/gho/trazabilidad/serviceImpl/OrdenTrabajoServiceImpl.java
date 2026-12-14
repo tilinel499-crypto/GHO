@@ -3,16 +3,25 @@ package mx.gho.trazabilidad.serviceImpl;
 import mx.gho.trazabilidad.dto.request.OrdenTrabajoRequest;
 import mx.gho.trazabilidad.dto.request.ActualizarDetalleOrdenRequest;
 import mx.gho.trazabilidad.entity.EventoOperativo;
+import mx.gho.trazabilidad.entity.Incidencia;
 import mx.gho.trazabilidad.entity.OrdenTrabajo;
+import mx.gho.trazabilidad.entity.PoliticaSla;
 import mx.gho.trazabilidad.repository.IncidenciaRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.OrdenTrabajoRepository;
+import mx.gho.trazabilidad.repository.PoliticaSlaRepository;
+import mx.gho.trazabilidad.repository.EscalamientoSlaRepository;
+import mx.gho.trazabilidad.repository.SlaCargaProjection;
 import mx.gho.trazabilidad.service.OrdenTrabajoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import mx.gho.trazabilidad.dto.response.CargaTecnicoResponse;
+import mx.gho.trazabilidad.repository.CargaTecnicoProjection;
 
+
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -27,12 +36,17 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 	private final OrdenTrabajoRepository ordenRepository;
 	private final EventoOperativoRepository eventoRepository;
 	private final IncidenciaRepository incidenciaRepository;
+	private final PoliticaSlaRepository politicaSlaRepository;
+	private final EscalamientoSlaRepository escalamientoSlaRepository;
 
 	public OrdenTrabajoServiceImpl(OrdenTrabajoRepository ordenRepository, EventoOperativoRepository eventoRepository,
-			IncidenciaRepository incidenciaRepository) {
+			IncidenciaRepository incidenciaRepository, PoliticaSlaRepository politicaSlaRepository,
+			EscalamientoSlaRepository escalamientoSlaRepository) {
 		this.ordenRepository = ordenRepository;
 		this.eventoRepository = eventoRepository;
 		this.incidenciaRepository = incidenciaRepository;
+		this.politicaSlaRepository = politicaSlaRepository;
+		this.escalamientoSlaRepository = escalamientoSlaRepository;
 	}
 
 	@Override
@@ -74,6 +88,35 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 	}
 
 	@Override
+	public OrdenTrabajo createForCriticalIncident(Incidencia incidence) {
+		OrdenTrabajo existing = ordenRepository.findFirstByIncidenciaIdOrderByIdAsc(incidence.getId()).orElse(null);
+		if (existing != null) return existing;
+
+		LocalDateTime now = LocalDateTime.now();
+		OrdenTrabajo order = new OrdenTrabajo();
+		order.setTitulo(truncate("Atención crítica · " + incidence.getTipo() + " · incidencia #" + incidence.getId(), 180));
+		order.setActivo(incidence.getActivoId());
+		order.setActivoTipo(incidence.getActivoTipo());
+		order.setTerminal(incidentTerminal(incidence));
+		order.setResponsable(incidence.getResponsable());
+		order.setPrioridad("Critica");
+		order.setEstado("Pendiente");
+		order.setFecha(LocalDate.now());
+		order.setFechaCreacion(now);
+		order.setIncidenciaId(incidence.getId());
+		order.setActividades("Orden generada automáticamente por incidencia crítica. " + incidence.getDescripcion());
+		PoliticaSla policy = politicaSlaRepository.findByPrioridadIgnoreCase("Critica")
+				.filter(PoliticaSla::isActivo).orElse(null);
+		if (policy != null && policy.getResolucionMinutos() != null) {
+			order.setVencimiento(now.plusMinutes(policy.getResolucionMinutos()).toLocalDate());
+		}
+		OrdenTrabajo saved = ordenRepository.save(order);
+		recordEvent(saved, "CREADA_AUTOMATICAMENTE", null, "Pendiente", "Sistema",
+				"Generada por incidencia crítica #" + incidence.getId());
+		return saved;
+	}
+
+	@Override
 	public OrdenTrabajo changeStatus(Long id, String estado, String responsable, String nota, String resultado) {
 		if (!ESTADOS.contains(estado)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado no válido");
 		OrdenTrabajo order = ordenRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Orden no encontrada"));
@@ -105,16 +148,34 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 	public OrdenTrabajo updateDetails(Long id, ActualizarDetalleOrdenRequest request) {
 		OrdenTrabajo order = ordenRepository.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Orden no encontrada"));
+		if (request.vencimiento() != null && request.vencimiento().isBefore(order.getFecha())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"El vencimiento no puede ser anterior a la fecha de creación");
+		}
+		order.setResponsable(request.responsable().trim());
 		order.setActividades(trimToNull(request.actividades()));
 		order.setMateriales(trimToNull(request.materiales()));
+		if (request.vencimiento() != null) order.setVencimiento(request.vencimiento());
 		OrdenTrabajo saved = ordenRepository.save(order);
 		recordEvent(saved, "DETALLE_ACTUALIZADO", null, saved.getEstado(), request.responsable(),
-				"Actividades y materiales actualizados.");
+				"Asignación, programación, actividades o materiales actualizados.");
 		return saved;
 	}
 
 	private String trimToNull(String value) {
 		return value == null || value.isBlank() ? null : value.trim();
+	}
+
+	private String incidentTerminal(Incidencia incidence) {
+		if (incidence.getDisco() != null && incidence.getDisco().getTerminalNombre() != null
+				&& !incidence.getDisco().getTerminalNombre().isBlank()) {
+			return incidence.getDisco().getTerminalNombre();
+		}
+		return "Sin terminal definida";
+	}
+
+	private String truncate(String value, int maxLength) {
+		return value.length() <= maxLength ? value : value.substring(0, maxLength);
 	}
 
 	private void recordEvent(OrdenTrabajo order, String action, String previous, String next, String user, String note) {
@@ -128,5 +189,23 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 		event.setNota(note);
 		event.setFecha(LocalDateTime.now());
 		eventoRepository.save(event);
+	}
+
+	@Override
+	@Transactional (readOnly = true)
+	public List<CargaTecnicoResponse> cargaTecnicos() {
+		java.util.Map<String, Long> escaladasByTechnician = new java.util.HashMap<>();
+		for (SlaCargaProjection escalation : escalamientoSlaRepository.resumirEscalamientosPorTecnico()) {
+			escaladasByTechnician.put(escalation.getTecnico(), escalation.getEscaladasSla());
+		}
+		return ordenRepository.resumirCargaPorTecnico().stream()
+		.map(carga -> new CargaTecnicoResponse(
+			carga.getTecnico(),
+			carga.getPendientes(),
+			carga.getEnProceso(),
+			carga.getVencidas(),
+			escaladasByTechnician.getOrDefault(carga.getTecnico(), 0L)
+		))
+		.toList();
 	}
 }

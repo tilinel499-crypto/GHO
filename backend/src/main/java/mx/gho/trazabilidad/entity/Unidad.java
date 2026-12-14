@@ -30,6 +30,9 @@ public class Unidad {
     @Column(nullable = false, length = 150)
     private String nombre;
 
+    @Column(name = "operador_actual", length = 150)
+    private String operadorActual;
+
     @Column(nullable = false, length = 50)
     private String estado;
 
@@ -71,6 +74,14 @@ public class Unidad {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public String getOperadorActual() {
+        return operadorActual;
+    }
+
+    public void setOperadorActual(String operadorActual) {
+        this.operadorActual = operadorActual;
     }
 
     public String getEstado() {

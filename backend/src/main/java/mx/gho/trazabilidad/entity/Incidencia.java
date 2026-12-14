@@ -60,6 +60,9 @@ public class Incidencia {
         @Column(name = "fecha_cierre")
         private LocalDateTime fechaCierre;
 
+        @Column(name = "fecha_primera_respuesta")
+        private LocalDateTime fechaPrimeraRespuesta;
+
         @Column(nullable = false, length = 100)
         private String responsable;
 
@@ -152,6 +155,10 @@ public class Incidencia {
     public LocalDateTime getFechaCierre() { return fechaCierre; }
 
     public void setFechaCierre(LocalDateTime fechaCierre) { this.fechaCierre = fechaCierre; }
+
+    public LocalDateTime getFechaPrimeraRespuesta() { return fechaPrimeraRespuesta; }
+
+    public void setFechaPrimeraRespuesta(LocalDateTime fechaPrimeraRespuesta) { this.fechaPrimeraRespuesta = fechaPrimeraRespuesta; }
 
     public String getResponsable() {
         return responsable;

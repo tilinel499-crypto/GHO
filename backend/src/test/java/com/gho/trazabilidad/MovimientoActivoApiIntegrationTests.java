@@ -84,23 +84,30 @@ class MovimientoActivoApiIntegrationTests {
 				  "dvr": "DVR-02",
 				  "rack": "RACK-02",
 				  "bahia": "Bahía 3",
-				  "responsable": "Tecnico de turno",
+				  "responsable": "usuario-falsificado",
 				  "motivo": "Reubicación autorizada por mantenimiento",
-				  "fecha": "%s"
+				  "fecha": "2000-01-01"
 				}
-				""".formatted(diskId, LocalDate.now());
+				""".formatted(diskId);
 
 		mockMvc.perform(post("/api/movimientos")
+					.header("X-Test-User", "authenticated-technician")
+					.header("X-Test-Role", "Supervisor")
 					.contentType(MediaType.APPLICATION_JSON)
 					.content(transfer))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.tipo").value("TRASLADO"))
+				.andExpect(jsonPath("$.responsable").value("authenticated-technician"))
+				.andExpect(jsonPath("$.fecha").value(LocalDate.now().toString()))
+				.andExpect(jsonPath("$.unidadId").value(destinationUnit.getId()))
+				.andExpect(jsonPath("$.unidadClave").value("UNIDAD-02"))
 				.andExpect(jsonPath("$.antes").value("UNIDAD-01 / Terminal origen / DVR-01 / RACK-01 / Bahía 1"))
 				.andExpect(jsonPath("$.despues").value("UNIDAD-02 / Terminal destino / DVR-02 / RACK-02 / Bahía 3"));
 
 		mockMvc.perform(get("/api/discos/{id}", diskId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.terminal").value("Terminal destino"))
+				.andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
 				.andExpect(jsonPath("$.unidad").value("UNIDAD-02"))
 				.andExpect(jsonPath("$.bahia").value("Bahía 3"))
 				.andExpect(jsonPath("$.etapaCicloVida").value("Asignado"))
@@ -110,24 +117,40 @@ class MovimientoActivoApiIntegrationTests {
 				{
 				  "discoId": %d,
 				  "tipo": "RETIRO",
-				  "responsable": "Tecnico de turno",
+				  "responsable": "usuario-falsificado",
 				  "motivo": "Retiro preventivo aprobado por supervisor",
-				  "fecha": "%s"
+				  "ubicacionResguardo": "Almacen / Area de bajas / Estante 4",
+				  "fecha": "2000-01-01"
 				}
-				""".formatted(diskId, LocalDate.now());
+				""".formatted(diskId);
 
 		mockMvc.perform(post("/api/movimientos")
+					.header("X-Test-User", "authenticated-technician")
+					.header("X-Test-Role", "Supervisor")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"discoId":%d,"tipo":"RETIRO","motivo":"Retiro preventivo aprobado por supervisor"}
+							""".formatted(diskId)))
+				.andExpect(status().isBadRequest());
+
+		mockMvc.perform(post("/api/movimientos")
+					.header("X-Test-User", "authenticated-technician")
+					.header("X-Test-Role", "Supervisor")
 					.contentType(MediaType.APPLICATION_JSON)
 					.content(retirement))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.tipo").value("RETIRO"));
+				.andExpect(jsonPath("$.tipo").value("RETIRO"))
+				.andExpect(jsonPath("$.responsable").value("authenticated-technician"))
+				.andExpect(jsonPath("$.unidadId").value(destinationUnit.getId()));
 
 		mockMvc.perform(get("/api/discos/{id}", diskId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.estado").value("Retirado"))
+				.andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
 				.andExpect(jsonPath("$.etapaCicloVida").value("Retirado"))
 				.andExpect(jsonPath("$.fechaInicioEtapa").isNotEmpty())
-				.andExpect(jsonPath("$.fechaRetiro").value(LocalDate.now().toString()));
+				.andExpect(jsonPath("$.fechaRetiro").value(LocalDate.now().toString()))
+				.andExpect(jsonPath("$.ubicacionResguardo").value("Almacen / Area de bajas / Estante 4"));
 		org.junit.jupiter.api.Assertions.assertFalse(discoRepository.findById(diskId).orElseThrow().isActivo());
 
 		org.junit.jupiter.api.Assertions.assertEquals(2, movimientoRepository.findByDiscoIdOrderByFechaDesc(diskId).size());

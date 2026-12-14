@@ -33,6 +33,7 @@ class ReemplazoAuditoriaImportacionApiIntegrationTests {
 				""".formatted(suffix, suffix, suffix, suffix);
 
 		mockMvc.perform(post("/api/discos/importar")
+						.header("X-Test-Role", "Administrador")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(payload))
 				.andExpect(status().isOk())
@@ -41,6 +42,7 @@ class ReemplazoAuditoriaImportacionApiIntegrationTests {
 				.andExpect(jsonPath("$[1].clave").value("IMPORT-" + suffix + "-B"));
 
 		mockMvc.perform(post("/api/discos/importar")
+						.header("X-Test-Role", "Administrador")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								[

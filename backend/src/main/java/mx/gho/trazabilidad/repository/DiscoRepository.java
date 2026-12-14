@@ -23,14 +23,40 @@ public interface DiscoRepository extends JpaRepository<Disco, Long> {
     Optional<Disco> findByNumeroSerieIgnoreCase(String numeroSerie);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from Disco d where d.id = :id")
+    @Query("select d from Disco d where d.id = :id and d.eliminado = false")
     Optional<Disco> findByIdForUpdate(@Param("id") Long id);
 
-    List<Disco> findByActivoTrue();
+    Optional<Disco> findByIdAndEliminadoFalse(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from Disco d where d.id = :id and d.eliminado = false")
+    Optional<Disco> findByIdAndEliminadoFalseForUpdate(@Param("id") Long id);
+
+    List<Disco> findByEliminadoFalse();
+
+    List<Disco> findByEliminadoTrueOrderByFechaEliminacionDesc();
+
+    List<Disco> findByActivoTrueAndEliminadoFalse();
 
     List<Disco> findByEstado(String estado);
 
+    List<Disco> findByEstadoAndEliminadoFalse(String estado);
+
     List<Disco> findByUnidadActualId(Long unidadId);
 
+    boolean existsByUnidadActualId(Long unidadId);
+
+    boolean existsByUnidadClaveIgnoreCase(String unidadClave);
+
     List<Disco> findByTerminalActualId(Long terminalId);
+
+    boolean existsByGrabadorActualIdAndBahia(Long grabadorId, String bahia);
+
+    boolean existsByGrabadorActualIdAndBahiaAndIdNot(Long grabadorId, String bahia, Long id);
+
+    List<Disco> findByGrabadorActualId(Long grabadorId);
+
+    boolean existsByGrabadorIgnoreCaseAndBahiaIgnoreCase(String grabador, String bahia);
+
+    boolean existsByGrabadorIgnoreCaseAndBahiaIgnoreCaseAndIdNot(String grabador, String bahia, Long id);
 }

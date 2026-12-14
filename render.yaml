@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: gho-trazabilidad-staging
+    runtime: docker
+    healthCheckPath: /api/health
+    disk:
+      name: gho-data
+      mountPath: /var/data/gho
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gho-staging-db
+          property: connectionString
+      - key: APP_SECURITY_BOOTSTRAP_KEY
+        sync: false
+      - key: GHO_EVIDENCE_DIRECTORY
+        value: /var/data/gho/evidence
+      - key: GHO_BACKUP_DIRECTORY
+        value: /var/data/gho/backups
+      - key: SPRING_JPA_SHOW_SQL
+        value: "false"
+      - key: SPRING_JPA_PROPERTIES_HIBERNATE_FORMAT_SQL
+        value: "false"
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: framework
+
+databases:
+  - name: gho-staging-db
+    databaseName: gho_staging
+    user: gho_staging
+    postgresMajorVersion: "16"
+    ipAllowList: []

@@ -10,6 +10,17 @@ backend/target/
 
 # Env files
 .env
+.env.*
+!.env.example
+
+# Local certificates and deployment-only files
+**/.devcerts.local/
+frontend/public/hdo-phone-test-ca.crt
+*.pfx
+*.p12
+*.key
+/backend.zip
+/frontend/.tsupgrader/
 
 # IDE
 .vscode/

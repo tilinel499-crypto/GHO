@@ -14,11 +14,13 @@ import mx.gho.trazabilidad.repository.ReservaInventarioRepository;
 import mx.gho.trazabilidad.repository.TerminalRepository;
 import mx.gho.trazabilidad.repository.UnidadRepository;
 import mx.gho.trazabilidad.service.MovimientoActivoService;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -31,16 +33,18 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 	private final TerminalRepository terminalRepository;
 	private final UnidadRepository unidadRepository;
 	private final ReservaInventarioRepository reservationRepository;
+	private final TerminalAccessService terminalAccessService;
 
 	public MovimientoActivoServiceImpl(MovimientoActivoRepository movimientoRepository, DiscoRepository discoRepository,
 			EventoOperativoRepository eventoRepository, TerminalRepository terminalRepository, UnidadRepository unidadRepository,
-			ReservaInventarioRepository reservationRepository) {
+			ReservaInventarioRepository reservationRepository, TerminalAccessService terminalAccessService) {
 		this.movimientoRepository = movimientoRepository;
 		this.discoRepository = discoRepository;
 		this.eventoRepository = eventoRepository;
 		this.terminalRepository = terminalRepository;
 		this.unidadRepository = unidadRepository;
 		this.reservationRepository = reservationRepository;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@Override
@@ -53,9 +57,10 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 	}
 
 	@Override
-	public MovimientoActivoResponse create(MovimientoActivoRequest request) {
+	public MovimientoActivoResponse create(MovimientoActivoRequest request, String username, boolean globalAccess) {
 		Disco disk = discoRepository.findByIdForUpdate(request.discoId())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
+		terminalAccessService.requireDiskAccess(disk, username, globalAccess);
 		if (!disk.isActivo() || "Retirado".equalsIgnoreCase(disk.getEstado()) || "Destruido".equalsIgnoreCase(disk.getEstado())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede mover un disco retirado o inactivo");
 		}
@@ -65,23 +70,29 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 		if (!"RETIRO".equals(request.tipo()) && (request.terminal() == null || request.terminal().isBlank())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La terminal de destino es obligatoria");
 		}
+		if ("RETIRO".equals(request.tipo()) && !hasText(request.ubicacionResguardo())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Indica la ubicación de resguardo del disco retirado");
+		}
 		Terminal destination = null;
 		Unidad destinationUnit = null;
 		if (!"RETIRO".equals(request.tipo())) {
 			destination = terminalRepository.findByNombre(request.terminal().trim())
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La terminal de destino no existe"));
 			if (!destination.isActivo()) throw new ResponseStatusException(HttpStatus.CONFLICT, "La terminal de destino está inactiva");
+			terminalAccessService.requireDestinationAccess(destination, username, globalAccess);
 			if (request.unidad() != null && !request.unidad().isBlank()) {
 				destinationUnit = unidadRepository.findByClave(request.unidad().trim())
 						.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La unidad de destino no existe"));
 				if (!destinationUnit.isActivo()) throw new ResponseStatusException(HttpStatus.CONFLICT, "La unidad de destino está inactiva");
+				terminalAccessService.requireUnitAccess(destinationUnit, username, globalAccess);
 				if (destinationUnit.getTerminal() != null && !destinationUnit.getTerminal().getId().equals(destination.getId())) {
 					throw new ResponseStatusException(HttpStatus.CONFLICT, "La unidad no pertenece a la terminal de destino");
 				}
 			}
 		}
 		if (!"RETIRO".equals(request.tipo()) && request.bahia() != null && !request.bahia().isBlank()) {
-			boolean occupied = discoRepository.findByActivoTrue().stream()
+			boolean occupied = discoRepository.findByActivoTrueAndEliminadoFalse().stream()
 					.filter(existing -> !existing.getId().equals(disk.getId()))
 					.filter(existing -> !"Retirado".equalsIgnoreCase(existing.getEstado()) && !"Destruido".equalsIgnoreCase(existing.getEstado()))
 					.anyMatch(existing -> equalsIgnoreCase(existing.getTerminalNombre(), request.terminal())
@@ -93,44 +104,65 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 		String before = location(disk.getUnidadClave(), disk.getTerminalNombre(), disk.getGrabador(), disk.getRack(), disk.getBahia());
 		String previousLifecycleStage = lifecycleStage(disk);
 		boolean retirement = "RETIRO".equals(request.tipo());
-		String after = retirement ? "Retirado · " + before : location(request.unidad(), request.terminal(), request.dvr(), request.rack(), request.bahia());
+		LocalDate movementDate = LocalDate.now();
+		String after = retirement
+				? "Retirado · " + before + " · Resguardo: " + request.ubicacionResguardo().trim()
+				: location(request.unidad(), request.terminal(), request.dvr(), request.rack(), request.bahia());
 
 		MovimientoActivo movement = new MovimientoActivo();
 		movement.setDisco(disk);
+		Unidad affectedUnit = destinationUnit;
+		if (affectedUnit == null && disk.getUnidadActual() != null) {
+			affectedUnit = disk.getUnidadActual();
+		} else if (affectedUnit == null && disk.getUnidadClave() != null) {
+			affectedUnit = unidadRepository.findByClave(disk.getUnidadClave()).orElse(null);
+		}
+		movement.setUnidad(affectedUnit);
 		movement.setTipo(request.tipo());
 		movement.setAntes(before);
 		movement.setDespues(after);
-		movement.setResponsable(request.responsable().trim());
+		movement.setResponsable(username);
 		movement.setMotivo(request.motivo().trim());
-		movement.setFecha(request.fecha());
+		movement.setFecha(movementDate);
 		movement = movimientoRepository.saveAndFlush(movement);
 
 		if (retirement) {
 			disk.setEstado("Retirado");
 			disk.setActivo(false);
-			disk.setFechaRetiro(request.fecha());
+			disk.setFechaRetiro(movementDate);
 			disk.setMotivoRetiro(request.motivo().trim());
 			disk.setUnidadClave(null);
 			disk.setUnidadActual(null);
+			disk.setUbicacionResguardo(request.ubicacionResguardo().trim());
 			disk.setTerminalActual(null);
 			disk.setTerminalNombre(null);
 			disk.setGrabador(null);
+			disk.setGrabadorActual(null);
 			disk.setRack(null);
 			disk.setBahia(null);
 		} else {
+			disk.setUbicacionResguardo(null);
 			disk.setUnidadClave(blankToNull(request.unidad()));
 			disk.setUnidadActual(destinationUnit);
 			disk.setTerminalActual(destination);
 			disk.setTerminalNombre(destination.getNombre());
-			disk.setGrabador(blankToNull(request.dvr()));
+			String destinationRecorder = blankToNull(request.dvr());
+			String destinationBay = blankToNull(request.bahia());
+			boolean keepsRegisteredRecorder = disk.getGrabadorActual() != null
+					&& disk.getGrabadorActual().getTerminal() != null
+					&& disk.getGrabadorActual().getTerminal().getId().equals(destination.getId())
+					&& equalsIgnoreCase(disk.getGrabador(), destinationRecorder)
+					&& equalsIgnoreCase(disk.getBahia(), destinationBay);
+			disk.setGrabador(destinationRecorder);
+			if (!keepsRegisteredRecorder) disk.setGrabadorActual(null);
 			disk.setRack(blankToNull(request.rack()));
-			disk.setBahia(blankToNull(request.bahia()));
+			disk.setBahia(destinationBay);
 		}
 		String nextLifecycleStage = retirement ? "Retirado" : "Asignado";
 		if (!previousLifecycleStage.equals(nextLifecycleStage)) {
 			disk.setEtapaCicloVida(nextLifecycleStage);
-			disk.setFechaInicioEtapa(request.fecha().atStartOfDay());
-			recordLifecycleEvent(disk, previousLifecycleStage, nextLifecycleStage, request.responsable(), request.motivo());
+			disk.setFechaInicioEtapa(movementDate.atStartOfDay());
+			recordLifecycleEvent(disk, previousLifecycleStage, nextLifecycleStage, username, request.motivo());
 		}
 		discoRepository.save(disk);
 		recordEvent(movement);
@@ -161,6 +193,8 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 	}
 
 	private String value(String value) { return value == null || value.isBlank() ? "—" : value.trim(); }
+
+	private boolean hasText(String value) { return value != null && !value.isBlank(); }
 
 	private String blankToNull(String value) { return value == null || value.isBlank() ? null : value.trim(); }
 

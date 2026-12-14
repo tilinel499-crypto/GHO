@@ -16,12 +16,16 @@ public interface EventoOperativoRepository extends JpaRepository<EventoOperativo
 	@Query("""
 			select e from EventoOperativo e
 			where (:entidadTipo is null or upper(e.entidadTipo) = upper(:entidadTipo))
+			  and (:entidadId is null or e.entidadId = :entidadId)
+			  and (:accion is null or lower(e.accion) like lower(concat('%', :accion, '%')))
 			  and (:usuario is null or lower(e.usuario) like lower(concat('%', :usuario, '%')))
 			  and (:desde is null or e.fecha >= :desde)
 			  and (:hasta is null or e.fecha <= :hasta)
-			order by e.fecha desc
+			order by e.fecha desc, e.id desc
 			""")
 	Page<EventoOperativo> buscarEventos(@Param("entidadTipo") String entidadTipo,
+			@Param("entidadId") String entidadId,
+			@Param("accion") String accion,
 			@Param("usuario") String usuario,
 			@Param("desde") LocalDateTime desde,
 			@Param("hasta") LocalDateTime hasta,

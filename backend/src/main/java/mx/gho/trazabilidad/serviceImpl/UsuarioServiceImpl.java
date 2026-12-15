@@ -73,9 +73,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 		if (allowedRoles.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para dar de alta cuentas.");
 		}
-		return allowedRoles.stream()
-				.filter(role -> rolRepository.findByNombre(role).isPresent())
-				.toList();
+		return allowedRoles;
 	}
 
 	@Override
@@ -140,8 +138,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 		if (usuarioRepository.findByUsername(username).isPresent()) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "El nombre de usuario ya existe");
 		}
-		Rol role = rolRepository.findByNombre(requestedRole)
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol no encontrado"));
+		Rol role = findOrCreateRole(requestedRole);
 		return saveNewUser(request, role, terminal);
 	}
 
@@ -212,6 +209,14 @@ public class UsuarioServiceImpl implements UsuarioService {
 		user.setActivo(true);
 		user.setFechaCreacion(LocalDateTime.now());
 		return usuarioRepository.save(user);
+	}
+
+	private Rol findOrCreateRole(String roleName) {
+		return rolRepository.findByNombre(roleName).orElseGet(() -> {
+			Rol role = new Rol();
+			role.setNombre(roleName);
+			return rolRepository.save(role);
+		});
 	}
 
 	private Usuario requireRequester(String username) {

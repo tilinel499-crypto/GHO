@@ -17,11 +17,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -72,6 +75,45 @@ class UsuarioServiceImplTest {
         assertEquals("Auxiliar", created.getRol().getNombre());
         assertEquals(assignedTerminal, created.getTerminal());
         assertEquals("encoded", created.getPassword());
+    }
+
+    @Test
+    void administratorCanSeeCreatableRolesWhenTheyHaveNotBeenSeededYet() {
+        Rol administratorRole = new Rol();
+        administratorRole.setNombre("Administrador");
+        Usuario administrator = new Usuario();
+        administrator.setUsername("admin");
+        administrator.setRol(administratorRole);
+        administrator.setActivo(true);
+        when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
+
+        assertEquals(List.of("Administrador", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente"),
+                service.availableRoles("admin"));
+    }
+
+    @Test
+    void administratorCreatesMissingRoleWhenCreatingAnAccountInFreshDatabase() {
+        Rol administratorRole = new Rol();
+        administratorRole.setNombre("Administrador");
+        Usuario administrator = new Usuario();
+        administrator.setUsername("admin");
+        administrator.setRol(administratorRole);
+        administrator.setActivo(true);
+        when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
+        when(usuarioRepository.findByUsername("tech-norte")).thenReturn(Optional.empty());
+        when(rolRepository.findByNombre("Tecnico")).thenReturn(Optional.empty());
+        when(rolRepository.save(any(Rol.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(terminalRepository.findById(7L)).thenReturn(Optional.of(assignedTerminal));
+        when(passwordEncoder.encode("temporary-pass")).thenReturn("encoded");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario created = service.create(
+                new UsuarioRequest("Técnico Norte", "tech-norte", "temporary-pass", "Tecnico", 7L),
+                "admin");
+
+        assertEquals("Tecnico", created.getRol().getNombre());
+        assertEquals(assignedTerminal, created.getTerminal());
+        verify(rolRepository).save(argThat(role -> "Tecnico".equals(role.getNombre())));
     }
 
     @Test

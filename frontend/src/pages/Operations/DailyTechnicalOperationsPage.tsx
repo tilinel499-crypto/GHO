@@ -485,6 +485,9 @@ function DailyTechnicalOperationsPage() {
                 if (value === diskUpId) setDiskUpId("");
               }}
             />
+            {selectedUnit && !unitHasTrays && disksDown.length === 0 && <p role="status" className="border-t border-blue-200 pt-3 text-xs leading-5 text-amber-900">
+              No hay un disco activo asignado a la unidad {selectedUnit.clave}. En Inventario, edita el disco que está instalado físicamente y asigna esta misma clave de unidad antes de registrar el intercambio. <Link className="font-semibold underline" to="/discos">Abrir Inventario</Link>.
+            </p>}
             {selectedDiskDown ? <dl className="grid grid-cols-2 gap-3 border-t border-blue-200 pt-3 text-sm">
               <div><dt className="text-xs text-slate-500">Clave / QR</dt><dd className="font-semibold text-slate-900">{selectedDiskDown.clave}</dd></div>
               <div><dt className="text-xs text-slate-500">Número de serie</dt><dd className="font-medium text-slate-800">{selectedDiskDown.numeroSerie || "Sin serie"}</dd></div>

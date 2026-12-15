@@ -449,9 +449,9 @@ function DiskScannerPage() {
       setNotFoundValue("");
       setResolvedIdentifierValue(rawValue.trim());
       setShowSingleDiscrepancyForm(false);
-      if (!batchModeRef.current && source === "camera" && !isAuxiliary) {
+      if (!batchModeRef.current && source === "camera") {
         stopCamera();
-        navigate(`/revisiones/nueva?disk=${encodeURIComponent(disk.id)}`);
+        navigate(`/operacion-diaria?discoId=${encodeURIComponent(disk.id)}`);
         return true;
       }
       setActiveDisk(disk);
@@ -1037,7 +1037,7 @@ function DiskScannerPage() {
           </div>}
           {!batchMode && !isAuxiliary && <div className="mt-3 flex flex-wrap gap-2">
             <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to={`/discos?disk=${encodeURIComponent(activeDisk.id)}`}>Abrir ficha</Link>
-            <Link className="border border-blue-700 bg-blue-700 px-3 py-2 text-sm font-semibold text-white" to={`/captura-operacion?disco=${encodeURIComponent(activeDisk.id)}`}>Registrar operación del autobús</Link>
+            <Link className="border border-blue-700 bg-blue-700 px-3 py-2 text-sm font-semibold text-white" to={`/operacion-diaria?discoId=${encodeURIComponent(activeDisk.id)}`}>Registrar operación del autobús</Link>
             <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to={`/revisiones/nueva?disk=${encodeURIComponent(activeDisk.id)}`}>Registrar revisión</Link>
             <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to={`/movimientos?new=1&disk=${encodeURIComponent(activeDisk.id)}`}>Registrar movimiento</Link>
             <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to={`/incidencias?new=1&disk=${encodeURIComponent(activeDisk.id)}`}>Reportar incidencia</Link>
@@ -1229,7 +1229,7 @@ function DiskScannerPage() {
               : <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/discos?disk=${encodeURIComponent(activeDisk.id)}`}>Abrir ficha del disco</Link>}
             {!isAuxiliary && <>
             <Link className="bg-blue-700 px-3 py-3 text-center text-sm font-bold text-white" to={`/revisiones/nueva?disk=${encodeURIComponent(activeDisk.id)}`}>Registrar revisión</Link>
-            <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/captura-operacion?disco=${encodeURIComponent(activeDisk.id)}`}>Registrar operación del autobús</Link>
+            <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/operacion-diaria?discoId=${encodeURIComponent(activeDisk.id)}`}>Registrar operación del autobús</Link>
             <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/movimientos?new=1&disk=${encodeURIComponent(activeDisk.id)}`}>Registrar movimiento</Link>
             <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/incidencias?new=1&disk=${encodeURIComponent(activeDisk.id)}`}>Reportar incidencia</Link>
             </>}

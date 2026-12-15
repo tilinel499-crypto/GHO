@@ -3,8 +3,8 @@ import { resolveScannedDisk } from "./diskCsvImport";
 
 export function createDiskCaptureQrUrl(diskId: string, appBaseUrl?: string): string {
   const configuredBaseUrl = (import.meta as ImportMeta & { env?: { VITE_PUBLIC_APP_URL?: string } }).env?.VITE_PUBLIC_APP_URL?.trim();
-  const url = new URL("/revisiones/nueva", appBaseUrl || configuredBaseUrl || window.location.origin);
-  url.searchParams.set("disk", diskId);
+  const url = new URL("/operacion-diaria", appBaseUrl || configuredBaseUrl || window.location.origin);
+  url.searchParams.set("discoId", diskId);
   return url.toString();
 }
 
@@ -18,9 +18,10 @@ export function resolveDiskCaptureQr(value: string, disks: DiskRecord[]): DiskRe
   if (!["http:", "https:"].includes(url.protocol) || url.hash) {
     return undefined;
   }
-  const isCurrentQr = url.pathname === "/revisiones/nueva";
+  const isOperationQr = url.pathname === "/operacion-diaria";
+  const isTechnicalReviewQr = url.pathname === "/revisiones/nueva";
   const isLegacyQr = url.pathname === "/captura-operacion";
-  const parameter = isCurrentQr ? "disk" : isLegacyQr ? "disco" : null;
+  const parameter = isOperationQr ? "discoId" : isTechnicalReviewQr ? "disk" : isLegacyQr ? "disco" : null;
   if (!parameter || [...url.searchParams.keys()].some((key) => key !== parameter)) {
     return undefined;
   }

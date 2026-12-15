@@ -26,6 +26,7 @@ function DailyTechnicalOperationsPage() {
   const { data, setData } = useOperations();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const requestedDiskId = searchParams.get("discoId") ?? searchParams.get("discoBajaId") ?? "";
   const [units, setUnits] = useState<ActiveUnitOption[]>([]);
   const [trays, setTrays] = useState<BandejaRecord[]>([]);
   const [operations, setOperations] = useState<DailyTechnicalOperationRecord[]>([]);
@@ -60,6 +61,27 @@ function DailyTechnicalOperationsPage() {
         setData((current) => ({ ...current, discos: disks }));
         setOperations(dailyOperations);
         setTrays(trayCatalog);
+        if (requestedDiskId) {
+          const requestedDisk = disks.find((disk) => disk.id === requestedDiskId);
+          if (requestedDisk) {
+            const unit = activeUnits.find((item) =>
+              item.clave.trim().toLocaleLowerCase("es-MX") === requestedDisk.unidad.trim().toLocaleLowerCase("es-MX"));
+            const tray = trayCatalog.find((item) =>
+              item.activa && item.discoId === requestedDisk.id);
+            if (tray) {
+              setUnitId(tray.unidadId ?? unit?.id ?? "");
+              setTrayCode(tray.codigoQr);
+              setDiskDownId(requestedDisk.id);
+              setDiskPosition(slotFromTrayPosition(tray.posicion));
+            } else if (unit) {
+              setUnitId(unit.id);
+              setDiskDownId(requestedDisk.id);
+              setDiskPosition(slotFromTrayPosition(requestedDisk.bahia));
+            } else {
+              setDiskDownId(requestedDisk.id);
+            }
+          }
+        }
       })
       .catch((loadError: unknown) => {
         if (active) setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar las operaciones técnicas.");
@@ -68,7 +90,7 @@ function DailyTechnicalOperationsPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [setData]);
+  }, [requestedDiskId, setData]);
 
   const selectedUnit = units.find((unit) => unit.id === unitId);
   const canReconcileTray = user?.rol === "Administrador" || user?.rol === "Supervisor";

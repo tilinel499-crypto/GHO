@@ -3,15 +3,16 @@ import type { DiskRecord } from "../context/OperationsContext";
 import { createDiskCaptureQrUrl, resolveDiskCaptureQr } from "./diskQr";
 
 describe("createDiskCaptureQrUrl", () => {
-  it("creates a mobile technical review URL with the disk id encoded as a query parameter", () => {
+  it("creates a mobile operation URL with the disk id encoded as a query parameter", () => {
     expect(createDiskCaptureQrUrl("disk 42", "https://gho.example/"))
-      .toBe("https://gho.example/revisiones/nueva?disk=disk+42");
+      .toBe("https://gho.example/operacion-diaria?discoId=disk+42");
   });
 
   describe("resolveDiskCaptureQr", () => {
     const disk = { id: "disk 42", clave: "GHO-042", numeroSerie: "SERIAL-42" } as DiskRecord;
 
-    it("accepts current technical review QR codes and previously printed operation QR codes", () => {
+    it("accepts operation QR codes, technical review QR codes, and previously printed operation QR codes", () => {
+      expect(resolveDiskCaptureQr("https://gho.example/operacion-diaria?discoId=disk+42", [disk])).toBe(disk);
       expect(resolveDiskCaptureQr("https://gho.example/revisiones/nueva?disk=disk+42", [disk])).toBe(disk);
       expect(resolveDiskCaptureQr("https://gho.example/captura-operacion?disco=disk+42", [disk])).toBe(disk);
     });
@@ -41,6 +42,7 @@ describe("createDiskCaptureQrUrl", () => {
 
     it("rejects unrelated QR URLs and ambiguous parameters", () => {
       expect(resolveDiskCaptureQr("https://gho.example/discos?disk=disk+42", [disk])).toBeUndefined();
+      expect(resolveDiskCaptureQr("https://gho.example/operacion-diaria?discoId=disk+42&redirect=other", [disk])).toBeUndefined();
       expect(resolveDiskCaptureQr("https://gho.example/revisiones/nueva?disk=disk+42&redirect=other", [disk])).toBeUndefined();
       expect(resolveDiskCaptureQr("https://gho.example/captura-operacion?disco=disk+42&redirect=other", [disk])).toBeUndefined();
       expect(resolveDiskCaptureQr("https://gho.example/captura-operacion?disco=unknown", [disk])).toBeUndefined();

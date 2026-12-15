@@ -71,9 +71,18 @@ function LoginPage() {
             <header>
               <span className="inline-flex h-24 w-44 items-center justify-center overflow-hidden rounded-2xl border border-white/80 bg-white px-3 py-2 shadow-lg shadow-slate-950/20">
                 <img
-                  src="/logo/grupo-herradura-occidente.jpg"
+                  src={`${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.jpg`}
                   alt="Grupo Herradura de Occidente"
                   className="h-full w-full object-contain"
+                  onError={(event) => {
+                    const image = event.currentTarget;
+                    if (!image.dataset.fallback) {
+                      image.dataset.fallback = "true";
+                      image.src = `${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.png`;
+                    } else {
+                      image.style.display = "none";
+                    }
+                  }}
                 />
               </span>
             </header>
@@ -119,9 +128,18 @@ function LoginPage() {
             <header className="mb-9 lg:hidden">
               <span className="inline-flex h-20 w-36 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
                 <img
-                  src="/logo/grupo-herradura-occidente.jpg"
+                  src={`${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.jpg`}
                   alt="Grupo Herradura de Occidente"
                   className="h-full w-full object-contain"
+                  onError={(event) => {
+                    const image = event.currentTarget;
+                    if (!image.dataset.fallback) {
+                      image.dataset.fallback = "true";
+                      image.src = `${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.png`;
+                    } else {
+                      image.style.display = "none";
+                    }
+                  }}
                 />
               </span>
             </header>

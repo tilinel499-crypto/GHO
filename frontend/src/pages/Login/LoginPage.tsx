@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
 const loginRoles = [
@@ -51,16 +51,6 @@ function LoginPage() {
 
   return (
     <main className="login-page relative isolate grid min-h-screen min-w-0 place-items-center overflow-hidden px-4 py-16 text-stone-900 sm:px-6 lg:py-10">
-      <Link
-        to="/bienvenida"
-        className="absolute left-5 top-4 z-20 inline-flex min-h-10 items-center gap-2 rounded-full border border-slate-900/10 bg-white/85 px-4 text-xs font-semibold text-slate-700 shadow-sm backdrop-blur transition hover:border-emerald-300 hover:bg-white hover:text-[#08764d] sm:left-7 sm:top-6"
-      >
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <path d="m14 18-6-6 6-6" />
-          <path d="M8 12h12" />
-        </svg>
-        Volver al inicio
-      </Link>
 
       <div className="relative grid w-full min-w-0 max-w-6xl grid-cols-1 overflow-hidden rounded-[28px] border border-[#d9e3eb] bg-white shadow-[0_30px_90px_rgba(7,42,79,0.18)] lg:min-h-[660px] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
         <aside className="login-panel relative hidden flex-col justify-between overflow-hidden p-10 text-white sm:p-12 lg:flex xl:p-14">

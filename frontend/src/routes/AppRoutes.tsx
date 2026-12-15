@@ -1,9 +1,8 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import AdminUsersPage from "../pages/Usuarios/AdminUsersPage";
 import DashboardPage from "../pages/Dashboard/DashboardPage";
 import MainLayout from "../components/layout/MainLayout";
 import SectionPage from "../pages/SectionPage";
-import WelcomePage from "../pages/Welcome/WelcomePage";
 import { DiscosPage } from "../pages/Discos/DiscosPage";
 import ExecutiveReportsPage from "../pages/Reports/ExecutiveReportsPage";
 import OperationalReportsPage from "../pages/Reports/OperationalReportsPage";
@@ -47,8 +46,8 @@ function AppRoutes() {
       <LoginTransition />
       <FormScrollBehavior />
       <Routes>
-        <Route path="/" element={<WelcomePage />} />
-        <Route path="/bienvenida" element={<WelcomePage />} />
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/bienvenida" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route element={<MainLayout><DashboardPage /></MainLayout>} path="/dashboard" />
         <Route element={<MainLayout><EnterpriseOverviewPage /></MainLayout>} path="/control-corporativo" />

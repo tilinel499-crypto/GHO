@@ -8,6 +8,7 @@ import { useOperations, type DiskRecord } from "../../context/OperationsContext"
 import {
   addDiskIdentifier,
   fetchBandejas,
+  fetchDailyTechnicalOperations,
   fetchDiskIdentifiers,
   fetchDisks,
   resolveDiskIdentifier,
@@ -15,6 +16,7 @@ import {
   fetchTerminalOptions,
   registerDiskQuick,
   type BandejaRecord,
+  type DailyTechnicalOperationRecord,
   type DiskIdentifierRecord,
   type DiskIdentifierType,
   type IdentifierValidationRecord,
@@ -177,6 +179,8 @@ function DiskScannerPage() {
   const [showSingleDiscrepancyForm, setShowSingleDiscrepancyForm] = useState(false);
   const [searching, setSearching] = useState(false);
   const [trays, setTrays] = useState<BandejaRecord[]>([]);
+  const [operationHistory, setOperationHistory] = useState<DailyTechnicalOperationRecord[]>([]);
+  const [operationHistoryError, setOperationHistoryError] = useState("");
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [intakeBatch, setIntakeBatch] = useState<DiskIntakeEntry[]>([]);
   const [batchTerminals, setBatchTerminals] = useState<TerminalOption[]>([]);
@@ -213,6 +217,7 @@ function DiskScannerPage() {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [syncingOfflineCaptureId, setSyncingOfflineCaptureId] = useState("");
   const canManageIdentifiers = user?.rol === "Administrador" || user?.rol === "Supervisor";
+  const isAuxiliary = user?.rol === "Auxiliar";
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -236,6 +241,9 @@ function DiskScannerPage() {
     const disk = data.discos.find((item) => item.id === id);
     return disk ? [disk] : [];
   });
+  const lastDiskOperation = activeDisk
+    ? operationHistory.find((operation) => operation.discoBajaId === activeDisk.id || operation.discoSubeId === activeDisk.id)
+    : undefined;
   const manufacturers = [...new Set(data.discos.map((disk) => disk.marca.trim()).filter(Boolean))].sort();
   const modelsByBrand = data.discos.reduce<Record<string, string[]>>((models, disk) => {
     if (!disk.marca || !disk.modelo) return models;
@@ -320,6 +328,20 @@ function DiskScannerPage() {
     return () => { active = false; };
   }, [canManageIdentifiers]);
 
+  useEffect(() => {
+    if (!isAuxiliary) return;
+    let active = true;
+    fetchDailyTechnicalOperations().then((items) => {
+      if (active) {
+        setOperationHistory(items);
+        setOperationHistoryError("");
+      }
+    }).catch((error: unknown) => {
+      if (active) setOperationHistoryError(error instanceof Error ? error.message : "No se pudo consultar el historial del disco.");
+    });
+    return () => { active = false; };
+  }, [isAuxiliary]);
+
   const stopCamera = useCallback(() => {
     cameraRequestIdRef.current += 1;
     cameraStartingRef.current = false;
@@ -385,6 +407,11 @@ function DiskScannerPage() {
     setNotFoundValue("");
     setSearching(true);
     if (!navigator.onLine) {
+      if (isAuxiliary) {
+        setScanError("Necesitas conexión para consultar el inventario. Esta búsqueda no se guarda como captura.");
+        setSearching(false);
+        return false;
+      }
       try {
         queueOfflineCapture(rawValue, capturedIdentifierType);
         return true;
@@ -422,7 +449,7 @@ function DiskScannerPage() {
       setNotFoundValue("");
       setResolvedIdentifierValue(rawValue.trim());
       setShowSingleDiscrepancyForm(false);
-      if (!batchModeRef.current && source === "camera") {
+      if (!batchModeRef.current && source === "camera" && !isAuxiliary) {
         stopCamera();
         navigate(`/revisiones/nueva?disk=${encodeURIComponent(disk.id)}`);
         return true;
@@ -447,7 +474,7 @@ function DiskScannerPage() {
       setDiskIdentifiers([]);
       const connectionUnavailable = !navigator.onLine
         || (error instanceof Error && error.message.startsWith("No se pudo conectar con el backend."));
-      if (connectionUnavailable) {
+      if (connectionUnavailable && !isAuxiliary) {
         try {
           queueOfflineCapture(rawValue, capturedIdentifierType);
           setScanError("");
@@ -461,7 +488,7 @@ function DiskScannerPage() {
     } finally {
       setSearching(false);
     }
-  }, [data.discos, loadIdentifiers, navigate, queueOfflineCapture, scanTarget, stopCamera, trays, unitId]);
+  }, [data.discos, isAuxiliary, loadIdentifiers, navigate, queueOfflineCapture, scanTarget, stopCamera, trays, unitId]);
 
   function submitScan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -836,7 +863,9 @@ function DiskScannerPage() {
     <header className="mb-6">
       <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Operación en campo</p>
       <h1 className="mt-1 text-3xl font-bold text-slate-950">{scanTarget === "bandeja" ? "Escaneo de bandeja" : "Escaneo rápido de discos"}</h1>
-      <p className="mt-2 text-sm text-slate-600">{scanTarget === "bandeja"
+      <p className="mt-2 text-sm text-slate-600">{isAuxiliary && scanTarget === "disco"
+        ? "Consulta el estado y la ubicación del disco. Este modo no registra activos ni cambia identificadores."
+        : scanTarget === "bandeja"
         ? "La cámara identifica bandejas por QR; también puedes capturar su código manualmente."
         : "Identifica discos por cámara, imagen QR, número de serie o captura manual. Las lecturas de imagen se confirman antes de validarse."}</p>
     </header>
@@ -903,8 +932,8 @@ function DiskScannerPage() {
         {inventoryError && <p role="alert" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">{scanTarget === "disco" ? "No se pudo actualizar el inventario. Puedes capturar el identificador; sin conexión quedará pendiente de validar." : "No se puede escanear sin el inventario actualizado."} {inventoryError}</p>}
         {!inventoryLoading && !inventoryError && scanTarget === "disco" && data.discos.length === 0 && <p role="status" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">El catálogo local está vacío; aun así puedes buscar un identificador en el servidor.</p>}
         {!inventoryLoading && !inventoryError && !canScan && <p role="alert" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">No hay bandejas activas para identificar en esta unidad.</p>}
-        {scanTarget === "disco" && !isOnline && <p role="status" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">Sin conexión: las capturas se guardarán localmente y deberán validarse al recuperar internet.</p>}
-        {scanTarget === "disco" && offlineCaptures.length > 0 && <section className="space-y-2 border border-amber-300 bg-amber-50 p-3" aria-label="Capturas pendientes sin conexión">
+        {scanTarget === "disco" && !isOnline && <p role="status" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">{isAuxiliary ? "Sin conexión: el escáner de consulta necesita conexión al inventario." : "Sin conexión: las capturas se guardarán localmente y deberán validarse al recuperar internet."}</p>}
+        {scanTarget === "disco" && !isAuxiliary && offlineCaptures.length > 0 && <section className="space-y-2 border border-amber-300 bg-amber-50 p-3" aria-label="Capturas pendientes sin conexión">
           <h2 className="font-bold text-amber-950">Capturas pendientes de validar ({offlineCaptures.length})</h2>
           <p className="text-xs text-amber-900">Solo se guarda el texto del identificador, no la imagen. Al recuperar conexión, valida cada captura para consultar el inventario o continuar con el registro manual.</p>
           {offlineCaptures.map((capture) => <div key={capture.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-2 text-sm">
@@ -921,7 +950,7 @@ function DiskScannerPage() {
         {offlineQueueError && <p role="alert" className="text-sm text-red-800">{offlineQueueError}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          {scanTarget === "disco" && <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          {scanTarget === "disco" && !isAuxiliary && <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
             <input type="checkbox" checked={batchMode} onChange={(event) => { batchModeRef.current = event.target.checked; setBatchMode(event.target.checked); setActiveDisk(null); setScanError(""); }} />
             Capturar varios discos para operaciones o registro
           </label>}
@@ -971,12 +1000,18 @@ function DiskScannerPage() {
             onComplete={handleQuickRegistrationComplete}
           />
         </section>}
-        {notFoundValue && !canManageIdentifiers && !mobileCapture && <p className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">No se encontró el disco. Solicita a Administración o Supervisión que vincule la etiqueta o registre el activo.</p>}
+        {notFoundValue && !canManageIdentifiers && !mobileCapture && <p className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          No se encontró el disco. {isAuxiliary ? <Link className="font-bold underline" to="/auxiliar/inspecciones">Registra la observación de campo</Link> : "Solicita a Administración o Supervisión que vincule la etiqueta o registre el activo."}
+        </p>}
 
         {scanTarget === "disco" && activeDisk && !mobileCapture && <article className="border border-emerald-200 bg-emerald-50 p-4" aria-live="polite">
           <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">{batchMode ? "Disco agregado a la tanda" : "Disco localizado"}</p>
           <h2 className="mt-1 text-lg font-bold text-slate-950">{activeDisk.clave} · {activeDisk.numeroSerie || "Sin número de serie"}</h2>
-          <p className="mt-1 text-sm text-slate-700">{activeDisk.terminal} · {activeDisk.dvr || "Sin DVR"} · {activeDisk.estado}</p>
+          <p className="mt-1 text-sm text-slate-700">Unidad {activeDisk.unidad || "sin asignar"} · {activeDisk.terminal || "Sin terminal"} · {activeDisk.dvr || "Sin grabador"} · {activeDisk.bahia || "Sin bandeja"} · {activeDisk.estado}</p>
+          {isAuxiliary && operationHistoryError && <p role="alert" className="mt-2 text-xs text-amber-900">{operationHistoryError}</p>}
+          {isAuxiliary && (lastDiskOperation
+            ? <p className="mt-2 text-xs text-slate-700">Último movimiento: {new Date(lastDiskOperation.fecha).toLocaleString("es-MX")} · Unidad {lastDiskOperation.unidadClave} · {lastDiskOperation.discoBajaClave} → {lastDiskOperation.discoSubeClave}</p>
+            : <p className="mt-2 text-xs text-slate-600">No hay movimientos diarios previos para este disco.</p>)}
           {canManageIdentifiers && <div className="mt-3 border-t border-emerald-200 pt-3">
             <h3 className="text-sm font-bold text-emerald-950">Identificadores vinculados</h3>
             {diskIdentifiers.length > 0
@@ -995,7 +1030,12 @@ function DiskScannerPage() {
             </div>
             {identifierMessage && <p role="status" className="mt-2 text-xs text-emerald-950">{identifierMessage}</p>}
           </div>}
-          {!batchMode && <div className="mt-3 flex flex-wrap gap-2">
+          {!batchMode && isAuxiliary && <div className="mt-3 flex flex-wrap gap-2">
+            <Link className="border border-violet-700 bg-violet-700 px-3 py-2 text-sm font-semibold text-white" to={`/auxiliar/inspecciones?discoId=${encodeURIComponent(activeDisk.id)}`}>Iniciar inspección física</Link>
+            <Link className="border border-orange-700 bg-orange-700 px-3 py-2 text-sm font-semibold text-white" to="/auxiliar/correcciones">Solicitar corrección</Link>
+            <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to="/operacion-diaria">Abrir operación diaria</Link>
+          </div>}
+          {!batchMode && !isAuxiliary && <div className="mt-3 flex flex-wrap gap-2">
             <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to={`/discos?disk=${encodeURIComponent(activeDisk.id)}`}>Abrir ficha</Link>
             <Link className="border border-blue-700 bg-blue-700 px-3 py-2 text-sm font-semibold text-white" to={`/captura-operacion?disco=${encodeURIComponent(activeDisk.id)}`}>Registrar operación del autobús</Link>
             <Link className="border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" to={`/revisiones/nueva?disk=${encodeURIComponent(activeDisk.id)}`}>Registrar revisión</Link>
@@ -1017,7 +1057,7 @@ function DiskScannerPage() {
         </article>}
       </section>
 
-      {scanTarget === "disco" && <section className="border-y border-slate-200 bg-white p-5">
+      {scanTarget === "disco" && !isAuxiliary && <section className="border-y border-slate-200 bg-white p-5">
         <div className="flex items-start justify-between gap-3">
           <div><h2 className="font-bold text-slate-900">Tanda de trabajo</h2><p className="mt-1 text-sm text-slate-600">{batchMode ? `${batchDisks.length} disco(s) escaneado(s)` : "Activa el escaneo por lotes para preparar una operación en serie."}</p></div>
           {batchIds.length > 0 && <button type="button" className="text-sm font-semibold text-red-700 underline" onClick={() => setBatchIds([])}>Limpiar</button>}
@@ -1033,7 +1073,7 @@ function DiskScannerPage() {
         <p className="mt-4 text-xs leading-5 text-slate-500">El lector físico funciona como teclado: enfoca el campo, escanea y confirma con Enter. La cámara requiere permiso y HTTPS o localhost; QR usa BarcodeDetector y las etiquetas pueden leerse con OCR local.</p>
       </section>}
 
-      {scanTarget === "disco" && <section className="border-y border-slate-200 bg-white p-5">
+      {scanTarget === "disco" && !isAuxiliary && <section className="border-y border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-bold text-slate-900">Lote de identificadores</h2>
@@ -1150,7 +1190,7 @@ function DiskScannerPage() {
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-blue-700">HDO · Identificación de discos</p>
           <h2 className="mt-1 text-xl font-bold">
-            {activeDisk ? "Disco localizado" : notFoundValue ? "Registro rápido" : searching ? "Consultando identificador…" : ocrCandidateValue ? "Confirma el identificador" : offlineQueueMessage ? "Captura pendiente" : cameraError ? "No se pudo abrir la cámara" : cameraScanStatus ? "Preparando cámara…" : "Identificador detectado"}
+            {activeDisk ? "Disco localizado" : notFoundValue ? isAuxiliary ? "No encontrado" : "Registro rápido" : searching ? "Consultando identificador…" : ocrCandidateValue ? "Confirma el identificador" : offlineQueueMessage ? "Captura pendiente" : cameraError ? "No se pudo abrir la cámara" : cameraScanStatus ? "Preparando cámara…" : "Identificador detectado"}
           </h2>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -1179,15 +1219,21 @@ function DiskScannerPage() {
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Identificador confirmado</p>
             <h3 className="mt-1 text-lg font-bold text-slate-950">{activeDisk.clave} · {activeDisk.numeroSerie || "Sin número de serie"}</h3>
-            <p className="mt-1 text-sm text-slate-700">{activeDisk.terminal} · {activeDisk.dvr || "Sin DVR"} · {activeDisk.estado}</p>
+            <p className="mt-1 text-sm text-slate-700">Unidad {activeDisk.unidad || "sin asignar"} · {activeDisk.terminal || "Sin terminal"} · {activeDisk.dvr || "Sin grabador"} · {activeDisk.bahia || "Sin bandeja"} · {activeDisk.estado}</p>
             {resolvedIdentifierValue && <p className="mt-1 break-all text-xs text-slate-600">Leído: {resolvedIdentifierValue}</p>}
+            {isAuxiliary && lastDiskOperation && <p className="mt-1 text-xs text-slate-700">Último movimiento: {new Date(lastDiskOperation.fecha).toLocaleString("es-MX")} · Unidad {lastDiskOperation.unidadClave}</p>}
           </div>
           <div className="grid gap-2">
-            <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/discos?disk=${encodeURIComponent(activeDisk.id)}`}>Abrir ficha del disco</Link>
+            {isAuxiliary
+              ? <Link className="border border-violet-700 bg-violet-700 px-3 py-3 text-center text-sm font-bold text-white" to={`/auxiliar/inspecciones?discoId=${encodeURIComponent(activeDisk.id)}`}>Iniciar inspección física</Link>
+              : <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/discos?disk=${encodeURIComponent(activeDisk.id)}`}>Abrir ficha del disco</Link>}
+            {!isAuxiliary && <>
             <Link className="bg-blue-700 px-3 py-3 text-center text-sm font-bold text-white" to={`/revisiones/nueva?disk=${encodeURIComponent(activeDisk.id)}`}>Registrar revisión</Link>
             <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/captura-operacion?disco=${encodeURIComponent(activeDisk.id)}`}>Registrar operación del autobús</Link>
             <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/movimientos?new=1&disk=${encodeURIComponent(activeDisk.id)}`}>Registrar movimiento</Link>
             <Link className="border border-slate-300 bg-white px-3 py-3 text-center text-sm font-semibold" to={`/incidencias?new=1&disk=${encodeURIComponent(activeDisk.id)}`}>Reportar incidencia</Link>
+            </>}
+            {isAuxiliary && <Link className="border border-orange-700 bg-orange-700 px-3 py-3 text-center text-sm font-bold text-white" to="/auxiliar/correcciones">Solicitar corrección</Link>}
           </div>
         </article>}
 
@@ -1227,7 +1273,9 @@ function DiskScannerPage() {
           {mobileRegistrationComplete && <button type="button" className="mt-4 w-full bg-blue-700 px-4 py-3 text-sm font-bold text-white" onClick={retryMobileCapture}>Escanear el siguiente disco</button>}
         </section>}
 
-        {notFoundValue && !canManageIdentifiers && <p className="mt-4 border-l-4 border-amber-500 bg-amber-50 px-3 py-3 text-sm text-amber-900">No se encontró el disco. Solicita a Administración o Supervisión que vincule la etiqueta o registre el activo.</p>}
+        {notFoundValue && !canManageIdentifiers && <p className="mt-4 border-l-4 border-amber-500 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+          No se encontró el disco. {isAuxiliary ? <Link className="font-bold underline" to="/auxiliar/inspecciones">Registra la observación de campo</Link> : "Solicita a Administración o Supervisión que vincule la etiqueta o registre el activo."}
+        </p>}
 
         {!cameraError && !searching && !activeDisk && !notFoundValue && !ocrCandidateValue && !cameraScanStatus && <div className="mt-8 text-center">
           <p className="text-sm text-slate-600">No se detectó un identificador.</p>

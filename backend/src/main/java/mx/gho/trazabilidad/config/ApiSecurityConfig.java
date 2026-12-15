@@ -77,13 +77,18 @@ public class ApiSecurityConfig {
         if ("GET".equals(method) && path.startsWith("/api/catalogos/") && path.endsWith("/opciones")) {
             return true;
         }
-        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/discos", "/api/unidades",
+        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/discos", "/api/discos/identificadores/resolver",
+                "/api/unidades", "/api/inspecciones-fisicas", "/api/solicitudes-correccion",
+                "/api/evidencias",
                 "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
                 "/api/operaciones-diarias").contains(path)) {
             return true;
         }
-        return "POST".equals(method)
-                && Set.of("/api/auth/logout", "/api/operaciones-diarias").contains(path);
+        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/operaciones-diarias",
+                "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/evidencias").contains(path)) {
+            return true;
+        }
+        return "GET".equals(method) && path.startsWith("/api/evidencias/") && path.endsWith("/contenido");
     }
 
     private static boolean isReadOnlyForManager(HttpServletRequest request) {
@@ -99,12 +104,20 @@ public class ApiSecurityConfig {
         }
         if ("GET".equals(method) && Set.of("/api/auth/me", "/api/usuarios",
                 "/api/usuarios/roles-disponibles", "/api/discos", "/api/unidades",
+                "/api/discos/identificadores/resolver", "/api/inspecciones-fisicas",
+                "/api/solicitudes-correccion", "/api/evidencias",
                 "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
                 "/api/operaciones-diarias").contains(path)) {
             return true;
         }
-        return "POST".equals(method)
-                && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias").contains(path);
+        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias",
+                "/api/inspecciones-fisicas", "/api/solicitudes-correccion").contains(path)) {
+            return true;
+        }
+        if ("PATCH".equals(method) && path.matches("/api/solicitudes-correccion/\\d+/decision")) {
+            return true;
+        }
+        return "GET".equals(method) && path.startsWith("/api/evidencias/") && path.endsWith("/contenido");
     }
 
     private static final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {

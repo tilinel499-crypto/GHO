@@ -3,7 +3,7 @@ import { useAuth } from "../../context/AuthContext";
 import { createOperationalComment, fetchOperationalComments, type OperationalComment } from "../../services/api";
 import AssetPhotoGallery from "./AssetPhotoGallery";
 
-export default function OperationalCommentsPanel({ tipo, id }: { tipo: string; id: string }) {
+export default function OperationalCommentsPanel({ tipo, id, onActivityChanged }: { tipo: string; id: string; onActivityChanged?: () => void }) {
   const { user } = useAuth();
   const isModerator = user?.rol === "Administrador" || user?.rol === "Supervisor";
   const [comments, setComments] = useState<OperationalComment[]>([]);
@@ -38,6 +38,7 @@ export default function OperationalCommentsPanel({ tipo, id }: { tipo: string; i
         privado: !parentId && privateNote,
       });
       setComments((current) => [saved, ...current]);
+      onActivityChanged?.();
       if (parentId) {
         setReplyDraft("");
         setReplyTo(null);

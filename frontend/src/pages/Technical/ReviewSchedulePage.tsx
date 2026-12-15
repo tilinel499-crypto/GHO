@@ -121,6 +121,37 @@ function ReviewSchedulePage() {
     : [];
   const selectedOrders = selectedDisk ? ordersByDisk.get(selectedDisk.clave) ?? [] : [];
   const selectedReviews = selectedDisk ? reviewsByDisk.get(selectedDisk.id) ?? [] : [];
+  const linkedTeamActivity = useMemo(() => [
+    ...data.revisiones
+      .filter((review) => review.fecha.slice(0, 10) === selectedDate)
+      .map((review) => ({
+        id: `review-${review.id}`,
+        type: "Revisión",
+        title: review.resultado,
+        responsible: review.responsable,
+        tone: "blue",
+      })),
+    ...data.incidencias
+      .filter((incident) => incident.fecha.slice(0, 10) === selectedDate)
+      .map((incident) => ({
+        id: `incident-${incident.id}`,
+        type: "Incidencia",
+        title: `${incident.tipo} · ${incident.estado}`,
+        responsible: incident.responsable,
+        tone: incident.estado === "Solucionado" ? "green" : incident.prioridad === "Critica" ? "red" : "amber",
+      })),
+    ...data.ordenesTrabajo
+      .filter((order) => order.fecha.slice(0, 10) === selectedDate || order.vencimiento === selectedDate)
+      .map((order) => ({
+        id: `order-${order.id}`,
+        type: "Orden",
+        title: `${order.titulo} · ${order.estado}`,
+        responsible: order.responsable,
+        tone: order.estado === "Finalizada" ? "green" : order.prioridad === "Critica" ? "red" : "amber",
+      })),
+  ].sort((first, second) => first.type.localeCompare(second.type, "es-MX")
+    || first.title.localeCompare(second.title, "es-MX")),
+  [data.incidencias, data.ordenesTrabajo, data.revisiones, selectedDate]);
 
   const overdueCount = disksWithSchedule.filter((disk) => disk.proximaRevision < todayKey).length;
   const nextWeekKey = toLocalDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7, 12));
@@ -363,6 +394,20 @@ function ReviewSchedulePage() {
                 </button>)}
               </div>
               : <p className="rounded-xl border border-dashed border-white/10 px-4 py-5 text-sm text-slate-500">No hay revisiones programadas para esta fecha. Selecciona otra fecha o usa la lista de discos sin programar.</p>}
+
+            {linkedTeamActivity.length > 0 && <section className="rounded-xl border border-white/[0.08] bg-black/15 p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Actividad vinculada del equipo</p>
+              <div className="mt-3 space-y-2">
+                {linkedTeamActivity.map((item) => <div key={item.id} className="flex items-start gap-2 rounded-lg border border-white/[0.06] px-3 py-2">
+                  <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.tone === "red" ? "bg-red-400" : item.tone === "green" ? "bg-emerald-400" : item.tone === "amber" ? "bg-amber-300" : "bg-cyan-300"}`} />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase text-slate-400">{item.type}</p>
+                    <p className="mt-0.5 text-xs font-semibold text-slate-200">{item.title}</p>
+                    <p className="mt-1 text-[10px] text-slate-500">{item.responsible || "Sin responsable"}</p>
+                  </div>
+                </div>)}
+              </div>
+            </section>}
 
             {selectedDisk && <article className="rounded-xl border border-white/[0.08] bg-black/15 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">

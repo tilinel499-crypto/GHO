@@ -10,13 +10,13 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --app-bg: #f3f0e9;
-  --panel-bg: #fffefa;
-  --panel-border: rgba(81, 69, 50, 0.1);
-  --panel-glow: rgba(234, 117, 86, 0.12);
-  --text-soft: #77736b;
-  --text-strong: #282724;
-  --accent: #e8785b;
+  --app-bg: #f2f6fa;
+  --panel-bg: #ffffff;
+  --panel-border: rgba(38, 66, 94, 0.10);
+  --panel-glow: rgba(55, 136, 200, 0.10);
+  --text-soft: #718096;
+  --text-strong: #17243a;
+  --accent: #2f86c5;
 }
 
 html, body, #root {
@@ -29,8 +29,8 @@ body {
   margin: 0;
   min-height: 100vh;
   background:
-    radial-gradient(ellipse at 82% -15%, rgba(229, 154, 111, 0.13), transparent 38rem),
-    radial-gradient(ellipse at 5% 48%, rgba(151, 139, 195, 0.08), transparent 36rem),
+    radial-gradient(ellipse at 82% -15%, rgba(79, 172, 219, 0.12), transparent 38rem),
+    radial-gradient(ellipse at 5% 48%, rgba(83, 109, 174, 0.07), transparent 36rem),
     var(--app-bg);
   font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif;
   color: var(--text-strong);
@@ -53,8 +53,8 @@ body {
 
 .app-sidebar {
   background:
-    radial-gradient(ellipse at 18% 0%, rgba(222, 164, 119, 0.13), transparent 58%),
-    linear-gradient(155deg, #1d1c1b, #101113 78%);
+    radial-gradient(ellipse at 18% 0%, rgba(68, 159, 220, 0.18), transparent 58%),
+    linear-gradient(155deg, #10243a, #091625 78%);
   border-color: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(24px) saturate(125%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 12px 0 40px rgba(47, 39, 28, 0.09);
@@ -63,16 +63,16 @@ body {
 .app-main {
   color: #302e2a;
   background:
-    radial-gradient(ellipse at 78% 0%, rgba(235, 179, 126, 0.12), transparent 34rem),
-    radial-gradient(ellipse at 5% 80%, rgba(143, 130, 186, 0.07), transparent 32rem),
-    linear-gradient(145deg, #f8f6f1 0%, #f3f0e9 52%, #f6f3ed 100%);
+    radial-gradient(ellipse at 78% 0%, rgba(79, 172, 219, 0.10), transparent 34rem),
+    radial-gradient(ellipse at 5% 80%, rgba(83, 109, 174, 0.06), transparent 32rem),
+    linear-gradient(145deg, #f8fafc 0%, #f2f6fa 52%, #f7f9fc 100%);
 }
 
 .app-content-main {
   background:
-    radial-gradient(ellipse at 82% 0%, rgba(235, 179, 126, 0.1), transparent 30rem),
-    linear-gradient(180deg, #f8f6f1 0%, #f3f0e9 100%);
-  color: #282724;
+    radial-gradient(ellipse at 82% 0%, rgba(79, 172, 219, 0.09), transparent 30rem),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  color: #17243a;
 }
 
 .app-header {
@@ -94,9 +94,9 @@ body {
 
 .nav-item.active {
   color: #fff;
-  background: linear-gradient(100deg, #e9795e, #d65b49);
-  border-color: rgba(255, 192, 166, 0.28);
-  box-shadow: 0 7px 20px rgba(152, 72, 53, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: linear-gradient(100deg, #55a6da, #2f86c5);
+  border-color: rgba(166, 220, 255, 0.28);
+  box-shadow: 0 7px 20px rgba(25, 91, 143, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .schedule-panel {
@@ -317,16 +317,16 @@ a:hover {
 
 .login-page {
   background:
-    radial-gradient(ellipse at 8% 8%, rgba(8, 61, 116, 0.13), transparent 31rem),
-    radial-gradient(ellipse at 94% 88%, rgba(0, 150, 90, 0.14), transparent 30rem),
-    linear-gradient(135deg, #f3f7fa 0%, #edf4f2 54%, #f8fafc 100%);
+    radial-gradient(ellipse at 8% 8%, rgba(10, 49, 90, 0.12), transparent 31rem),
+    radial-gradient(ellipse at 94% 88%, rgba(24, 142, 92, 0.12), transparent 30rem),
+    linear-gradient(135deg, #f7fafc 0%, #edf5f2 54%, #f8fafc 100%);
 }
 
 .login-panel {
   background:
-    radial-gradient(ellipse at 90% 12%, rgba(0, 166, 105, 0.2), transparent 23rem),
-    radial-gradient(ellipse at 8% 88%, rgba(87, 151, 206, 0.14), transparent 25rem),
-    linear-gradient(145deg, #062c56 0%, #0a3f74 58%, #082f57 100%);
+    radial-gradient(ellipse at 90% 12%, rgba(41, 177, 113, 0.24), transparent 23rem),
+    radial-gradient(ellipse at 8% 88%, rgba(74, 139, 194, 0.14), transparent 25rem),
+    linear-gradient(145deg, #092d54 0%, #0a477f 58%, #082f57 100%);
 }
 
 .login-form-panel {
@@ -529,6 +529,88 @@ a:hover {
 
 .app-content-main :is(.border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200, .divide-slate-100, .divide-slate-200) {
   border-color: rgba(81, 69, 50, 0.12);
+}
+
+/* Bento / soft UI: elevation for surfaces, flat contrast for forms and tables. */
+.app-content-main main,
+.app-content-main > div {
+  --bento-card-radius: 18px;
+}
+
+.app-content-main :is(.border-y.border-slate-200, .border.border-slate-200) {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--bento-card-radius, 18px);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 10px 28px rgba(35, 74, 112, 0.06),
+    0 2px 8px rgba(35, 74, 112, 0.04);
+  backdrop-filter: blur(10px);
+}
+
+.app-content-main :is(.border-y.border-slate-200, .border.border-slate-200)[class*="overflow-x-auto"] {
+  overflow: hidden;
+  border-radius: var(--bento-card-radius, 18px);
+}
+
+.app-content-main :is(.bg-white) {
+  background-color: #ffffff;
+}
+
+.app-content-main :is(.bg-slate-50, .bg-gray-50) {
+  background-color: #f6f9fc;
+}
+
+.app-content-main :is(.bg-slate-100, .bg-gray-100) {
+  background-color: #edf3f8;
+}
+
+.app-content-main :is(.bg-blue-50, .bg-sky-50, .bg-indigo-50) {
+  background-color: #edf6fc;
+}
+
+.app-content-main :is(.text-slate-950, .text-slate-900, .text-slate-800) {
+  color: #17243a;
+}
+
+.app-content-main :is(.text-slate-700, .text-slate-600) {
+  color: #45556a;
+}
+
+.app-content-main :is(.text-slate-500, .text-slate-400) {
+  color: #718096;
+}
+
+.app-content-main :is(.border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200) {
+  border-color: rgba(38, 66, 94, 0.12);
+}
+
+.bento-grid > article,
+.bento-grid > section,
+.bento-grid > div {
+  border-radius: 20px;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.bento-grid > article:hover,
+.bento-grid > section:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 34px rgba(35, 74, 112, 0.10),
+    0 3px 10px rgba(35, 74, 112, 0.05);
+}
+
+.app-content-main button,
+.app-content-main [role="button"] {
+  border-radius: 10px;
+}
+
+.app-content-main .input,
+.app-content-main input:not([type="checkbox"]):not([type="radio"]),
+.app-content-main select,
+.app-content-main textarea {
+  border-radius: 12px;
+  box-shadow: inset 0 1px 2px rgba(35, 74, 112, 0.025);
 }
 
 .app-content-main tr th,

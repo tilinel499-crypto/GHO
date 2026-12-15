@@ -29,6 +29,11 @@ const menuGroups: Array<{
     icon: "work",
     items: [
       { label: "Mi trabajo", to: "/campo", icon: "⌖" },
+      { label: "Espacio Auxiliar", to: "/auxiliar", icon: "⌖" },
+      { label: "Inspección física", to: "/auxiliar/inspecciones", icon: "✓" },
+      { label: "Mi actividad", to: "/auxiliar/actividad", icon: "≡" },
+      { label: "Solicitar corrección", to: "/auxiliar/correcciones", icon: "!" },
+      { label: "Solicitudes de corrección", to: "/solicitudes-correccion", icon: "☷" },
       { label: "Intervenciones técnicas", to: "/intervenciones", icon: "◎" },
       { label: "Solicitudes y aprobaciones", to: "/solicitudes", icon: "☷" },
       { label: "Proyectos y tareas", to: "/proyectos", icon: "▦" },
@@ -69,9 +74,25 @@ const menuGroups: Array<{
 ];
 
 const roleRoutes: Record<string, Set<string>> = {
-  Auxiliar: new Set(["/operacion-diaria"]),
-  Coordinador: new Set(["/usuarios", "/operacion-diaria"]),
-  Gerente: new Set(["/dashboard", "/reportes/operativos", "/reportes/ejecutivos", "/reportes/tecnicos", "/reportes/semanales", "/reportes/exportaciones"]),
+  Auxiliar: new Set(["/auxiliar", "/auxiliar/inspecciones", "/auxiliar/actividad", "/auxiliar/correcciones", "/operacion-diaria", "/captura-rapida"]),
+  Coordinador: new Set(["/usuarios", "/operacion-diaria", "/solicitudes-correccion"]),
+  Gerente: new Set([
+    "/dashboard",
+    "/control-corporativo",
+    "/inteligencia-operativa",
+    "/integridad",
+    "/inventario",
+    "/terminales",
+    "/trazabilidad",
+    "/incidencias",
+    "/revisiones",
+    "/mantenimiento",
+    "/reportes/operativos",
+    "/reportes/ejecutivos",
+    "/reportes/tecnicos",
+    "/reportes/semanales",
+    "/reportes/exportaciones",
+  ]),
 };
 
 function SectionIllustration({ icon }: { icon: MenuGroupIcon }) {
@@ -103,7 +124,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("gho-sidebar-collapsed") === "true");
   const compact = collapsed && !mobileOpen;
   const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
-  const activeGroup = ["/operacion-diaria", "/captura-rapida", "/captura-operacion"].some((path) => isPathActive(pathname, path))
+  const activeGroup = ["/auxiliar", "/operacion-diaria", "/captura-rapida", "/captura-operacion", "/solicitudes-correccion"].some((path) => isPathActive(pathname, path))
     ? "Operación"
     : ["/inventario", "/discos", "/favoritos", "/unidades", "/terminales", "/activos", "/grabadores", "/camaras", "/refacciones", "/proveedores", "/trazabilidad", "/movimientos"].some((path) => isPathActive(pathname, path))
       ? "Activos"
@@ -116,6 +137,8 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
     ...group,
     items: group.items
       .filter((item) => !allowedRoutes || allowedRoutes.has(item.to))
+      .filter((item) => !item.to.startsWith("/auxiliar") || user?.rol === "Auxiliar")
+      .filter((item) => item.to !== "/solicitudes-correccion" || user?.rol === "Administrador" || user?.rol === "Coordinador")
       .filter((item) => item.to !== "/sla" || user?.rol === "Administrador" || user?.rol === "Supervisor")
       .filter((item) => !normalizedQuery || `${group.title} ${item.label}`.toLocaleLowerCase("es-MX").includes(normalizedQuery)),
   })).filter((group) => group.items.length > 0), [allowedRoutes, normalizedQuery, user?.rol]);
@@ -163,7 +186,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
         {[
           { label: "Operación", to: "/operacion-diaria", icon: "⇄" },
           { label: "Escáner QR", to: "/captura-rapida", icon: "⌗" },
-          { label: "Mi trabajo", to: "/campo", icon: "⌖" },
+          { label: user?.rol === "Auxiliar" ? "Inspección" : "Mi trabajo", to: user?.rol === "Auxiliar" ? "/auxiliar/inspecciones" : "/campo", icon: "⌖" },
         ].filter((action) => !allowedRoutes || allowedRoutes.has(action.to)).map((action) => (
           <NavLink
             key={action.to}

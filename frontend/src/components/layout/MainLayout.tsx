@@ -14,6 +14,14 @@ function MainLayout({ children }: MainLayoutProps) {
   const { user, loading } = useAuth();
   const isDashboard = location.pathname === "/dashboard";
   const breadcrumbs = getBreadcrumbs(location.pathname);
+  const auxiliaryRoutes = new Set([
+    "/auxiliar",
+    "/auxiliar/inspecciones",
+    "/auxiliar/actividad",
+    "/auxiliar/correcciones",
+    "/operacion-diaria",
+    "/captura-rapida",
+  ]);
 
   useEffect(() => {
     function handleShortcuts(event: KeyboardEvent) {
@@ -60,6 +68,11 @@ function MainLayout({ children }: MainLayoutProps) {
 
   if (loading) return <div className="grid min-h-screen place-items-center bg-slate-950 text-sm text-slate-300">Verificando sesión…</div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (user.rol === "Auxiliar" && location.pathname === "/dashboard") return <Navigate to="/auxiliar" replace />;
+  if (user.rol === "Auxiliar" && !auxiliaryRoutes.has(location.pathname)) return <Navigate to="/auxiliar" replace />;
+  if (user.rol !== "Auxiliar" && location.pathname.startsWith("/auxiliar")) return <Navigate to="/dashboard" replace />;
+  if (location.pathname === "/solicitudes-correccion"
+      && !["Administrador", "Coordinador"].includes(user.rol)) return <Navigate to="/dashboard" replace />;
 
   return (
     <div className="app-shell app-frame flex min-h-screen min-w-0 overflow-x-hidden text-slate-100">
@@ -82,6 +95,8 @@ const pageLabels: Record<string, string> = {
   reemplazos: "Reemplazos", trazabilidad: "Historial", movimientos: "Movimientos", auditoria: "Auditoría", alertas: "Alertas",
   riesgos: "Mantenimiento preventivo", usuarios: "Usuarios", roles: "Roles", configuracion: "Configuración", terminales: "Terminales", proveedores: "Proveedores",
   "asistente-tecnico": "Diagnóstico técnico",
+  auxiliar: "Espacio Auxiliar", inspecciones: "Inspección física", actividad: "Mi actividad", correcciones: "Solicitar corrección",
+  "solicitudes-correccion": "Solicitudes de corrección",
   "control-corporativo": "Control corporativo", "inteligencia-operativa": "Inteligencia operativa", integridad: "Integridad de datos", respaldos: "Respaldos y recuperación", sla: "SLA y escalamientos", campo: "Campo móvil", recepciones: "Recepción de discos", "operacion-diaria": "Operación diaria técnica", integraciones: "Integraciones",
 };
 

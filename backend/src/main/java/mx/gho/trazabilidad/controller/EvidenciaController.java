@@ -6,6 +6,8 @@ import mx.gho.trazabilidad.entity.EventoOperativo;
 import mx.gho.trazabilidad.repository.IntervencionTecnicaRepository;
 import mx.gho.trazabilidad.repository.ComentarioOperativoRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
+import mx.gho.trazabilidad.repository.InspeccionFisicaRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import mx.gho.trazabilidad.service.EvidenciaService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -38,18 +40,25 @@ public class EvidenciaController {
 	private final EventoOperativoRepository eventoRepository;
 	private final ComentarioOperativoRepository commentRepository;
 	private final IntervencionTecnicaRepository interventionRepository;
+	private final InspeccionFisicaRepository inspectionRepository;
+	private final TerminalAccessService terminalAccessService;
 
 	public EvidenciaController(EvidenciaService evidenciaService, EventoOperativoRepository eventoRepository,
-			ComentarioOperativoRepository commentRepository, IntervencionTecnicaRepository interventionRepository) {
+			ComentarioOperativoRepository commentRepository, IntervencionTecnicaRepository interventionRepository,
+			InspeccionFisicaRepository inspectionRepository, TerminalAccessService terminalAccessService) {
 		this.evidenciaService = evidenciaService;
 		this.eventoRepository = eventoRepository;
 		this.commentRepository = commentRepository;
 		this.interventionRepository = interventionRepository;
+		this.inspectionRepository = inspectionRepository;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@GetMapping
 	public List<ArchivoEvidenciaResponse> findAll(@RequestParam String tipo, @RequestParam String id,
 			Authentication authentication) {
+		requireAuxiliaryEvidenceScope(tipo, authentication);
+		requireInspectionAccess(tipo, id, authentication);
 		requireCommentAccess(tipo, id, authentication);
 		requireInterventionAccess(tipo, id, authentication, false, false);
 		return evidenciaService.findAll(tipo, id).stream().map(ArchivoEvidenciaResponse::from).toList();
@@ -58,6 +67,8 @@ public class EvidenciaController {
 	@GetMapping("/{id}/contenido")
 	public ResponseEntity<Resource> load(@PathVariable Long id, Authentication authentication) {
 		ArchivoEvidencia archivo = evidenciaService.findById(id);
+		requireAuxiliaryEvidenceScope(archivo.getTipoObjetivo(), authentication);
+		requireInspectionAccess(archivo.getTipoObjetivo(), archivo.getIdObjetivo(), authentication);
 		requireCommentAccess(archivo.getTipoObjetivo(), archivo.getIdObjetivo(), authentication);
 		requireInterventionAccess(archivo.getTipoObjetivo(), archivo.getIdObjetivo(), authentication, false, false);
 		Resource resource = evidenciaService.load(id);
@@ -72,12 +83,14 @@ public class EvidenciaController {
 	}
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar')")
 	public ResponseEntity<ArchivoEvidenciaResponse> upload(
 			@RequestParam String tipo,
 			@RequestParam String id,
 			@RequestParam("archivo") MultipartFile archivo,
 			Authentication authentication) {
+		requireAuxiliaryEvidenceScope(tipo, authentication);
+		requireInspectionAccess(tipo, id, authentication);
 		requireCommentAccess(tipo, id, authentication);
 		requireInterventionAccess(tipo, id, authentication, false, false);
 		requireInterventionAccess(tipo, id, authentication, true, false);
@@ -127,6 +140,41 @@ public class EvidenciaController {
 		if (comment.isPrivado() && !moderator) {
 			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Comentario no encontrado");
 		}
+	}
+
+	private void requireAuxiliaryEvidenceScope(String type, Authentication authentication) {
+		boolean auxiliary = hasRole(authentication, "Auxiliar");
+		boolean coordinator = hasRole(authentication, "Coordinador");
+		if ((auxiliary || coordinator) && !"INSPECCION_FISICA".equalsIgnoreCase(type)) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Este perfil solo puede consultar evidencia de inspecciones físicas.");
+		}
+	}
+
+	private void requireInspectionAccess(String type, String id, Authentication authentication) {
+		if (!"INSPECCION_FISICA".equalsIgnoreCase(type)) return;
+		if (id == null || !id.trim().matches("\\d{1,19}")) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Inspección no encontrada");
+		}
+		long inspectionId;
+		try {
+			inspectionId = Long.parseLong(id.trim());
+		} catch (NumberFormatException invalidId) {
+			throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Inspección no encontrada");
+		}
+		var inspection = inspectionRepository.findById(inspectionId)
+				.orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Inspección no encontrada"));
+		if (hasRole(authentication, "Administrador") || hasRole(authentication, "Supervisor")) return;
+		if (hasRole(authentication, "Auxiliar")
+				&& inspection.getAutor().equalsIgnoreCase(authentication.getName())) {
+			terminalAccessService.requireUnitAccess(inspection.getUnidad(), authentication.getName(), false);
+			return;
+		}
+		if (hasRole(authentication, "Coordinador") || hasRole(authentication, "Tecnico")) {
+			terminalAccessService.requireUnitAccess(inspection.getUnidad(), authentication.getName(), false);
+			return;
+		}
+		throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Inspección no encontrada");
 	}
 
 	private void requireInterventionAccess(String type, String id, Authentication authentication,

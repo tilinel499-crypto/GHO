@@ -18,6 +18,7 @@ interface Notice {
 const readStorageKey = "gho-read-notifications-v1";
 const preferencesStorageKey = "gho-notification-preferences-v1";
 type NotificationPreferences = { salud: boolean; revisiones: boolean; garantias: boolean; incidencias: boolean; ordenes: boolean; sla: boolean };
+type NotificationView = "all" | "unread" | "mentions";
 const defaultPreferences: NotificationPreferences = { salud: true, revisiones: true, garantias: true, incidencias: true, ordenes: true, sla: true };
 
 function readPreferences(): NotificationPreferences {
@@ -52,6 +53,7 @@ function NotificationCenter() {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
+  const [notificationView, setNotificationView] = useState<NotificationView>("all");
   const [preferences, setPreferences] = useState<NotificationPreferences>(readPreferences);
   const [readIdsState, setReadIdsState] = useState<string[]>(readIds);
   const [mentionNotifications, setMentionNotifications] = useState<MentionNotification[]>([]);
@@ -109,6 +111,14 @@ function NotificationCenter() {
   }, [canViewSla, data, preferences, qrAttentionLoading, qrAttentions, slaEscalations, today]);
   const unreadCount = notices.filter((notice) => !readIdsState.includes(notice.id)).length
     + mentionNotifications.filter((notice) => !notice.leida).length;
+  const visibleMentions = notificationView === "unread"
+    ? mentionNotifications.filter((notice) => !notice.leida)
+    : mentionNotifications;
+  const visibleNotices = notificationView === "mentions"
+    ? []
+    : notificationView === "unread"
+      ? notices.filter((notice) => !readIdsState.includes(notice.id))
+      : notices;
 
   useEffect(() => {
     let active = true;
@@ -230,21 +240,35 @@ function NotificationCenter() {
       <button type="button" className="fixed inset-0 z-30 cursor-default" aria-label="Cerrar notificaciones" onClick={() => setIsOpen(false)} />
       <section className="notification-popover dashboard-panel absolute right-0 top-12 z-40 w-[min(24rem,calc(100vw-2rem))] overflow-hidden text-slate-100" aria-label="Centro de notificaciones">
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><h2 className="text-sm font-bold">Centro de notificaciones</h2><p className="mt-0.5 text-[10px] text-slate-400">Avisos locales y menciones recibidas</p></div><div className="flex gap-3"><button type="button" aria-expanded={showPreferences} className="text-[10px] font-semibold text-cyan-200" onClick={() => setShowPreferences((shown) => !shown)}>Preferencias</button><button type="button" className="text-[10px] font-semibold text-cyan-200 disabled:text-slate-600" disabled={!unreadCount} onClick={() => void markAllRead()}>Marcar leídas</button></div></div>
+        <div className="flex gap-1 border-b border-white/10 px-3 py-2" role="tablist" aria-label="Filtro de notificaciones">
+          {([
+            ["all", "Todas"],
+            ["unread", "Sin leer"],
+            ["mentions", "Menciones"],
+          ] as const).map(([value, label]) => <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={notificationView === value}
+            onClick={() => setNotificationView(value)}
+            className={`rounded-lg px-3 py-1.5 text-[10px] font-bold transition ${notificationView === value ? "bg-pink-300/90 text-slate-950" : "text-slate-400 hover:bg-white/[0.05] hover:text-white"}`}
+          >{label}</button>)}
+        </div>
         {showPreferences && <fieldset className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs"><legend className="sr-only">Preferencias de notificaciones</legend>{([["salud", "Salud crítica"], ["revisiones", "Revisiones"], ["garantias", "Garantías"], ["incidencias", "Incidencias"], ["ordenes", "Órdenes"], ["sla", "Escalamientos SLA"]] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={preferences[key]} onChange={(event) => setPreferences((current) => ({ ...current, [key]: event.target.checked }))} />{label}</label>)}</fieldset>}
         {mentionError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{mentionError}</p>}
         {qrAttentionError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudo verificar si las revisiones fueron atendidas: {qrAttentionError}</p>}
         {slaError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudieron actualizar los escalamientos SLA: {slaError}</p>}
         <div className="max-h-[65vh] overflow-y-auto">
-          {mentionNotifications.map((notice) => <Link key={`mention:${notice.id}`} to={mentionTarget(notice)} onClick={() => { void markMentionRead(notice.id); setIsOpen(false); }} className={`block border-b border-white/5 px-4 py-3 hover:bg-white/5 ${notice.leida ? "opacity-60" : ""}`}>
+          {(notificationView === "all" || notificationView === "mentions" || notificationView === "unread") && visibleMentions.map((notice) => <Link key={`mention:${notice.id}`} to={mentionTarget(notice)} onClick={() => { void markMentionRead(notice.id); setIsOpen(false); }} className={`block border-b border-white/5 px-4 py-3 hover:bg-white/5 ${notice.leida ? "opacity-60" : ""}`}>
             <p className="text-xs font-semibold text-cyan-100">@mención de {notice.autor} · {notice.tipo}</p>
             <p className="mt-1 text-[11px] text-slate-300">{notice.resumen}</p>
             <time className="mt-1 block text-[10px] text-slate-500">{new Date(notice.fecha).toLocaleString("es-MX")}</time>
           </Link>)}
-          {notices.length ? notices.map((notice) => {
+          {visibleNotices.length ? visibleNotices.map((notice) => {
           const isRead = readIdsState.includes(notice.id);
           const dot = notice.severity === "critical" ? "bg-rose-400" : notice.severity === "warning" ? "bg-amber-300" : "bg-cyan-300";
           return <Link key={notice.id} to={notice.to} onClick={() => { markRead(notice.id); setIsOpen(false); }} className={`notification-item flex gap-3 border-b border-white/5 px-4 py-3 last:border-0 ${isRead ? "opacity-60" : ""}`}><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} /><span className="min-w-0 flex-1"><strong className="block text-xs text-slate-100">{notice.title}</strong><span className="mt-1 block text-[10px] leading-4 text-slate-400">{notice.detail}</span><span className="mt-1 block text-[9px] text-slate-500">{notice.date}</span></span>{!isRead && <span className="mt-1 text-[9px] font-bold uppercase text-cyan-200">Nuevo</span>}</Link>;
-          }) : !mentionNotifications.length && <div className="px-5 py-10 text-center"><span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-emerald-400/10 text-emerald-200">✓</span><p className="mt-3 text-sm font-semibold">Todo tranquilo</p><p className="mt-1 text-xs text-slate-400">No hay avisos pendientes con los datos actuales.</p></div>}
+          }) : !visibleMentions.length && <div className="px-5 py-10 text-center"><span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-emerald-400/10 text-emerald-200">✓</span><p className="mt-3 text-sm font-semibold">{notificationView === "unread" ? "Sin pendientes" : "Todo tranquilo"}</p><p className="mt-1 text-xs text-slate-400">{notificationView === "unread" ? "No tienes avisos ni menciones sin leer." : "No hay avisos en esta categoría."}</p></div>}
         </div>
       </section>
     </>}

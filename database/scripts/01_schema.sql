@@ -403,6 +403,47 @@ CREATE INDEX IF NOT EXISTS idx_operacion_diaria_unidad_fecha
 CREATE INDEX IF NOT EXISTS idx_operacion_diaria_fecha
     ON operaciones_diarias_tecnicas (fecha DESC);
 
+CREATE TABLE IF NOT EXISTS inspecciones_fisicas (
+    id BIGSERIAL PRIMARY KEY,
+    unidad_id BIGINT NOT NULL REFERENCES unidades(id),
+    disco_id BIGINT REFERENCES discos(id),
+    bandeja_id BIGINT,
+    autor VARCHAR(100) NOT NULL,
+    resultado VARCHAR(30) NOT NULL,
+    estado_disco VARCHAR(20) NOT NULL,
+    estado_bandeja VARCHAR(20) NOT NULL,
+    estado_conexiones VARCHAR(20) NOT NULL,
+    estado_grabador VARCHAR(20) NOT NULL,
+    estado_identificacion VARCHAR(20) NOT NULL,
+    observaciones VARCHAR(1500),
+    fecha_creacion TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_inspeccion_autor_fecha
+    ON inspecciones_fisicas (autor, fecha_creacion DESC);
+
+CREATE INDEX IF NOT EXISTS idx_inspeccion_unidad_fecha
+    ON inspecciones_fisicas (unidad_id, fecha_creacion DESC);
+
+CREATE TABLE IF NOT EXISTS solicitudes_correccion_operacion (
+    id BIGSERIAL PRIMARY KEY,
+    operacion_id BIGINT NOT NULL REFERENCES operaciones_diarias_tecnicas(id),
+    motivo VARCHAR(2000) NOT NULL,
+    correccion_propuesta VARCHAR(2000) NOT NULL,
+    estado VARCHAR(30) NOT NULL,
+    solicitante VARCHAR(100) NOT NULL,
+    aprobador VARCHAR(100),
+    nota_decision VARCHAR(1000),
+    fecha_decision TIMESTAMP,
+    fecha_creacion TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_correccion_estado_fecha
+    ON solicitudes_correccion_operacion (estado, fecha_creacion DESC);
+
+CREATE INDEX IF NOT EXISTS idx_correccion_solicitante_fecha
+    ON solicitudes_correccion_operacion (solicitante, fecha_creacion DESC);
+
 CREATE TABLE IF NOT EXISTS revisiones (
     id SERIAL PRIMARY KEY,
     disco_id INT REFERENCES discos(id),

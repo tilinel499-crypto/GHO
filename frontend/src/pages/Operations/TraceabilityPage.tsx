@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   fetchActiveUnits,
   fetchBandejas,
@@ -33,12 +34,13 @@ interface TraceEvent {
 }
 
 function TraceabilityPage() {
+  const [searchParams] = useSearchParams();
   const [disks, setDisks] = useState<DiskRecord[]>([]);
   const [units, setUnits] = useState<ActiveUnitOption[]>([]);
   const [trays, setTrays] = useState<BandejaRecord[]>([]);
   const [events, setEvents] = useState<TraceEvent[]>([]);
   const [unitFilter, setUnitFilter] = useState("");
-  const [diskFilter, setDiskFilter] = useState("");
+  const [diskFilter, setDiskFilter] = useState(() => searchParams.get("disco") ?? "");
   const [trayFilter, setTrayFilter] = useState("");
   const [fromFilter, setFromFilter] = useState("");
   const [toFilter, setToFilter] = useState("");

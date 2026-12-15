@@ -36,6 +36,10 @@ import BackupCenterPage from "../pages/Operations/BackupCenterPage";
 import SlaManagementPage from "../pages/Operations/SlaManagementPage";
 import MantenimientoPreventivoPage from "../pages/Operations/MantenimientoPreventivoPage";
 import TraceabilityPage from "../pages/Operations/TraceabilityPage";
+import AuxiliaryDashboardPage from "../pages/Operations/AuxiliaryDashboardPage";
+import AuxiliaryActivityPage from "../pages/Operations/AuxiliaryActivityPage";
+import AuxiliaryInspectionPage from "../pages/Operations/AuxiliaryInspectionPage";
+import AuxiliaryCorrectionsPage from "../pages/Operations/AuxiliaryCorrectionsPage";
 
 function AppRoutes() {
   return (
@@ -56,6 +60,11 @@ function AppRoutes() {
         <Route element={<MainLayout><FieldOperationsPage /></MainLayout>} path="/campo" />
         <Route element={<MainLayout><DiskReceptionPage /></MainLayout>} path="/recepciones" />
         <Route element={<MainLayout><DailyTechnicalOperationsPage /></MainLayout>} path="/operacion-diaria" />
+        <Route element={<MainLayout><AuxiliaryDashboardPage /></MainLayout>} path="/auxiliar" />
+        <Route element={<MainLayout><AuxiliaryInspectionPage /></MainLayout>} path="/auxiliar/inspecciones" />
+        <Route element={<MainLayout><AuxiliaryActivityPage /></MainLayout>} path="/auxiliar/actividad" />
+        <Route element={<MainLayout><AuxiliaryCorrectionsPage /></MainLayout>} path="/auxiliar/correcciones" />
+        <Route element={<MainLayout><AuxiliaryCorrectionsPage approvals /></MainLayout>} path="/solicitudes-correccion" />
         <Route element={<MainLayout><SupportRequestsPage /></MainLayout>} path="/solicitudes" />
         <Route element={<MainLayout><ProjectsPage /></MainLayout>} path="/proyectos" />
         <Route element={<MainLayout><IntegrationsPage /></MainLayout>} path="/integraciones" />

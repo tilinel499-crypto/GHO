@@ -31,6 +31,7 @@ import java.util.zip.ZipInputStream;
 public class EvidenciaServiceImpl implements EvidenciaService {
 	private static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
 	private static final Set<String> TARGET_TYPES = Set.of("DISCO", "MOVIMIENTO", "INCIDENCIA", "INTERVENCION", "REEMPLAZO",
+			"INSPECCION_FISICA",
 			"ORDEN_TRABAJO", "RECEPCION", "REVISION", "COMENTARIO", "SOLICITUD", "TERMINAL", "GRABADOR", "CAMARA", "RACK");
 	private static final Set<String> CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "application/pdf",
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv");

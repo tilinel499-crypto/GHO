@@ -1,14 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import {
-  createOperationalComment,
   deleteDisk,
   fetchDiskVersions,
-  fetchOperationalComments,
   restoreDiskVersion,
   type DiskVersion,
-  type OperationalComment,
 } from "../../services/api";
 import type { DiskRecord } from "../../context/OperationsContext";
+import OperationalCommentsPanel from "../../components/common/OperationalCommentsPanel";
 
 export default function DiskGovernancePanel({ disk, onUpdated, onDeleted, onActivityChanged }: {
   disk: DiskRecord;
@@ -17,8 +15,6 @@ export default function DiskGovernancePanel({ disk, onUpdated, onDeleted, onActi
   onActivityChanged: () => void;
 }) {
   const [versions, setVersions] = useState<DiskVersion[]>([]);
-  const [comments, setComments] = useState<OperationalComment[]>([]);
-  const [comment, setComment] = useState("");
   const [restoreReason, setRestoreReason] = useState("");
   const [deleteReason, setDeleteReason] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -28,34 +24,16 @@ export default function DiskGovernancePanel({ disk, onUpdated, onDeleted, onActi
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchDiskVersions(disk.id), fetchOperationalComments("DISCO", disk.id)])
-      .then(([loadedVersions, loadedComments]) => {
+    fetchDiskVersions(disk.id)
+      .then((loadedVersions) => {
         if (!active) return;
         setVersions(loadedVersions);
-        setComments(loadedComments);
       })
       .catch((loadError: unknown) => {
         if (active) setError(loadError instanceof Error ? loadError.message : "No se pudo cargar el historial del disco.");
       });
     return () => { active = false; };
   }, [disk.id]);
-
-  async function addComment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (comment.trim().length < 2) return;
-    setBusy(true);
-    setError("");
-    try {
-      const saved = await createOperationalComment("DISCO", disk.id, comment.trim());
-      setComments((current) => [saved, ...current]);
-      setComment("");
-      onActivityChanged();
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "No se pudo agregar el comentario.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function restore(version: DiskVersion) {
     if (restoreReason.trim().length < 5) {
@@ -119,17 +97,7 @@ export default function DiskGovernancePanel({ disk, onUpdated, onDeleted, onActi
         <button type="button" className="text-xs font-semibold text-blue-700 underline disabled:opacity-50" disabled={busy || restoreReason.trim().length < 5} onClick={() => void restore(version)}>Restaurar campos administrativos</button>
       </li>)}</ol> : <p className="mt-3 text-xs text-slate-500">No hay versiones almacenadas.</p>}
     </div>
-    <div>
-      <h3 className="text-sm font-bold text-slate-900">Comentarios internos</h3>
-      <form className="mt-2 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void addComment(event)}>
-        <textarea className="input min-h-20 flex-1" maxLength={5000} required value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Agrega una nota para el equipo…" />
-        <button className="self-end border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50" disabled={busy || comment.trim().length < 2}>Agregar nota</button>
-      </form>
-      <ul className="mt-3 space-y-2">{comments.map((item) => <li key={item.id} className="border-l-2 border-blue-200 pl-3">
-        <p className="text-xs text-slate-700">{item.contenido}</p><p className="mt-1 text-[11px] text-slate-400">{item.usuario} · {new Date(item.fecha).toLocaleString("es-MX")}</p>
-      </li>)}</ul>
-      {!comments.length && <p className="mt-2 text-xs text-slate-500">Todavía no hay comentarios.</p>}
-    </div>
+    <OperationalCommentsPanel tipo="DISCO" id={disk.id} onActivityChanged={onActivityChanged} />
     <div className="border-t border-red-100 pt-4">
       <h3 className="text-sm font-bold text-slate-900">Enviar a papelera</h3>
       <p className="mt-1 text-xs text-slate-500">El disco se ocultará del inventario y se podrá restaurar. No se elimina físicamente.</p>

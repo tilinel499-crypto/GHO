@@ -15,6 +15,9 @@ import {
 } from "../../services/api";
 import { useApiPolling } from "../../hooks/useApiPolling";
 import { downloadReportCsv } from "../../utils/reportCsv";
+import { downloadReportExcel } from "../../utils/reportExcel";
+import { getManagerQuickRange } from "../../utils/managerPeriod";
+import { buildPersonnelPerformance, buildRecurrentIncidents } from "../../utils/managerAnalytics";
 
 interface ManagerData {
   terminals: TerminalOption[];
@@ -41,6 +44,7 @@ function ManagerDashboard() {
   const [terminalFilter, setTerminalFilter] = useState("");
   const [fromDate, setFromDate] = useState(() => startOfMonth(new Date()));
   const [toDate, setToDate] = useState(() => dateKey(new Date()));
+  const [activeRange, setActiveRange] = useState("Mes actual");
   const refreshDashboard = useCallback(async () => {
     const [terminals, disks, incidents, orders, reviews, units, operations] = await Promise.all([
       fetchTerminalOptions(),
@@ -113,6 +117,31 @@ function ManagerDashboard() {
     inDateRange(incident.fecha, previousRange.from, previousRange.to)
       && (!terminalFilter || diskTerminalById.get(incident.discoId) === terminalFilter))
     : [];
+  const periodOperations = data.operations.filter((operation) =>
+    inDateRange(operation.fecha, fromDate, toDate)
+      && (!terminalFilter || unitTerminalById.get(operation.unidadId) === terminalFilter));
+  const periodReviews = data.reviews.filter((review) =>
+    inDateRange(review.fecha, fromDate, toDate)
+      && (!terminalFilter || diskTerminalById.get(review.discoId) === terminalFilter));
+  const periodOrders = data.orders.filter((order) =>
+    inDateRange(order.fecha, fromDate, toDate)
+      && (!terminalFilter || order.terminal === terminalFilter));
+  const personnelPerformance = buildPersonnelPerformance(
+    periodOperations,
+    periodReviews,
+    periodIncidents,
+    periodOrders,
+    today,
+  );
+  const diskKeyById = useMemo(
+    () => new Map(data.disks.map((disk) => [disk.id, disk.clave])),
+    [data.disks],
+  );
+  const recurrentIncidents = buildRecurrentIncidents(
+    periodIncidents,
+    diskKeyById,
+    diskTerminalById,
+  );
   const recentActivity = [
     ...data.incidents.map((incident) => ({
       id: `incident-${incident.id}`,
@@ -153,6 +182,53 @@ function ManagerDashboard() {
     .slice(0, 6);
 
   function exportReport() {
+    downloadReportCsv(
+      `resumen-gerencial-${fromDate || "inicio"}-${toDate || "hoy"}.csv`,
+      ["Fecha", "Actividad", "Base", "Folio", "Detalle", "Prioridad", "Estado", "Responsable"],
+      buildManagerExportRows(),
+    );
+  }
+
+  function exportExcelReport() {
+    downloadReportExcel(
+      `resumen-gerencial-${fromDate || "inicio"}-${toDate || "hoy"}.xls`,
+      [
+        {
+          name: "Resumen gerencial",
+          headers: ["Fecha", "Actividad", "Base", "Folio", "Detalle", "Prioridad", "Estado", "Responsable"],
+          rows: buildManagerExportRows(),
+        },
+        {
+          name: "Comparativo por base",
+          headers: ["Base", "Discos activos", "Incidencias abiertas", "Órdenes abiertas", "Órdenes vencidas", "Revisiones vencidas", "Actividad del periodo"],
+          rows: rows.map((row) => [
+            row.terminal,
+            row.activeDisks,
+            row.openIncidents,
+            row.openOrders,
+            row.overdueOrders,
+            row.overdueReviews,
+            invalidDateRange ? "" : row.activityCount,
+          ]),
+        },
+        {
+          name: "Carga del personal",
+          headers: ["Responsable", "Cambios", "Revisiones", "Incidencias", "Órdenes cerradas", "Órdenes vencidas", "Actividad total"],
+          rows: personnelPerformance.map((person) => [
+            person.responsible,
+            person.operations,
+            person.reviews,
+            person.incidents,
+            person.closedOrders,
+            person.overdueOrders,
+            person.totalActivity,
+          ]),
+        },
+      ],
+    );
+  }
+
+  function buildManagerExportRows() {
     const selectedTerminalNames = new Set(visibleTerminals);
     const rows = [
       ...data.incidents
@@ -185,11 +261,7 @@ function ManagerDashboard() {
           "", operation.observacion, operation.responsable,
         ]),
     ].sort((first, second) => String(second[0]).localeCompare(String(first[0])));
-    downloadReportCsv(
-      `resumen-gerencial-${fromDate || "inicio"}-${toDate || "hoy"}.csv`,
-      ["Fecha", "Actividad", "Base", "Folio", "Detalle", "Prioridad", "Estado", "Responsable"],
-      rows,
-    );
+    return rows;
   }
 
   const dataReady = lastUpdatedAt !== null;
@@ -208,6 +280,10 @@ function ManagerDashboard() {
         <button type="button" onClick={exportReport} disabled={!dataReady || Boolean(error) || invalidDateRange}
           className="border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 disabled:opacity-50">
           Descargar CSV
+        </button>
+        <button type="button" onClick={exportExcelReport} disabled={!dataReady || Boolean(error) || invalidDateRange}
+          className="border border-emerald-700 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-900 disabled:opacity-50">
+          Descargar Excel
         </button>
         <Link to="/reportes/ejecutivos" className="bg-blue-700 px-4 py-2.5 text-sm font-bold text-white">Reportes ejecutivos</Link>
       </div>
@@ -231,17 +307,35 @@ function ManagerDashboard() {
         </select>
       </label>
       <label className="text-xs font-semibold text-slate-700">Actividad desde
-        <input className="input mt-1" type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} />
+        <input className="input mt-1" type="date" value={fromDate} max={toDate || undefined} onChange={(event) => { setFromDate(event.target.value); setActiveRange(""); }} />
       </label>
       <label className="text-xs font-semibold text-slate-700">Actividad hasta
-        <input className="input mt-1" type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} />
+        <input className="input mt-1" type="date" value={toDate} min={fromDate || undefined} onChange={(event) => { setToDate(event.target.value); setActiveRange(""); }} />
       </label>
+      <div className="flex flex-wrap items-end gap-2 sm:col-span-3" aria-label="Periodos rápidos">
+        {[
+          ["Hoy", "today"],
+          ["Esta semana", "week"],
+          ["Mes actual", "month"],
+          ["Últimos 90 días", "quarter"],
+        ].map(([label, preset]) => <button
+          type="button"
+          key={preset}
+          className={`min-h-9 rounded-full border px-3 py-2 text-xs font-bold transition ${activeRange === label ? "border-blue-700 bg-blue-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:border-blue-400 hover:bg-blue-50"}`}
+          onClick={() => {
+            const range = getManagerQuickRange(preset, new Date());
+            setFromDate(range.from);
+            setToDate(range.to);
+            setActiveRange(range.label);
+          }}
+        >{label}</button>)}
+      </div>
       <p className="text-xs text-slate-500 sm:col-span-3" aria-live="polite">
         {invalidDateRange ? "La fecha inicial debe ser anterior o igual a la fecha final." : `${periodIncidents.length} incidencias en ${fromDate && toDate ? "el periodo" : "todo el historial"}${previousRange ? ` · comparación equivalente: ${previousRange.from} a ${previousRange.to}` : ""}.`}
       </p>
     </section>
 
-    <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores globales">
+    <section className="bento-grid mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores globales">
       <ExecutiveKpi title="Discos activos" value={dataReady ? String(scopedCount(activeDisks, diskTerminalById, terminalFilter, (disk) => disk.id)) : "—"} detail="No incluye retirados ni destruidos" tone="blue" />
       <ExecutiveKpi title="Incidencias abiertas" value={dataReady ? String(scopedCount(openIncidents, diskTerminalById, terminalFilter, (incident) => incident.discoId)) : "—"} detail="Casos que no están solucionados" tone="red" />
       <ExecutiveKpi title="Órdenes vencidas" value={dataReady ? String(openOrders.filter((order) => order.vencimiento && order.vencimiento < today && (!terminalFilter || order.terminal === terminalFilter)).length) : "—"} detail="Pendientes con fecha objetivo vencida" tone="amber" />
@@ -259,7 +353,10 @@ function ManagerDashboard() {
             <thead><tr>{["Base", "Discos activos", "Incidencias abiertas", "Órdenes abiertas", "Órdenes vencidas", "Revisiones vencidas", "Actividad del periodo"].map((heading) =>
               <th key={heading} className="border-b border-slate-200 px-3 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">{heading}</th>)}</tr></thead>
             <tbody>{rows.map((row) => <tr key={row.terminal} className="border-b border-slate-100 last:border-0">
-              <th scope="row" className="px-3 py-3 text-sm font-semibold text-slate-900">{row.terminal}{row.criticalIncidents > 0 && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">{row.criticalIncidents} críticas</span>}</th>
+              <th scope="row" className="px-3 py-3 text-sm font-semibold text-slate-900">
+                <Link className="text-blue-800 underline decoration-blue-200 underline-offset-4" to="/reportes/ejecutivos">{row.terminal}</Link>
+                {row.criticalIncidents > 0 && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">{row.criticalIncidents} críticas</span>}
+              </th>
               <td className="px-3 py-3 text-sm text-slate-700">{row.activeDisks}</td>
               <td className={`px-3 py-3 text-sm ${row.openIncidents ? "font-semibold text-amber-800" : "text-slate-600"}`}>{row.openIncidents}</td>
               <td className="px-3 py-3 text-sm text-slate-700">{row.openOrders}</td>
@@ -290,10 +387,10 @@ function ManagerDashboard() {
         {!dataReady ? <p className="p-5 text-sm text-slate-500">{loadingMessage}</p> : rows.some((row) => row.criticalIncidents || row.overdueOrders || row.overdueReviews)
           ? <ul className="divide-y divide-slate-100">{rows.filter((row) => row.criticalIncidents || row.overdueOrders || row.overdueReviews).slice(0, 6).map((row) =>
             <li key={row.terminal} className="flex flex-wrap items-center gap-2 px-5 py-3">
-              <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{row.terminal}</span>
-              {row.criticalIncidents > 0 && <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">{row.criticalIncidents} críticas</span>}
-              {row.overdueOrders > 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{row.overdueOrders} órdenes vencidas</span>}
-              {row.overdueReviews > 0 && <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">{row.overdueReviews} revisiones vencidas</span>}
+              <Link to="/incidencias" className="min-w-0 flex-1 text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4">{row.terminal}</Link>
+              {row.criticalIncidents > 0 && <Link to="/incidencias" className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">{row.criticalIncidents} críticas</Link>}
+              {row.overdueOrders > 0 && <Link to="/ordenes" className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{row.overdueOrders} órdenes vencidas</Link>}
+              {row.overdueReviews > 0 && <Link to="/mantenimiento" className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">{row.overdueReviews} revisiones vencidas</Link>}
             </li>)}</ul>
           : <p className="p-5 text-sm text-slate-500">No hay incidencias críticas, órdenes vencidas ni revisiones vencidas en el alcance seleccionado.</p>}
         <p className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">Solo se destacan pendientes cuyo estado y fecha objetivo están registrados.</p>
@@ -310,6 +407,57 @@ function ManagerDashboard() {
             </li>)}</ol>
           : <p className="p-5 text-sm text-slate-500">No hay actividad registrada con estos filtros.</p>}
       </article>
+    </section>
+
+    <section className="mb-5 grid gap-4 lg:grid-cols-2" aria-label="Rendimiento y recurrencia">
+      <article className="border-y border-slate-200 bg-white">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Carga del personal</p><h2 className="mt-1 text-lg font-bold text-slate-950">Actividad por responsable</h2></div>
+          <Link to="/reportes/operativos" className="text-xs font-bold text-blue-700">Abrir corte operativo →</Link>
+        </div>
+        {!dataReady ? <p className="p-5 text-sm text-slate-500">Cargando actividad del equipo…</p>
+          : personnelPerformance.length ? <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-collapse text-left">
+              <thead><tr>{["Responsable", "Cambios", "Revisiones", "Incidencias", "Órdenes cerradas", "Órdenes vencidas"].map((heading) =>
+                <th key={heading} className="border-b border-slate-200 px-3 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">{heading}</th>)}</tr></thead>
+              <tbody>{personnelPerformance.slice(0, 8).map((person) => <tr key={person.responsible} className="border-b border-slate-100 last:border-0">
+                <th scope="row" className="px-3 py-3 text-sm font-semibold text-slate-900">{person.responsible}</th>
+                <td className="px-3 py-3 text-sm text-slate-700">{person.operations}</td>
+                <td className="px-3 py-3 text-sm text-slate-700">{person.reviews}</td>
+                <td className="px-3 py-3 text-sm text-slate-700">{person.incidents}</td>
+                <td className="px-3 py-3 text-sm text-slate-700">{person.closedOrders}</td>
+                <td className={`px-3 py-3 text-sm ${person.overdueOrders ? "font-bold text-red-700" : "text-slate-600"}`}>{person.overdueOrders}</td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="p-5 text-sm text-slate-500">No hay actividad registrada por responsable en el periodo seleccionado.</p>}
+        <p className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">El conteo ayuda a revisar carga y seguimiento; no califica calidad ni complejidad individual.</p>
+      </article>
+
+      <article className="border-y border-slate-200 bg-white">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div><p className="text-xs font-bold uppercase tracking-wider text-orange-700">Incidencias recurrentes</p><h2 className="mt-1 text-lg font-bold text-slate-950">Discos con fallas repetidas</h2></div>
+          <Link to="/inteligencia-operativa" className="text-xs font-bold text-blue-700">Ver inteligencia →</Link>
+        </div>
+        {!dataReady ? <p className="p-5 text-sm text-slate-500">Cargando recurrencias…</p>
+          : recurrentIncidents.length ? <ul className="divide-y divide-slate-100">{recurrentIncidents.slice(0, 6).map((item) =>
+            <li key={item.diskId} className="flex items-center gap-3 px-5 py-3">
+              <Link to={`/trazabilidad?disco=${encodeURIComponent(item.diskId)}`} className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-slate-900">{item.diskKey}</span>
+                <span className="mt-1 block text-xs text-slate-500">{item.terminal} · {item.types.join(" · ")}</span>
+              </Link>
+              <span className="text-right"><strong className="block text-lg text-orange-800">{item.count}</strong><span className="text-[10px] text-slate-500">{item.openCount} abiertas</span></span>
+            </li>)}</ul>
+          : <p className="p-5 text-sm text-slate-500">No se encontraron dos o más incidencias vinculadas al mismo disco en el periodo.</p>}
+        <p className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">Se muestran coincidencias observadas en registros existentes; no son una estimación de falla futura.</p>
+      </article>
+    </section>
+
+    <section className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-slate-200 bg-white px-5 py-4">
+      <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Trazabilidad</p><p className="mt-1 text-sm font-semibold text-slate-900">Consultar un activo en su historial completo</p></div>
+      <div className="flex flex-wrap gap-2">
+        <Link to="/trazabilidad" className="border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-blue-400">Abrir trazabilidad</Link>
+        <button type="button" className="border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-blue-400" onClick={() => window.print()} disabled={!dataReady}>Imprimir / guardar PDF</button>
+      </div>
     </section>
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Reportes gerenciales">

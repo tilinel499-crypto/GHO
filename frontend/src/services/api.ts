@@ -2123,6 +2123,94 @@ export async function downloadEvidence(id: number): Promise<Blob> {
   return response.blob();
 }
 
+export type InspectionCheckState = "BIEN" | "OBSERVACION" | "NO_APLICA";
+
+export interface PhysicalInspectionRecord {
+  id: number;
+  unidadId: number;
+  unidadClave: string;
+  discoId: number | null;
+  discoClave: string | null;
+  bandejaId: number | null;
+  bandejaCodigoQr: string | null;
+  autor: string;
+  resultado: "SIN_HALLAZGOS" | "CON_HALLAZGOS";
+  estadoDisco: InspectionCheckState;
+  estadoBandeja: InspectionCheckState;
+  estadoConexiones: InspectionCheckState;
+  estadoGrabador: InspectionCheckState;
+  estadoIdentificacion: InspectionCheckState;
+  observaciones: string | null;
+  fechaCreacion: string;
+}
+
+export async function fetchPhysicalInspections(): Promise<PhysicalInspectionRecord[]> {
+  return apiRequest<PhysicalInspectionRecord[]>("/inspecciones-fisicas");
+}
+
+export async function createPhysicalInspection(request: {
+  unidadId: string;
+  discoId?: string;
+  bandejaId?: string;
+  estadoDisco: InspectionCheckState;
+  estadoBandeja: InspectionCheckState;
+  estadoConexiones: InspectionCheckState;
+  estadoGrabador: InspectionCheckState;
+  estadoIdentificacion: InspectionCheckState;
+  observaciones?: string;
+}): Promise<PhysicalInspectionRecord> {
+  return apiRequest<PhysicalInspectionRecord>("/inspecciones-fisicas", {
+    method: "POST",
+    body: JSON.stringify({
+      ...request,
+      unidadId: Number(request.unidadId),
+      discoId: request.discoId ? Number(request.discoId) : null,
+      bandejaId: request.bandejaId ? Number(request.bandejaId) : null,
+    }),
+  });
+}
+
+export interface CorrectionRequestRecord {
+  id: number;
+  operacionId: number;
+  unidadClave: string;
+  discoBajaClave: string;
+  discoSubeClave: string;
+  motivo: string;
+  correccionPropuesta: string;
+  estado: "PENDIENTE_APROBACION" | "APROBADA" | "RECHAZADA";
+  solicitante: string;
+  aprobador: string | null;
+  notaDecision: string | null;
+  fechaCreacion: string;
+  fechaDecision: string | null;
+}
+
+export async function fetchCorrectionRequests(): Promise<CorrectionRequestRecord[]> {
+  return apiRequest<CorrectionRequestRecord[]>("/solicitudes-correccion");
+}
+
+export async function createCorrectionRequest(request: {
+  operacionId: string;
+  motivo: string;
+  correccionPropuesta: string;
+}): Promise<CorrectionRequestRecord> {
+  return apiRequest<CorrectionRequestRecord>("/solicitudes-correccion", {
+    method: "POST",
+    body: JSON.stringify({ ...request, operacionId: Number(request.operacionId) }),
+  });
+}
+
+export async function decideCorrectionRequest(id: number, decision: {
+  decision: "APROBAR" | "RECHAZAR";
+  nota?: string;
+}): Promise<CorrectionRequestRecord> {
+  return apiRequest<CorrectionRequestRecord>(`/solicitudes-correccion/${encodeURIComponent(id)}/decision`, {
+    method: "PATCH",
+    body: JSON.stringify(decision),
+  });
+}
+
 export async function deleteEvidence(id: number): Promise<void> {
   await apiRequest<void>(`/evidencias/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

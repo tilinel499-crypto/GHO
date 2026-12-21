@@ -50,34 +50,65 @@ function LoginPage() {
   }
 
   return (
-    <main className="login-page relative isolate grid min-h-screen min-w-0 place-items-center overflow-hidden px-4 py-16 text-stone-900 sm:px-6 lg:py-10">
+    <main className="login-page relative isolate grid min-h-screen min-w-0 place-items-center overflow-hidden px-3 py-6 text-stone-900 sm:px-6 sm:py-10">
+      <div className="relative w-full min-w-0 max-w-6xl overflow-hidden rounded-[28px] border border-[#d9e3eb] bg-white shadow-[0_30px_90px_rgba(7,42,79,0.18)]">
+        <header className="flex flex-col gap-4 bg-[#082f57] px-4 py-4 text-white sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="inline-flex h-14 w-24 items-center justify-center overflow-hidden rounded-xl bg-white px-2 py-1.5 shadow-sm">
+              <img
+                src={`${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.jpg`}
+                alt="Grupo Herradura de Occidente"
+                className="h-full w-full object-contain"
+                onError={(event) => {
+                  const image = event.currentTarget;
+                  if (!image.dataset.fallback) {
+                    image.dataset.fallback = "true";
+                    image.src = `${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.png`;
+                  } else {
+                    image.style.display = "none";
+                  }
+                }}
+              />
+            </span>
+            <div className="hidden sm:block">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-emerald-200">Plataforma nacional</p>
+              <p className="mt-1 text-xs font-medium text-white/85">Trazabilidad y operaciones</p>
+            </div>
+          </div>
 
-      <div className="relative grid w-full min-w-0 max-w-6xl grid-cols-1 overflow-hidden rounded-[28px] border border-[#d9e3eb] bg-white shadow-[0_30px_90px_rgba(7,42,79,0.18)] lg:min-h-[660px] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+          <fieldset className="min-w-0 flex-1">
+            <legend className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/65 lg:text-right">
+              Perfil de acceso
+            </legend>
+            <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1 lg:justify-end" role="radiogroup" aria-label="Perfil de la cuenta">
+              {loginRoles.map((option) => (
+                <label key={option.value} className="relative shrink-0 cursor-pointer">
+                  <input
+                    className="peer sr-only"
+                    type="radio"
+                    name="role"
+                    form="login-form"
+                    value={option.value}
+                    required
+                    checked={role === option.value}
+                    onChange={(event) => setRole(event.target.value)}
+                  />
+                  <span className="flex min-h-9 items-center justify-center rounded-lg border border-white/15 px-2.5 text-[10px] font-medium text-white/80 transition hover:border-emerald-200/50 hover:bg-white/10 peer-checked:border-white peer-checked:bg-white peer-checked:font-semibold peer-checked:text-[#0a315a] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-300 sm:text-[11px]">
+                    {option.label}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </header>
+
+        <div className="grid min-w-0 grid-cols-1 lg:min-h-[620px] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
         <aside className="login-panel relative hidden flex-col justify-between overflow-hidden p-10 text-white sm:p-12 lg:flex xl:p-14">
           <div aria-hidden="true" className="pointer-events-none absolute -right-28 -top-32 h-96 w-96 rounded-full border border-white/10 bg-emerald-200/[0.05] shadow-[0_0_100px_rgba(0,150,90,0.16)]" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-48 -left-28 h-[30rem] w-[30rem] rounded-full border border-white/[0.07]" />
 
           <div className="relative z-10">
-            <header>
-              <span className="inline-flex h-24 w-44 items-center justify-center overflow-hidden rounded-2xl border border-white/80 bg-white px-3 py-2 shadow-lg shadow-slate-950/20">
-                <img
-                  src={`${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.jpg`}
-                  alt="Grupo Herradura de Occidente"
-                  className="h-full w-full object-contain"
-                  onError={(event) => {
-                    const image = event.currentTarget;
-                    if (!image.dataset.fallback) {
-                      image.dataset.fallback = "true";
-                      image.src = `${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.png`;
-                    } else {
-                      image.style.display = "none";
-                    }
-                  }}
-                />
-              </span>
-            </header>
-
-            <div className="mt-10 max-w-xl xl:mt-12">
+            <div className="max-w-xl xl:mt-2">
               <p className="inline-flex items-center gap-2 rounded-full border border-emerald-100/20 bg-white/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-100">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.75)]" />
                 Centro de operaciones CCTV
@@ -115,25 +146,6 @@ function LoginPage() {
 
         <section id="acceso" aria-labelledby="login-title" className="login-form-panel flex min-w-0 items-center justify-center px-5 py-10 text-slate-900 sm:px-10 sm:py-14 lg:px-12 xl:px-16">
           <div className="w-full min-w-0 max-w-md">
-            <header className="mb-9 lg:hidden">
-              <span className="inline-flex h-20 w-36 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-                <img
-                  src={`${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.jpg`}
-                  alt="Grupo Herradura de Occidente"
-                  className="h-full w-full object-contain"
-                  onError={(event) => {
-                    const image = event.currentTarget;
-                    if (!image.dataset.fallback) {
-                      image.dataset.fallback = "true";
-                      image.src = `${import.meta.env.BASE_URL}logo/grupo-herradura-occidente.png`;
-                    } else {
-                      image.style.display = "none";
-                    }
-                  }}
-                />
-              </span>
-            </header>
-
             <div className="mb-8">
               <span className="mb-5 grid h-12 w-12 place-items-center rounded-2xl border border-emerald-100 bg-emerald-50 text-[#08764d]">
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -146,30 +158,7 @@ function LoginPage() {
               <p className="mt-2 text-sm leading-6 text-slate-500">Ingresa tus credenciales para continuar.</p>
             </div>
 
-            <form onSubmit={submit} className="space-y-4">
-              <fieldset className="min-w-0">
-                <legend className="mb-2 text-xs font-semibold text-slate-700">Selecciona tu perfil</legend>
-                <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Perfil de la cuenta">
-                  {loginRoles.map((option) => (
-                    <label key={option.value} className="relative min-w-0 cursor-pointer">
-                      <input
-                        className="peer sr-only"
-                        type="radio"
-                        name="role"
-                        value={option.value}
-                        required
-                        checked={role === option.value}
-                        onChange={(event) => setRole(event.target.value)}
-                      />
-                      <span className="flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-[#f4f7fa] px-1.5 text-center text-[10px] font-medium leading-tight text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 peer-checked:border-[#078e58] peer-checked:bg-emerald-50 peer-checked:font-semibold peer-checked:text-[#08764d] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#078e58]">
-                        {option.label}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                <p className="mt-1.5 text-[10px] text-slate-500">El sistema valida el perfil asignado a tu cuenta.</p>
-              </fieldset>
-
+            <form id="login-form" onSubmit={submit} className="space-y-4">
               <label htmlFor="login-username" className="block text-xs font-semibold text-slate-700">
                 Usuario
                 <span className="relative mt-2 block">
@@ -238,6 +227,7 @@ function LoginPage() {
             </div>
           </div>
         </section>
+        </div>
       </div>
     </main>
   );

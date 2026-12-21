@@ -270,10 +270,16 @@ class IntegridadCentroApiIntegrationTests {
         mockMvc.perform(get("/api/auditoria")
                         .param("entidadTipo", "DISCO")
                         .param("entidadId", String.valueOf(id.longValue()))
-                        .header("X-Test-Role", "Consulta"))
+                        .header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].ipOrigen").value("203.0.113.18"))
                 .andExpect(jsonPath("$[0].agenteUsuario").value("HDO integration test"));
+
+        mockMvc.perform(get("/api/auditoria")
+                        .param("entidadTipo", "DISCO")
+                        .param("entidadId", String.valueOf(id.longValue()))
+                        .header("X-Test-Role", "Consulta"))
+                .andExpect(status().isForbidden());
     }
 
     private long createDisk(String key, String serial) throws Exception {

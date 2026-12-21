@@ -14,6 +14,7 @@ import java.util.Optional;
 public interface ReservaInventarioRepository extends JpaRepository<ReservaInventario, Long> {
 	@EntityGraph(attributePaths = "disco")
 	List<ReservaInventario> findAllByEstadoOrderByFechaReservaDesc(String estado);
+	@EntityGraph(attributePaths = "disco")
 	Optional<ReservaInventario> findByIdAndEstado(Long id, String estado);
 	boolean existsByDiscoIdAndEstado(Long discoId, String estado);
 

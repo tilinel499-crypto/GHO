@@ -4,6 +4,7 @@ import DashboardPage from "../pages/Dashboard/DashboardPage";
 import MainLayout from "../components/layout/MainLayout";
 import SectionPage from "../pages/SectionPage";
 import { DiscosPage } from "../pages/Discos/DiscosPage";
+import DiskLocationsPage from "../pages/Discos/DiskLocationsPage";
 import ExecutiveReportsPage from "../pages/Reports/ExecutiveReportsPage";
 import OperationalReportsPage from "../pages/Reports/OperationalReportsPage";
 import TechnicalAssistantPage from "../pages/Technical/TechnicalAssistantPage";
@@ -39,6 +40,7 @@ import AuxiliaryDashboardPage from "../pages/Operations/AuxiliaryDashboardPage";
 import AuxiliaryActivityPage from "../pages/Operations/AuxiliaryActivityPage";
 import AuxiliaryInspectionPage from "../pages/Operations/AuxiliaryInspectionPage";
 import AuxiliaryCorrectionsPage from "../pages/Operations/AuxiliaryCorrectionsPage";
+import TerminalManagementPage from "../pages/Terminales/TerminalManagementPage";
 
 function AppRoutes() {
   return (
@@ -70,6 +72,7 @@ function AppRoutes() {
         <Route element={<MainLayout><ProvidersPage /></MainLayout>} path="/proveedores" />
         <Route element={<MainLayout><UnitsPage /></MainLayout>} path="/unidades" />
         <Route element={<MainLayout><DiscosPage /></MainLayout>} path="/discos" />
+          <Route element={<MainLayout><DiskLocationsPage /></MainLayout>} path="/ubicaciones-discos" />
         <Route element={<MainLayout><DiskScannerPage /></MainLayout>} path="/captura-rapida" />
         <Route element={<MainLayout><DiskQrCapturePage /></MainLayout>} path="/captura-operacion" />
         <Route element={<MainLayout><PapeleraPage /></MainLayout>} path="/discos/papelera" />
@@ -83,7 +86,7 @@ function AppRoutes() {
         <Route element={<MainLayout><SectionPage title="Reemplazos" subtitle="Flujo de solicitud, aprobacion y cambio de discos" type="reemplazos" /></MainLayout>} path="/reemplazos" />
         <Route element={<MainLayout><SectionPage title="Grabadores DVR y NVR" subtitle="Inventario de equipos y discos instalados" type="grabadores" /></MainLayout>} path="/grabadores" />
         <Route element={<MainLayout><AdminUsersPage /></MainLayout>} path="/usuarios" />
-        <Route element={<MainLayout><SectionPage title="Terminales" subtitle="Estado operativo y disponibilidad por sitio" type="terminales" /></MainLayout>} path="/terminales" />
+        <Route element={<MainLayout><TerminalManagementPage /></MainLayout>} path="/terminales" />
         <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Inventario, grabadores asociados y estado de conexion" type="camaras" /></MainLayout>} path="/camaras" />
         <Route element={<MainLayout><SectionPage title="Refacciones" subtitle="Existencias, niveles minimos y disponibilidad por terminal" type="refacciones" /></MainLayout>} path="/refacciones" />
         <Route element={<MainLayout><ReviewSchedulePage /></MainLayout>} path="/mantenimiento" />

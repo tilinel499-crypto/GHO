@@ -20,15 +20,21 @@ class RespaldosApiIntegrationTests {
     private MockMvc mockMvc;
 
     @Test
-    void backupCenterReportsDisabledForNonPostgresTestDatabase() throws Exception {
-        mockMvc.perform(get("/api/respaldos/estado").header("X-Test-Role", "Supervisor"))
+        void backupCenterIsRestrictedToNationalAdministrator() throws Exception {
+                mockMvc.perform(get("/api/respaldos/estado").header("X-Test-Role", "Supervisor"))
+                                .andExpect(status().isForbidden());
+
+                mockMvc.perform(get("/api/respaldos/estado").header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.configurado").value(false));
     }
 
     @Test
-    void backupHistoryIsReadableBySupervisorButNotTechnician() throws Exception {
-        mockMvc.perform(get("/api/respaldos").header("X-Test-Role", "Supervisor"))
+        void backupHistoryIsReadableOnlyByNationalAdministrator() throws Exception {
+                mockMvc.perform(get("/api/respaldos").header("X-Test-Role", "Supervisor"))
+                                .andExpect(status().isForbidden());
+
+                mockMvc.perform(get("/api/respaldos").header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/respaldos").header("X-Test-Role", "Tecnico"))
@@ -47,7 +53,7 @@ class RespaldosApiIntegrationTests {
     @Test
     void verifyAndRestoreTestEndpointsRejectUnknownBackupIds() throws Exception {
         mockMvc.perform(post("/api/respaldos/999999/verificar")
-                        .header("X-Test-Role", "Supervisor"))
+                        .header("X-Test-Role", "Administrador"))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(post("/api/respaldos/999999/pruebas-restauracion")

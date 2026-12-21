@@ -18,6 +18,7 @@ import mx.gho.trazabilidad.repository.RolRepository;
 import mx.gho.trazabilidad.repository.TerminalRepository;
 import mx.gho.trazabilidad.repository.UnidadRepository;
 import mx.gho.trazabilidad.repository.UsuarioRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalDefaultService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -71,6 +72,9 @@ class OperacionDiariaTecnicaApiIntegrationTests {
 
     @Autowired
     private UsuarioRepository usuarioRepository;
+
+        @Autowired
+        private TerminalDefaultService terminalDefaultService;
 
     @Autowired
     private RolRepository rolRepository;
@@ -270,8 +274,8 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         org.junit.jupiter.api.Assertions.assertEquals(terminal.getId(), created.getTerminalActual().getId());
         org.junit.jupiter.api.Assertions.assertEquals("Atlacomulco", created.getTerminalNombre());
         Disco unchanged = discoRepository.findById(existing.getId()).orElseThrow();
-        org.junit.jupiter.api.Assertions.assertNull(unchanged.getTerminalActual());
-        org.junit.jupiter.api.Assertions.assertNull(unchanged.getTerminalNombre());
+        org.junit.jupiter.api.Assertions.assertEquals(terminal.getId(), unchanged.getTerminalActual().getId());
+        org.junit.jupiter.api.Assertions.assertEquals("Atlacomulco", unchanged.getTerminalNombre());
     }
 
     @Test
@@ -282,7 +286,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         Disco diskAlreadyAssigned = createDisk("DISK-OTHER-" + System.nanoTime(), otherUnit);
 
         mockMvc.perform(post("/api/operaciones-diarias")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"unidadId":%d,"discoBajaId":%d,"discoSubeId":%d,"posicionDisco":"D1","chofer":"Chofer","destino":"Centro","ubicacionResguardo":"Almacen / Area A / Estante 1","observacion":"MANTENIMIENTO_PREVENTIVO"}
@@ -308,7 +312,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         assignment = assignmentRepository.saveAndFlush(assignment);
 
         mockMvc.perform(post("/api/operaciones-diarias")
-                        .header("X-Test-User", "tecnico-bandeja")
+                        .header("X-Test-User", "tecnico-turno")
                         .header("X-Test-Role", "Supervisor")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -356,7 +360,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         Disco diskUp = createDisk("DISK-TRAY-AVAILABLE-" + System.nanoTime(), null);
 
         mockMvc.perform(post("/api/operaciones-diarias")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"unidadId":%d,"discoBajaId":%d,"discoSubeId":%d,"posicionDisco":"D1","chofer":"Chofer","destino":"Centro","ubicacionResguardo":"Almacen / Area A / Estante 1","observacion":"INSTALACION_NORMAL"}
@@ -536,7 +540,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         diskUp = discoRepository.saveAndFlush(diskUp);
 
         mockMvc.perform(post("/api/operaciones-diarias")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -623,6 +627,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         unit.setEstado(active ? "Activa" : "Inactiva");
         unit.setActivo(active);
         unit.setFechaCreacion(LocalDateTime.now());
+        unit.setTerminal(terminalDefaultService.requireDefaultTerminal());
         return unidadRepository.saveAndFlush(unit);
     }
 
@@ -666,19 +671,18 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         if (unit != null) {
             disk.setUnidadActual(unit);
             disk.setUnidadClave(unit.getClave());
+                        disk.setTerminalActual(unit.getTerminal());
+                        disk.setTerminalNombre(unit.getTerminal() == null ? null : unit.getTerminal().getNombre());
+                } else {
+                        disk.setTerminalActual(terminalDefaultService.requireDefaultTerminal());
+                        disk.setTerminalNombre(terminalDefaultService.requireDefaultTerminal().getNombre());
         }
         return discoRepository.saveAndFlush(disk);
     }
 
     private Bandeja createTray(Unidad unit) {
         String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        Terminal terminal = new Terminal();
-        terminal.setNombre("Terminal " + suffix);
-        terminal.setCodigo("T" + suffix);
-        terminal.setEstado("Activa");
-        terminal.setActivo(true);
-        terminal.setFechaCreacion(LocalDateTime.now());
-        terminal = terminalRepository.saveAndFlush(terminal);
+        Terminal terminal = terminalDefaultService.requireDefaultTerminal();
         unit.setTerminal(terminal);
         unit = unidadRepository.saveAndFlush(unit);
 

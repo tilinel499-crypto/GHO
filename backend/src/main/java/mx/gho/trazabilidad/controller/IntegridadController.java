@@ -37,7 +37,7 @@ public class IntegridadController {
     }
 
     @GetMapping("/casos")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Consulta','Tecnico')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Consulta')")
     public List<CasoIntegridadResponse> findCases(
             Authentication authentication,
             @RequestParam(required = false) String estado,
@@ -47,7 +47,7 @@ public class IntegridadController {
     }
 
     @PostMapping("/escaneos")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+    @PreAuthorize("hasRole('Administrador')")
     public EscaneoIntegridadResponse scan(Authentication authentication) {
         return integridadService.scan(authentication.getName(), 2000);
     }

@@ -9,11 +9,11 @@ import mx.gho.trazabilidad.dto.response.UnidadResponse;
 import java.util.List;
 
 public interface UnidadAdministracionService {
-    List<UnidadResponse> findAll();
+    List<UnidadResponse> findAll(String username, boolean globalAccess);
 
-    UnidadResponse create(UnidadCreateRequest request, String username);
+    UnidadResponse create(UnidadCreateRequest request, String username, boolean globalAccess);
 
     UnidadOpcionResponse createFromCapture(UnidadCapturaRequest request, String username, boolean globalAccess);
 
-    UnidadResponse update(Long id, UnidadUpdateRequest request, String username);
+    UnidadResponse update(Long id, UnidadUpdateRequest request, String username, boolean globalAccess);
 }

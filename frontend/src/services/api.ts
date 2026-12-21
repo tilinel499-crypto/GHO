@@ -483,6 +483,20 @@ export async function fetchDisks(): Promise<DiskRecord[]> {
   return disks.map(fromApiDisk);
 }
 
+export interface DiskLocationRecord {
+  discoId: number;
+  discoClave: string;
+  terminal: string | null;
+  unidadClave: string | null;
+  unidadNombre: string | null;
+  ubicacion: string | null;
+  chofer: string | null;
+}
+
+export function fetchDiskLocations(): Promise<DiskLocationRecord[]> {
+  return apiRequest<DiskLocationRecord[]>("/discos/ubicaciones");
+}
+
 export async function fetchDiskById(id: string): Promise<DiskRecord> {
   const disk = await apiRequest<ApiDisk>(`/discos/${encodeURIComponent(id)}`);
   return fromApiDisk(disk);
@@ -1617,6 +1631,81 @@ export interface TerminalOption {
   activo: boolean;
 }
 
+export interface TerminalRecord extends TerminalOption {
+  codigo: string | null;
+  ubicacion: string | null;
+  estado: string;
+  logoUrl: string | null;
+}
+
+export interface TerminalRequestRecord {
+  id: number;
+  solicitante: string;
+  nombreTerminal: string;
+  codigoTerminal: string;
+  ubicacion: string | null;
+  estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
+  logoUrl: string | null;
+  fechaSolicitud: string;
+  terminalAprobadaId: number | null;
+  revisadaPor: string | null;
+  fechaRevision: string | null;
+  motivoRevision: string | null;
+}
+
+export interface TerminalProfileRecord {
+  terminal: TerminalRecord;
+  equipo: Array<{
+    id: number;
+    nombre: string;
+    username: string;
+    rol: string;
+    activo: boolean;
+    fechaCreacion: string;
+    terminalId: number | null;
+    terminalNombre: string | null;
+  }>;
+  actividades: Array<{
+    id: number;
+    unidadClave: string;
+    unidadNombre: string;
+    discoBajaClave: string;
+    discoSubeClave: string;
+    posicionDisco: string;
+    chofer: string;
+    destino: string;
+    responsable: string;
+    fecha: string;
+  }>;
+}
+
+export async function fetchTerminalDirectory(): Promise<TerminalRecord[]> {
+  return apiRequest<TerminalRecord[]>("/terminales");
+}
+
+export async function fetchTerminalRequests(): Promise<TerminalRequestRecord[]> {
+  return apiRequest<TerminalRequestRecord[]>("/terminales/solicitudes");
+}
+
+export function createTerminalRequest(form: FormData): Promise<TerminalRequestRecord> {
+  return apiRequest<TerminalRequestRecord>("/terminales/solicitudes", { method: "POST", body: form });
+}
+
+export function approveTerminalRequest(id: number): Promise<TerminalRecord> {
+  return apiRequest<TerminalRecord>(`/terminales/solicitudes/${id}/aprobar`, { method: "POST" });
+}
+
+export function rejectTerminalRequest(id: number, motivo: string): Promise<TerminalRequestRecord> {
+  return apiRequest<TerminalRequestRecord>(`/terminales/solicitudes/${id}/rechazar`, {
+    method: "POST",
+    body: JSON.stringify({ motivo }),
+  });
+}
+
+export function fetchTerminalProfile(id: string): Promise<TerminalProfileRecord> {
+  return apiRequest<TerminalProfileRecord>(`/terminales/${encodeURIComponent(id)}/perfil`);
+}
+
 export async function fetchManagedUnits(): Promise<ManagedUnitRecord[]> {
   const units = await apiRequest<ApiManagedUnit[]>("/unidades/administracion");
   return units.map(fromApiManagedUnit);
@@ -1813,10 +1902,10 @@ export async function fetchActiveUnits(): Promise<ActiveUnitOption[]> {
   return units.map((unit) => ({ ...unit, id: String(unit.id) }));
 }
 
-export async function createCaptureUnit(clave: string): Promise<ActiveUnitOption> {
+export async function createCaptureUnit(clave: string, terminalId?: string): Promise<ActiveUnitOption> {
   const unit = await apiRequest<ApiActiveUnitOption>("/unidades/captura", {
     method: "POST",
-    body: JSON.stringify({ clave }),
+    body: JSON.stringify({ clave, terminalId: terminalId ? Number(terminalId) : null }),
   });
   return { ...unit, id: String(unit.id) };
 }

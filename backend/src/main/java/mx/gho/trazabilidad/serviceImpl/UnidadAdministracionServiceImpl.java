@@ -53,17 +53,32 @@ public class UnidadAdministracionServiceImpl implements UnidadAdministracionServ
 
     @Override
     @Transactional(readOnly = true)
-    public List<UnidadResponse> findAll() {
-        return unidadRepository.findAllByOrderByClaveAsc().stream()
+    public List<UnidadResponse> findAll(String username, boolean globalAccess) {
+        List<Unidad> units = globalAccess
+                ? unidadRepository.findAllByOrderByClaveAsc()
+                : unidadRepository.findByTerminalIdInOrderByClaveAsc(
+                        terminalAccessService.requireUserTerminals(username).stream()
+                                .map(Terminal::getId).toList());
+        return units.stream()
                 .map(UnidadResponse::from)
                 .toList();
     }
 
     @Override
-    public UnidadResponse create(UnidadCreateRequest request, String username) {
+    public UnidadResponse create(UnidadCreateRequest request, String username, boolean globalAccess) {
         String clave = request.clave().trim();
         if (unidadRepository.findByClave(clave).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe una unidad con esa clave.");
+        }
+
+        Terminal terminal;
+        if (request.terminalId() != null) {
+            terminal = resolveActiveTerminal(request.terminalId());
+            terminalAccessService.requireDestinationAccess(terminal, username, globalAccess);
+        } else {
+            terminal = globalAccess
+                    ? terminalDefaultService.requireDefaultTerminal()
+                    : terminalAccessService.requireUserTerminal(username);
         }
 
         Unidad unit = new Unidad();
@@ -72,9 +87,7 @@ public class UnidadAdministracionServiceImpl implements UnidadAdministracionServ
         unit.setActivo(true);
         unit.setEstado("ACTIVA");
         unit.setFechaCreacion(LocalDateTime.now());
-        unit.setTerminal(request.terminalId() == null
-                ? terminalDefaultService.requireDefaultTerminal()
-                : resolveActiveTerminal(request.terminalId()));
+        unit.setTerminal(terminal);
         unit = unidadRepository.saveAndFlush(unit);
         recordEvent(unit, "UNIDAD_REGISTRADA", null, snapshot(unit), request.motivo(), username);
         eventoRepository.flush();
@@ -94,9 +107,15 @@ public class UnidadAdministracionServiceImpl implements UnidadAdministracionServ
             return UnidadOpcionResponse.from(existing);
         }
 
-        Terminal terminal = globalAccess
-                ? terminalDefaultService.requireDefaultTerminal()
-                : terminalAccessService.requireUserTerminal(username);
+        Terminal terminal;
+        if (request.terminalId() != null) {
+            terminal = resolveActiveTerminal(request.terminalId());
+            terminalAccessService.requireDestinationAccess(terminal, username, globalAccess);
+        } else {
+            terminal = globalAccess
+                    ? terminalDefaultService.requireDefaultTerminal()
+                    : terminalAccessService.requireUserTerminal(username);
+        }
         Unidad unit = new Unidad();
         unit.setClave(clave);
         unit.setNombre("Autobús " + clave);
@@ -112,10 +131,12 @@ public class UnidadAdministracionServiceImpl implements UnidadAdministracionServ
     }
 
     @Override
-    public UnidadResponse update(Long id, UnidadUpdateRequest request, String username) {
+    public UnidadResponse update(Long id, UnidadUpdateRequest request, String username, boolean globalAccess) {
         Unidad unit = unidadRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La unidad no existe."));
+        terminalAccessService.requireUnitAccess(unit, username, globalAccess);
         Terminal terminal = resolveUpdateTerminal(request.terminalId(), unit.getTerminal());
+        terminalAccessService.requireDestinationAccess(terminal, username, globalAccess);
         String before = snapshot(unit);
         boolean wasActive = unit.isActivo();
         boolean terminalChanged = !sameTerminal(unit.getTerminal(), terminal);
@@ -159,7 +180,7 @@ public class UnidadAdministracionServiceImpl implements UnidadAdministracionServ
 
     private Terminal resolveUpdateTerminal(Long terminalId, Terminal currentTerminal) {
         if (terminalId == null) {
-            return null;
+            return currentTerminal;
         }
         Terminal terminal = terminalRepository.findById(terminalId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La terminal seleccionada no existe."));

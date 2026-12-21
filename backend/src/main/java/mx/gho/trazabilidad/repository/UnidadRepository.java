@@ -21,6 +21,9 @@ public interface UnidadRepository extends JpaRepository<Unidad, Long> {
 
     List<Unidad> findByActivoTrueOrderByClaveAsc();
     List<Unidad> findByTerminalIdAndActivoTrueOrderByClaveAsc(Long terminalId);
+    List<Unidad> findByTerminalIdOrderByClaveAsc(Long terminalId);
+    List<Unidad> findByTerminalIdInAndActivoTrueOrderByClaveAsc(List<Long> terminalIds);
+    List<Unidad> findByTerminalIdInOrderByClaveAsc(List<Long> terminalIds);
 
     List<Unidad> findAllByOrderByClaveAsc();
 

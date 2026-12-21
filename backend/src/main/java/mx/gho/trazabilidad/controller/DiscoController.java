@@ -15,6 +15,7 @@ import mx.gho.trazabilidad.dto.request.ActualizarCicloVidaRequest;
 import mx.gho.trazabilidad.dto.request.RestaurarVersionDiscoRequest;
 import mx.gho.trazabilidad.dto.response.DiscoPapeleraResponse;
 import mx.gho.trazabilidad.dto.response.DiscoResponse;
+import mx.gho.trazabilidad.dto.response.DiscoUbicacionResponse;
 import mx.gho.trazabilidad.dto.response.DiscoVersionResponse;
 import mx.gho.trazabilidad.dto.response.EventoOperativoResponse;
 import mx.gho.trazabilidad.dto.response.RegistroRapidoDiscoResponse;
@@ -120,10 +121,23 @@ public class DiscoController {
 		if (hasGlobalReadAccess(authentication)) {
 			return discoService.findAll().stream().map(DiscoResponse::from).toList();
 		}
-		var terminal = terminalAccessService.requireUserTerminal(authentication.getName());
+		var terminals = terminalAccessService.requireUserTerminals(authentication.getName());
 		return discoService.findAll().stream()
-				.filter(disk -> terminalAccessService.canAccessDisk(disk, terminal))
+				.filter(disk -> terminals.stream().anyMatch(terminal -> terminalAccessService.canAccessDisk(disk, terminal)))
 				.map(DiscoResponse::from).toList();
+	}
+
+	@GetMapping("/ubicaciones")
+	@PreAuthorize("isAuthenticated()")
+	public List<DiscoUbicacionResponse> findLocations(Authentication authentication) {
+		boolean globalAccess = hasGlobalAccess(authentication);
+		List<Terminal> terminals = globalAccess ? List.of() : terminalAccessService.requireUserTerminals(authentication.getName());
+		return discoService.findAll().stream()
+				.filter(disk -> !disk.isEliminado())
+				.filter(disk -> globalAccess || terminals.stream()
+						.anyMatch(terminal -> terminalAccessService.canAccessDisk(disk, terminal)))
+				.map(DiscoUbicacionResponse::from)
+				.toList();
 	}
 
 	@GetMapping("/papelera")
@@ -195,11 +209,35 @@ public class DiscoController {
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
 	@Transactional
 	public ResponseEntity<DiscoResponse> create(@Valid @RequestBody DiscoRequest request, Authentication authentication) {
-		terminalAccessService.requireNewDiskTerminal(request.terminal(), request.unidad(),
-				authentication.getName(), hasGlobalAccess(authentication));
+		boolean globalAccess = hasGlobalAccess(authentication);
+		List<Terminal> assignedTerminals = globalAccess ? List.of()
+				: terminalAccessService.requireUserTerminals(authentication.getName());
+		Terminal assignedTerminal = null;
+		String targetTerminal = request.terminal();
+		if (!globalAccess) {
+			String requestedTerminal = targetTerminal;
+			assignedTerminal = requestedTerminal == null ? assignedTerminals.get(0)
+					: assignedTerminals.stream()
+							.filter(terminal -> terminal.getNombre().equalsIgnoreCase(requestedTerminal.trim()))
+							.findFirst()
+							.orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+									"Solo puedes registrar discos para tus terminales asignadas."));
+			if (requestedTerminal != null && !assignedTerminal.getNombre().equalsIgnoreCase(requestedTerminal.trim())) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+						"Solo puedes registrar discos para tu terminal asignada.");
+			}
+			targetTerminal = assignedTerminal.getNombre();
+		}
+		terminalAccessService.requireNewDiskTerminal(targetTerminal, request.unidad(),
+				authentication.getName(), globalAccess);
 		requireRecorderAccess(request.grabadorId(), authentication);
 		ensureUniqueFields(request, null);
-		Disco saved = discoService.save(toEntity(request));
+		Disco disk = toEntity(request);
+		if (assignedTerminal != null) {
+			disk.setTerminalActual(assignedTerminal);
+			disk.setTerminalNombre(assignedTerminal.getNombre());
+		}
+		Disco saved = discoService.save(disk);
 		identificadorService.registrarCanonicos(saved.getId(), saved.getClave(), saved.getNumeroSerie(), authentication.getName());
 		recordEvent(saved.getId(), "DISCO_REGISTRADO", null, diskSummary(saved),
 				"Registro inicial del disco", authentication.getName());
@@ -861,11 +899,11 @@ public class DiscoController {
 	}
 
 	private boolean hasGlobalAccess(Authentication authentication) {
-		return hasRole(authentication, "Administrador") || hasRole(authentication, "Supervisor");
+		return hasRole(authentication, "Administrador");
 	}
 
 	private boolean hasGlobalReadAccess(Authentication authentication) {
-		return hasGlobalAccess(authentication) || hasRole(authentication, "Consulta");
+		return hasGlobalAccess(authentication);
 	}
 
 	private boolean hasRole(Authentication authentication, String role) {

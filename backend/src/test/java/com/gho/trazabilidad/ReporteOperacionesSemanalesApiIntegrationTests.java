@@ -35,7 +35,7 @@ class ReporteOperacionesSemanalesApiIntegrationTests {
     @Test
     void downloadsCsvForSevenDayRange() throws Exception {
         mockMvc.perform(get("/api/reportes/operaciones-semanales/contenido")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .param("desde", "2026-12-01")
                         .param("hasta", "2026-12-07"))
                 .andExpect(status().isOk())
@@ -47,12 +47,12 @@ class ReporteOperacionesSemanalesApiIntegrationTests {
     @Test
     void rejectsIncompleteOrLongDateRanges() throws Exception {
         mockMvc.perform(get("/api/reportes/operaciones-semanales/contenido")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .param("desde", "2026-12-01"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(get("/api/reportes/operaciones-semanales/contenido")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .param("desde", "2026-12-01")
                         .param("hasta", "2026-12-08"))
                 .andExpect(status().isBadRequest());
@@ -87,7 +87,7 @@ class ReporteOperacionesSemanalesApiIntegrationTests {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/reportes/operaciones-semanales/contenido")
-                        .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-Role", "Administrador")
                         .param("desde", from.toString())
                         .param("hasta", from.plusDays(6).toString()))
                 .andExpect(status().isOk())

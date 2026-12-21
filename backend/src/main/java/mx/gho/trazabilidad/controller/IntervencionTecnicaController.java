@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import mx.gho.trazabilidad.dto.request.IntervencionTecnicaRequest;
 import mx.gho.trazabilidad.dto.response.IntervencionTecnicaResponse;
 import mx.gho.trazabilidad.serviceImpl.IntervencionTecnicaServiceImpl;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,9 +31,12 @@ import java.util.List;
 @RequestMapping("/api/intervenciones")
 public class IntervencionTecnicaController {
     private final IntervencionTecnicaServiceImpl service;
+    private final TerminalAccessService terminalAccessService;
 
-    public IntervencionTecnicaController(IntervencionTecnicaServiceImpl service) {
+    public IntervencionTecnicaController(IntervencionTecnicaServiceImpl service,
+            TerminalAccessService terminalAccessService) {
         this.service = service;
+        this.terminalAccessService = terminalAccessService;
     }
 
     @GetMapping
@@ -49,8 +53,20 @@ public class IntervencionTecnicaController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "500") @Min(1) @Max(500) int size) {
-        boolean technicianRole = hasRole(authentication, "Tecnico");
-        return service.findAll(authentication.getName(), technicianRole, tecnico, terminal,
+        boolean technicianRole = hasRole(authentication, "Tecnico")
+            && !hasRole(authentication, "Supervisor")
+            && !hasRole(authentication, "Coordinador");
+        if (hasGlobalAccess(authentication)) {
+            return service.findAll(authentication.getName(), technicianRole, tecnico, terminal,
+                    unidadId, bandejaId, discoId, actividad, estado, desde, hasta, page, size);
+        }
+        List<String> assignedTerminals = terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                .map(assigned -> assigned.getNombre())
+                .filter(name -> terminal == null || name.toLowerCase(java.util.Locale.ROOT)
+                        .contains(terminal.trim().toLowerCase(java.util.Locale.ROOT)))
+                .toList();
+        if (assignedTerminals.isEmpty()) return List.of();
+        return service.findAllWithinTerminals(authentication.getName(), technicianRole, tecnico, assignedTerminals,
                 unidadId, bandejaId, discoId, actividad, estado, desde, hasta, page, size);
     }
 
@@ -76,7 +92,7 @@ public class IntervencionTecnicaController {
     }
 
     private boolean hasGlobalAccess(Authentication authentication) {
-        return hasRole(authentication, "Administrador") || hasRole(authentication, "Supervisor");
+        return hasRole(authentication, "Administrador");
     }
 
     public record EstadoIntervencionRequest(

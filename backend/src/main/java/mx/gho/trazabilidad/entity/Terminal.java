@@ -30,6 +30,9 @@ public class Terminal {
     @Column(length = 200)
     private String ubicacion;
 
+    @Column(name = "logo_path", length = 500)
+    private String logoPath;
+
     @Column(nullable = false, length = 50)
     private String estado;
 
@@ -78,6 +81,14 @@ public class Terminal {
 
     public void setUbicacion(String ubicacion) {
         this.ubicacion = ubicacion;
+    }
+
+    public String getLogoPath() {
+        return logoPath;
+    }
+
+    public void setLogoPath(String logoPath) {
+        this.logoPath = logoPath;
     }
 
     public String getEstado() {

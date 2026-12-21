@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface EntregaTurnoService {
     List<EntregaTurnoResponse> findRecent(int limite);
+    EntregaTurnoResponse findById(Long id);
     EntregaTurnoResponse create(CrearEntregaTurnoRequest request, String usuario);
     EntregaTurnoResponse acknowledge(Long id, String usuario);
 }

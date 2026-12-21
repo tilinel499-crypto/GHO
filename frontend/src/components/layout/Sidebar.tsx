@@ -53,6 +53,7 @@ const menuGroups: Array<{
     icon: "assets",
     items: [
       { label: "Inventario de equipos", to: "/inventario", icon: "▤" },
+        { label: "Ubicación de discos", to: "/ubicaciones-discos", icon: "⌖" },
       { label: "Sitios y unidades", to: "/terminales", icon: "⌖" },
       { label: "Almacén", to: "/refacciones", icon: "+" },
       { label: "Movimientos e historial", to: "/movimientos", icon: "⇄" },
@@ -74,14 +75,15 @@ const menuGroups: Array<{
 ];
 
 const roleRoutes: Record<string, Set<string>> = {
-  Auxiliar: new Set(["/auxiliar", "/auxiliar/inspecciones", "/auxiliar/actividad", "/auxiliar/correcciones", "/operacion-diaria", "/captura-rapida"]),
-  Coordinador: new Set(["/usuarios", "/operacion-diaria", "/solicitudes-correccion"]),
+  Auxiliar: new Set(["/auxiliar", "/auxiliar/inspecciones", "/auxiliar/actividad", "/auxiliar/correcciones", "/operacion-diaria", "/captura-rapida", "/ubicaciones-discos"]),
+  Coordinador: new Set(["/usuarios", "/operacion-diaria", "/solicitudes-correccion", "/ubicaciones-discos"]),
   Gerente: new Set([
     "/dashboard",
     "/control-corporativo",
     "/inteligencia-operativa",
     "/integridad",
     "/inventario",
+      "/ubicaciones-discos",
     "/terminales",
     "/trazabilidad",
     "/incidencias",

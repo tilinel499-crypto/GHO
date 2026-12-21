@@ -25,10 +25,8 @@ import java.util.List;
 @Entity
 @Table(name = "discos", uniqueConstraints = @UniqueConstraint(
         name = "uk_discos_grabador_bahia", columnNames = { "grabador_id", "bahia" }))
-@Check(constraints = "terminal_propietaria = 'Atlacomulco' AND tipo_disco IN ('HDD', 'SSD')")
+@Check(constraints = "tipo_disco IN ('HDD', 'SSD')")
 public class Disco {
-
-    public static final String TERMINAL_PROPIETARIA_FIJA = "Atlacomulco";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -113,7 +111,7 @@ public class Disco {
     private String ubicacionResguardo;
 
     @Column(name = "terminal_propietaria", nullable = false, updatable = false, length = 150)
-    private String terminalPropietaria = TERMINAL_PROPIETARIA_FIJA;
+    private String terminalPropietaria;
 
     @Column(length = 150)
     private String edificio;
@@ -202,7 +200,14 @@ public class Disco {
         if (horasUso == null) horasUso = 0L;
         if (sectoresDanados == null) sectoresDanados = 0;
         if (vidaUtilAnios == null) vidaUtilAnios = 4;
-        if (terminalPropietaria == null) terminalPropietaria = TERMINAL_PROPIETARIA_FIJA;
+        if (terminalPropietaria == null) {
+            terminalPropietaria = terminalActual == null
+                    ? terminalNombre
+                    : terminalActual.getNombre();
+            if (terminalPropietaria == null || terminalPropietaria.isBlank()) {
+                terminalPropietaria = "Sin asignar";
+            }
+        }
     }
 
     @PreUpdate

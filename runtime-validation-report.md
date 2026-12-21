@@ -8,8 +8,8 @@
 | Step | Status | Exit Code | Details |
 |---|---|---:|---|
 | Startup | PASS | 0 | Existing backend on port 8080 returned HTTP 200 from `/api/auth/csrf`. This process predates the latest security changes and has not been restarted. |
-| Backend verification | PASS | 0 | `mvn --batch-mode --no-transfer-progress verify` with JDK 25; 136 tests, 0 failures, 0 errors, 0 skipped. Integration tests use H2. |
-| Frontend tests | PASS | 0 | 57 Vitest tests passed. |
+| Backend verification (latest rerun) | PASS | 0 | `mvn clean test` with JDK 25; 142 tests, 0 failures, 0 errors, 0 skipped. Integration tests use H2. |
+| Frontend tests (latest rerun) | PASS | 0 | 63 Vitest tests passed across 18 test files. |
 | Frontend build | PASS | 0 | `npm run build` completed successfully. |
 | Frontend lint | PASS WITH WARNINGS | 0 | `npm run lint` completed with existing warnings. |
 | Browser E2E | UNVERIFIED | NOT_RUN | Playwright is installed, but no end-to-end browser flow was executed. |
@@ -32,8 +32,8 @@
 
 - `GET /api/health` is public for the Render health probe and is covered by an integration test using the real security configuration.
 - `GET /api/auth/me` is now permitted through the security filter so its controller can return the intended `401 Unauthorized` for an anonymous session; this is also covered by that integration test. The running backend has not been restarted, so this behavior is verified by tests, not by the active process.
-- Backend command: `mvn --batch-mode --no-transfer-progress verify` with JDK 25. Result: exit code 0; 136 passed, 0 failed, 0 errors, 0 skipped.
-- Frontend evidence from the prior validation run: `npm test` passed 57 tests, `npm run build` passed, and `npm run lint` exited 0 with warnings.
+- Backend latest rerun: `mvn clean test` with JDK 25 explicitly configured. Result: exit code 0; 142 passed, 0 failed, 0 errors, 0 skipped.
+- Frontend latest rerun: `npm run test` passed 63 tests across 18 test files, `npm run build` passed, and `npm run lint` exited 0 with existing React warnings.
 - The existing backend test profile relaxes production authorization. Therefore, its green integration suite does not establish that each real role is restricted to the correct terminal or operations.
 - Browser inspection showed the login page and role selector, but did not exercise a complete authenticated workflow. The unauthenticated `/api/auth/me` response was 403 on the older running process; the new expected 401 has not yet been checked against a restarted server.
 
@@ -56,7 +56,7 @@ environment:
   infra-tier: FALLBACK(H2) — Maven verification passed against H2; Docker is unavailable, so PostgreSQL fidelity is unverified
   browser-tier: UNVERIFIED — Playwright available, but no browser E2E command was executed
 startup: PASS — existing backend returned HTTP 200 from GET /api/auth/csrf; latest code changes are not loaded by that process
-integration: PASS — exit_code: 0; passed: 136, failed: 0, skipped: 0; H2-backed Maven verify; real role matrix remains unverified
+integration: PASS — exit_code: 0; passed: 142, failed: 0, skipped: 0; H2-backed Maven integration suite; real role matrix remains unverified
 e2e: UNVERIFIED — exit_code: NOT_RUN; passed: 0, failed: 0; no authenticated browser flow executed
 overall: NEEDS_SIGNOFF — do not treat as production-ready until role/terminal authorization, browser flows, and deployment settings are verified
 ```

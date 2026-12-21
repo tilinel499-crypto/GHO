@@ -58,12 +58,16 @@ public class GrabadorController {
             if (terminalId != null) return grabadorService.findByTerminalId(terminalId);
             return grabadorService.findAll();
         }
-        Long assignedTerminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
-        if (terminalId != null && !assignedTerminalId.equals(terminalId)) {
+        List<Long> assignedTerminalIds = terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                .map(terminal -> terminal.getId()).toList();
+        if (terminalId != null && !assignedTerminalIds.contains(terminalId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes consultar grabadores de otra terminal.");
         }
-        return grabadorService.findByTerminalId(assignedTerminalId);
+        if (terminalId != null) return grabadorService.findByTerminalId(terminalId);
+        return assignedTerminalIds.stream()
+                .flatMap(id -> grabadorService.findByTerminalId(id).stream())
+                .toList();
     }
 
     @GetMapping("/opciones")
@@ -72,8 +76,9 @@ public class GrabadorController {
     public List<GrabadorOpcionResponse> findOptions(Authentication authentication) {
         List<Grabador> recorders = hasGlobalReadAccess(authentication)
                 ? grabadorService.findAll()
-                : grabadorService.findByTerminalId(
-                        terminalAccessService.requireUserTerminal(authentication.getName()).getId());
+                : terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                        .flatMap(terminal -> grabadorService.findByTerminalId(terminal.getId()).stream())
+                        .toList();
         return recorders.stream()
                 .map(GrabadorOpcionResponse::from)
                 .toList();
@@ -85,12 +90,12 @@ public class GrabadorController {
         Grabador grabador = grabadorService.findById(id);
         if (grabador == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Grabador no encontrado");
         if (!hasGlobalReadAccess(authentication)) {
-            Long assignedTerminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
             Long recorderTerminalId = grabador.getTerminal() == null
                     ? grabador.getUnidad() == null || grabador.getUnidad().getTerminal() == null
                             ? null : grabador.getUnidad().getTerminal().getId()
                     : grabador.getTerminal().getId();
-            if (!assignedTerminalId.equals(recorderTerminalId)) {
+            if (recorderTerminalId == null || !terminalAccessService.requireUserTerminals(authentication.getName())
+                    .stream().anyMatch(terminal -> terminal.getId().equals(recorderTerminalId))) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "No puedes consultar un grabador de otra terminal.");
             }
@@ -153,8 +158,6 @@ public class GrabadorController {
     private boolean hasGlobalReadAccess(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_Administrador")
-                        || authority.equals("ROLE_Supervisor")
-                        || authority.equals("ROLE_Consulta"));
+                .anyMatch(authority -> authority.equals("ROLE_Administrador"));
     }
 }

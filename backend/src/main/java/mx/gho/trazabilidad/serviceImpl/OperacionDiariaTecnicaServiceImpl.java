@@ -65,8 +65,9 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
     public List<OperacionDiariaTecnicaResponse> findAll(String username, boolean globalAccess) {
         List<OperacionDiariaTecnica> operations = globalAccess
                 ? operationRepository.findAllByOrderByFechaDescIdDesc()
-                : operationRepository.findByUnidadTerminalIdOrderByFechaDescIdDesc(
-                        terminalAccessService.requireUserTerminal(username).getId());
+                : operationRepository.findByUnidadTerminalIdInOrderByFechaDescIdDesc(
+                        terminalAccessService.requireUserTerminals(username).stream()
+                                .map(terminal -> terminal.getId()).toList());
         return operations.stream()
                 .map(OperacionDiariaTecnicaResponse::from)
                 .toList();

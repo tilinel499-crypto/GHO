@@ -92,7 +92,7 @@ class MovimientoActivoApiIntegrationTests {
 
 		mockMvc.perform(post("/api/movimientos")
 					.header("X-Test-User", "authenticated-technician")
-					.header("X-Test-Role", "Supervisor")
+					.header("X-Test-Role", "Administrador")
 					.contentType(MediaType.APPLICATION_JSON)
 					.content(transfer))
 				.andExpect(status().isCreated())
@@ -107,7 +107,7 @@ class MovimientoActivoApiIntegrationTests {
 		mockMvc.perform(get("/api/discos/{id}", diskId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.terminal").value("Terminal destino"))
-				.andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
+				.andExpect(jsonPath("$.terminalPropietaria").value("Terminal origen"))
 				.andExpect(jsonPath("$.unidad").value("UNIDAD-02"))
 				.andExpect(jsonPath("$.bahia").value("Bahía 3"))
 				.andExpect(jsonPath("$.etapaCicloVida").value("Asignado"))
@@ -126,7 +126,7 @@ class MovimientoActivoApiIntegrationTests {
 
 		mockMvc.perform(post("/api/movimientos")
 					.header("X-Test-User", "authenticated-technician")
-					.header("X-Test-Role", "Supervisor")
+					.header("X-Test-Role", "Administrador")
 					.contentType(MediaType.APPLICATION_JSON)
 					.content("""
 							{"discoId":%d,"tipo":"RETIRO","motivo":"Retiro preventivo aprobado por supervisor"}
@@ -135,7 +135,7 @@ class MovimientoActivoApiIntegrationTests {
 
 		mockMvc.perform(post("/api/movimientos")
 					.header("X-Test-User", "authenticated-technician")
-					.header("X-Test-Role", "Supervisor")
+					.header("X-Test-Role", "Administrador")
 					.contentType(MediaType.APPLICATION_JSON)
 					.content(retirement))
 				.andExpect(status().isCreated())
@@ -146,7 +146,7 @@ class MovimientoActivoApiIntegrationTests {
 		mockMvc.perform(get("/api/discos/{id}", diskId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.estado").value("Retirado"))
-				.andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
+				.andExpect(jsonPath("$.terminalPropietaria").value("Terminal origen"))
 				.andExpect(jsonPath("$.etapaCicloVida").value("Retirado"))
 				.andExpect(jsonPath("$.fechaInicioEtapa").isNotEmpty())
 				.andExpect(jsonPath("$.fechaRetiro").value(LocalDate.now().toString()))

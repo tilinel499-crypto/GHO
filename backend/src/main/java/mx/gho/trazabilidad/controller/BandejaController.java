@@ -40,8 +40,10 @@ public class BandejaController {
     public List<BandejaResponse> findAll(@RequestParam(required = false) Long grabadorId, Authentication authentication) {
         List<BandejaResponse> trays = bandejaService.findAll(grabadorId);
         if (hasGlobalReadAccess(authentication)) return trays;
-        Long terminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
-        return trays.stream().filter(tray -> terminalId.equals(tray.terminalId())).toList();
+        var terminalIds = terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                .map(terminal -> terminal.getId())
+                .collect(java.util.stream.Collectors.toSet());
+        return trays.stream().filter(tray -> terminalIds.contains(tray.terminalId())).toList();
     }
 
     @GetMapping("/{id}")
@@ -49,7 +51,8 @@ public class BandejaController {
     public BandejaResponse findById(@PathVariable Long id, Authentication authentication) {
         BandejaResponse tray = bandejaService.findById(id);
         if (!hasGlobalReadAccess(authentication)
-                && !terminalAccessService.requireUserTerminal(authentication.getName()).getId().equals(tray.terminalId())) {
+                && !terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                        .anyMatch(terminal -> terminal.getId().equals(tray.terminalId()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes consultar una bandeja de otra terminal.");
         }
@@ -58,8 +61,10 @@ public class BandejaController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-    public ResponseEntity<BandejaResponse> create(@Valid @RequestBody BandejaRequest request) {
-        BandejaResponse saved = bandejaService.create(request);
+    public ResponseEntity<BandejaResponse> create(@Valid @RequestBody BandejaRequest request,
+            Authentication authentication) {
+        boolean globalAccess = hasGlobalReadAccess(authentication);
+        BandejaResponse saved = bandejaService.create(request, authentication.getName(), globalAccess);
         var location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(saved.id())
@@ -73,14 +78,13 @@ public class BandejaController {
             @PathVariable Long id,
             @Valid @RequestBody ConciliarAsignacionBandejaRequest request,
             org.springframework.security.core.Authentication authentication) {
-        return bandejaService.reconcileAssignment(id, request, authentication.getName());
+        return bandejaService.reconcileAssignment(id, request, authentication.getName(),
+                hasGlobalReadAccess(authentication));
     }
 
     private boolean hasGlobalReadAccess(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_Administrador")
-                        || authority.equals("ROLE_Supervisor")
-                        || authority.equals("ROLE_Consulta"));
+                .anyMatch(authority -> authority.equals("ROLE_Administrador"));
     }
 }

@@ -29,6 +29,10 @@ class MantenimientoPreventivoApiIntegrationTests {
     void noInventsThresholdsAndOnlyAdministratorsCanActivateThem() throws Exception {
         mockMvc.perform(get("/api/mantenimiento-preventivo/politica")
                         .header("X-Test-Role", "Supervisor"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/mantenimiento-preventivo/politica")
+                        .header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(false))
                 .andExpect(jsonPath("$.temperaturaMaximaC").value(org.hamcrest.Matchers.nullValue()));
@@ -82,7 +86,7 @@ class MantenimientoPreventivoApiIntegrationTests {
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/mantenimiento-preventivo/analisis")
-                        .header("X-Test-Role", "Supervisor"))
+                        .header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].clave", org.hamcrest.Matchers.hasItem(disk.getClave())))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Temperatura elevada")));

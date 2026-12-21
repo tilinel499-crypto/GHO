@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 @Service
@@ -57,6 +58,25 @@ public class IntervencionTecnicaServiceImpl {
         LocalDateTime untilDate = through == null ? null : through.plusDays(1).atStartOfDay();
         return interventionRepository.search(effectiveTechnician, clean(terminalFilter), unitId, trayId,
                         diskId, clean(activity), clean(status), fromDate, untilDate, PageRequest.of(page, size)).stream()
+                .map(IntervencionTecnicaResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<IntervencionTecnicaResponse> findAllWithinTerminals(String authenticatedUser, boolean technician,
+            String technicianFilter, Collection<String> terminals, Long unitId, Long trayId, Long diskId,
+            String activity, String status, LocalDate from, LocalDate through, int page, int size) {
+        if (from != null && through != null && from.isAfter(through)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La fecha inicial no puede ser posterior a la fecha final.");
+        }
+        String effectiveTechnician = technician ? authenticatedUser : clean(technicianFilter);
+        LocalDateTime fromDate = from == null ? null : from.atStartOfDay();
+        LocalDateTime untilDate = through == null ? null : through.plusDays(1).atStartOfDay();
+        return interventionRepository.searchWithinTerminals(effectiveTechnician,
+                        terminals.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList(),
+                        unitId, trayId, diskId, clean(activity), clean(status), fromDate, untilDate,
+                        PageRequest.of(page, size)).stream()
                 .map(IntervencionTecnicaResponse::from)
                 .toList();
     }

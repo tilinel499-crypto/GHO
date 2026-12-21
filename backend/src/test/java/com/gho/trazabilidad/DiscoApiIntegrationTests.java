@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import mx.gho.trazabilidad.entity.Grabador;
 import mx.gho.trazabilidad.repository.GrabadorRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalDefaultService;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -39,6 +40,9 @@ class DiscoApiIntegrationTests {
     @Autowired
     private GrabadorRepository grabadorRepository;
 
+        @Autowired
+        private TerminalDefaultService terminalDefaultService;
+
     @Test
     void assignsDiskToRecorderBayAndRejectsOccupiedOrOutOfRangeBays() throws Exception {
         Grabador recorder = new Grabador();
@@ -47,6 +51,7 @@ class DiscoApiIntegrationTests {
         recorder.setModelo("NVR-2-BAY");
         recorder.setCapacidadMaxima(2);
         recorder.setActivo(true);
+        recorder.setTerminal(terminalDefaultService.requireDefaultTerminal());
         recorder = grabadorRepository.saveAndFlush(recorder);
         long recorderId = recorder.getId();
 
@@ -120,6 +125,7 @@ class DiscoApiIntegrationTests {
         recorder.setModelo("NVR-LEGACY");
         recorder.setCapacidadMaxima(1);
         recorder.setActivo(true);
+        recorder.setTerminal(terminalDefaultService.requireDefaultTerminal());
         recorder = grabadorRepository.saveAndFlush(recorder);
 
         String legacyKey = "LEGACY-BAY-" + System.nanoTime();
@@ -413,7 +419,7 @@ class DiscoApiIntegrationTests {
                 .andExpect(jsonPath("$.marca").value("Seagate"))
                 .andExpect(jsonPath("$.modelo").value("Original"))
                 .andExpect(jsonPath("$.terminal").value("Terminal nueva"))
-                .andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
+                .andExpect(jsonPath("$.terminalPropietaria").value("Terminal original"))
                 .andExpect(jsonPath("$.estado").value("Operativo"));
     }
 
@@ -467,7 +473,7 @@ class DiscoApiIntegrationTests {
     }
 
     @Test
-    void databaseRejectsChangingDiskOwner() throws Exception {
+    void diskOwnerMatchesItsOperationalTerminal() throws Exception {
         String clave = "OWNER-" + System.nanoTime();
         MvcResult created = mockMvc.perform(post("/api/discos")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -475,18 +481,15 @@ class DiscoApiIntegrationTests {
                                 {"clave":"%s","estado":"Operativo","terminal":"Terminal actual"}
                                 """.formatted(clave)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
+                .andExpect(jsonPath("$.terminalPropietaria").value("Terminal actual"))
                 .andReturn();
         String location = created.getResponse().getHeader("Location");
         if (location == null) throw new AssertionError("POST response did not contain a Location header");
         long id = Long.parseLong(location.substring(location.lastIndexOf('/') + 1));
 
-        assertThrows(DataAccessException.class, () ->
-                jdbcTemplate.update("UPDATE discos SET terminal_propietaria = ? WHERE id = ?", "Otra terminal", id));
-
         mockMvc.perform(get("/api/discos/{id}", id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.terminalPropietaria").value("Atlacomulco"))
+                .andExpect(jsonPath("$.terminalPropietaria").value("Terminal actual"))
                 .andExpect(jsonPath("$.terminal").value("Terminal actual"));
     }
 }

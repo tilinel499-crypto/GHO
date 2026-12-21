@@ -67,6 +67,6 @@ public class IdentificadorDiscoController {
     private boolean hasGlobalReadAccess(Authentication authentication) {
         return authentication != null && authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(Set.of("ROLE_Administrador", "ROLE_Supervisor", "ROLE_Consulta")::contains);
+                .anyMatch("ROLE_Administrador"::equals);
     }
 }

@@ -19,7 +19,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/respaldos")
-@PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+@PreAuthorize("hasRole('Administrador')")
 public class RespaldosController {
     private final RespaldosService respaldosService;
 

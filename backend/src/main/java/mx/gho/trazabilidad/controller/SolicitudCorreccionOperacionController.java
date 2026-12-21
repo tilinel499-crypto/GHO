@@ -45,8 +45,9 @@ public class SolicitudCorreccionOperacionController {
         var requests = hasRole(authentication, "Administrador")
                 ? requestRepository.findAllByOrderByFechaCreacionDesc()
                 : hasRole(authentication, "Coordinador")
-                    ? requestRepository.findByOperacion_Unidad_Terminal_IdOrderByFechaCreacionDesc(
-                            terminalAccessService.requireUserTerminal(authentication.getName()).getId())
+                    ? requestRepository.findByOperacion_Unidad_Terminal_IdInOrderByFechaCreacionDesc(
+                            terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                                    .map(terminal -> terminal.getId()).toList())
                     : requestRepository.findBySolicitanteIgnoreCaseOrderByFechaCreacionDesc(authentication.getName());
         return requests.stream().map(SolicitudCorreccionOperacionResponse::from).toList();
     }

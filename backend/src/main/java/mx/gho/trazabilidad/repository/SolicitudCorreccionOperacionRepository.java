@@ -14,6 +14,7 @@ public interface SolicitudCorreccionOperacionRepository extends JpaRepository<So
     List<SolicitudCorreccionOperacion> findAllByOrderByFechaCreacionDesc();
     List<SolicitudCorreccionOperacion> findBySolicitanteIgnoreCaseOrderByFechaCreacionDesc(String solicitante);
     List<SolicitudCorreccionOperacion> findByOperacion_Unidad_Terminal_IdOrderByFechaCreacionDesc(Long terminalId);
+    List<SolicitudCorreccionOperacion> findByOperacion_Unidad_Terminal_IdInOrderByFechaCreacionDesc(List<Long> terminalIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SolicitudCorreccionOperacion s join fetch s.operacion o join fetch o.unidad where s.id = :id")

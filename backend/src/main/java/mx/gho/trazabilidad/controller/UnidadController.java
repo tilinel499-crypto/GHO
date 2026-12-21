@@ -43,11 +43,11 @@ public class UnidadController {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
     public List<UnidadOpcionResponse> findActive(Authentication authentication) {
-        boolean terminalScoped = hasRole(authentication, "Tecnico") || hasRole(authentication, "Auxiliar");
-        boolean globalAccess = hasGlobalAccess(authentication) || hasRole(authentication, "Consulta");
-        List<mx.gho.trazabilidad.entity.Unidad> units = terminalScoped && !globalAccess
-                ? unidadRepository.findByTerminalIdAndActivoTrueOrderByClaveAsc(
-                        terminalAccessService.requireUserTerminal(authentication.getName()).getId())
+        boolean globalAccess = hasGlobalAccess(authentication);
+        List<mx.gho.trazabilidad.entity.Unidad> units = !globalAccess
+                ? unidadRepository.findByTerminalIdInAndActivoTrueOrderByClaveAsc(
+                        terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                                .map(terminal -> terminal.getId()).toList())
                 : unidadRepository.findByActivoTrueOrderByClaveAsc();
         return units.stream()
                 .map(UnidadOpcionResponse::from)
@@ -56,15 +56,15 @@ public class UnidadController {
 
     @GetMapping("/administracion")
     @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
-    public List<UnidadResponse> findAll() {
-        return administracionService.findAll();
+    public List<UnidadResponse> findAll(Authentication authentication) {
+        return administracionService.findAll(authentication.getName(), hasGlobalAccess(authentication));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
     public UnidadResponse create(@Valid @RequestBody UnidadCreateRequest request, Authentication authentication) {
-        return administracionService.create(request, authentication.getName());
+        return administracionService.create(request, authentication.getName(), hasGlobalAccess(authentication));
     }
 
     @PostMapping("/captura")
@@ -81,11 +81,11 @@ public class UnidadController {
     @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
     public UnidadResponse update(@PathVariable Long id, @Valid @RequestBody UnidadUpdateRequest request,
             Authentication authentication) {
-        return administracionService.update(id, request, authentication.getName());
+        return administracionService.update(id, request, authentication.getName(), hasGlobalAccess(authentication));
     }
 
     private boolean hasGlobalAccess(Authentication authentication) {
-        return hasRole(authentication, "Administrador") || hasRole(authentication, "Supervisor");
+        return hasRole(authentication, "Administrador");
     }
 
     private boolean hasRole(Authentication authentication, String role) {

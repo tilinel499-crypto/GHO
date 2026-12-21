@@ -147,23 +147,28 @@ function LoginPage() {
             </div>
 
             <form onSubmit={submit} className="space-y-4">
-              <label htmlFor="login-role" className="block text-xs font-semibold text-slate-700">
-                Perfil de la cuenta
-                <select
-                  id="login-role"
-                  name="role"
-                  className="login-field mt-2 min-h-12 w-full rounded-xl border border-slate-200 bg-[#f4f7fa] px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#07965b] focus:bg-white focus:ring-4 focus:ring-emerald-100"
-                  required
-                  value={role}
-                  onChange={(event) => setRole(event.target.value)}
-                >
-                  <option value="">Selecciona el perfil asignado</option>
-                  {loginRoles.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-                <span className="mt-1 block text-[10px] font-normal text-slate-500">
-                  El sistema valida este perfil contra el asignado a tu cuenta.
-                </span>
-              </label>
+              <fieldset className="min-w-0">
+                <legend className="mb-2 text-xs font-semibold text-slate-700">Selecciona tu perfil</legend>
+                <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Perfil de la cuenta">
+                  {loginRoles.map((option) => (
+                    <label key={option.value} className="relative min-w-0 cursor-pointer">
+                      <input
+                        className="peer sr-only"
+                        type="radio"
+                        name="role"
+                        value={option.value}
+                        required
+                        checked={role === option.value}
+                        onChange={(event) => setRole(event.target.value)}
+                      />
+                      <span className="flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-[#f4f7fa] px-1.5 text-center text-[10px] font-medium leading-tight text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 peer-checked:border-[#078e58] peer-checked:bg-emerald-50 peer-checked:font-semibold peer-checked:text-[#08764d] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#078e58]">
+                        {option.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[10px] text-slate-500">El sistema valida el perfil asignado a tu cuenta.</p>
+              </fieldset>
 
               <label htmlFor="login-username" className="block text-xs font-semibold text-slate-700">
                 Usuario

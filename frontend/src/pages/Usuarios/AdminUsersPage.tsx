@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { assignUserTerminal, createUser, fetchAvailableUserRoles, fetchTerminalOptions, fetchUsers, type TerminalOption, type UsuarioResponse } from "../../services/api";
 
-const TERMINAL_SCOPED_ROLES = new Set(["Tecnico", "Auxiliar", "Coordinador"]);
+const TERMINAL_SCOPED_ROLES = new Set(["Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta"]);
 
 const emptyForm = {
     nombre: "",
@@ -26,12 +26,12 @@ export default function AdminUsersPage() {
 
     useEffect(() => {
         let active = true;
-        const isAdministrator = user?.rol === "Administrador";
+        const canSelectTerminal = user?.rol === "Administrador" || user?.rol === "Jefe";
 
         Promise.all([
             fetchUsers(),
             fetchAvailableUserRoles(),
-            isAdministrator ? fetchTerminalOptions() : Promise.resolve([]),
+            canSelectTerminal ? fetchTerminalOptions() : Promise.resolve([]),
         ])
             .then(([result, roles, terminalOptions]) => {
                 if (active) {
@@ -55,10 +55,12 @@ export default function AdminUsersPage() {
         };
     }, [user?.rol]);
 
-    if (user?.rol !== "Administrador" && user?.rol !== "Coordinador") {
-        return <p role="alert">Solo Administración o Coordinación puede gestionar cuentas.</p>;
+    if (user?.rol !== "Administrador" && user?.rol !== "Coordinador" && user?.rol !== "Jefe") {
+        return <p role="alert">Solo Administración, Jefatura o Coordinación puede gestionar cuentas.</p>;
     }
     const isAdministrator = user.rol === "Administrador";
+    const isManager = user.rol === "Jefe";
+    const canSelectTerminal = isAdministrator || isManager;
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -72,7 +74,7 @@ export default function AdminUsersPage() {
                 ...form,
                 nombre: form.nombre.trim(),
                 username,
-                terminalId: isAdministrator ? form.terminalId : undefined,
+                terminalId: canSelectTerminal ? form.terminalId : undefined,
             });
 
             setUsers((current) => [...current, created]);
@@ -110,7 +112,9 @@ export default function AdminUsersPage() {
                 <p className="mt-2 text-sm text-slate-600">
                     {isAdministrator
                         ? "Crea perfiles para la operación y asígnalos a su terminal cuando corresponda."
-                        : `Puedes crear cuentas de Técnico y Auxiliar para ${user.terminalNombre ?? "tu terminal asignada"}.`}
+                        : isManager
+                            ? "Crea cuentas de Técnico o Auxiliar para cualquiera de las terminales a tu cargo."
+                            : `Puedes crear cuentas de Técnico y Auxiliar para ${user.terminalNombre ?? "tu terminal asignada"}.`}
                 </p>
             </header>
 
@@ -158,7 +162,7 @@ export default function AdminUsersPage() {
                         {availableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
                     </select>
                 </label>
-                {isAdministrator && TERMINAL_SCOPED_ROLES.has(form.rol) && <label>
+                {canSelectTerminal && TERMINAL_SCOPED_ROLES.has(form.rol) && <label>
                     Terminal asignada
                     <select
                         className="input mt-1"
@@ -172,7 +176,7 @@ export default function AdminUsersPage() {
                         ))}
                     </select>
                 </label>}
-                {!isAdministrator && <p className="text-sm">Terminal asignada: <strong>{user.terminalNombre ?? "sin terminal; solicita asignación a Administración"}</strong></p>}
+                {!canSelectTerminal && <p className="text-sm">Terminal asignada: <strong>{user.terminalNombre ?? "sin terminal; solicita asignación a Administración"}</strong></p>}
                 {error && <p role="alert" className="text-red-700">{error}</p>}
                 {message && <p role="status" className="text-emerald-700">{message}</p>}
 

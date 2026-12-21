@@ -8,9 +8,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "usuarios")
@@ -36,6 +39,13 @@ public class Usuario {
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "terminal_id")
     private Terminal terminal;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @jakarta.persistence.JoinTable(
+            name = "jefes_terminales",
+            joinColumns = @JoinColumn(name = "usuario_id"),
+            inverseJoinColumns = @JoinColumn(name = "terminal_id"))
+    private Set<Terminal> terminalesACargo = new LinkedHashSet<>();
 
     @Column(nullable = false)
     private boolean activo = true;
@@ -96,6 +106,14 @@ public class Usuario {
 
     public void setTerminal(Terminal terminal) {
         this.terminal = terminal;
+    }
+
+    public Set<Terminal> getTerminalesACargo() {
+        return terminalesACargo;
+    }
+
+    public void setTerminalesACargo(Set<Terminal> terminalesACargo) {
+        this.terminalesACargo = terminalesACargo;
     }
 
     public boolean isActivo() {

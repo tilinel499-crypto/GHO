@@ -14,6 +14,7 @@ Este proyecto está organizado como un único repositorio general con frontend, 
 - [Guía para explicar el proyecto GHO](docs/arquitectura/guia-explicacion-proyecto.md): alcance actual, módulos frontend, estructura de carpetas, flujo de datos y estado del backend.
 - [Catálogo funcional empresarial](docs/arquitectura/catalogo-funcional-empresarial.md): capacidades por apartado, estado observado y mejoras recomendadas para cerrar el producto.
 - [Diagramas UML de arquitectura y perfiles](docs/arquitectura/diagrama-arquitectura-perfiles.puml): flujo navegador, frontend, API, backend y PostgreSQL; capacidades de los perfiles.
+- [Integración de componentes y resultados de pruebas](docs/arquitectura/integracion-pruebas.md): recorrido D1/D2, autorización por roles, evidencia automatizada y limitaciones pendientes.
 - [Diagramas UML de entidades y flujo operativo](docs/arquitectura/diagrama-entidades-flujo-operativo.puml): entidades principales, registro de revisiones e intervenciones técnicas.
 - [Arquitectura de datos](.github/modernize/assessment/engines/facts/data-architecture.md): relaciones JPA, persistencia y límites de referencia.
 - [Flujos de negocio](.github/modernize/assessment/engines/facts/business-workflows.md): pasos y reglas reales de operación, revisión e intervención.

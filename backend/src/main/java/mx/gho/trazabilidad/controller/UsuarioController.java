@@ -28,19 +28,19 @@ public class UsuarioController {
 	public UsuarioController(UsuarioService usuarioService) { this.usuarioService = usuarioService; }
 
 	@GetMapping
-	@PreAuthorize("hasAnyRole('Administrador','Coordinador')")
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador','Jefe')")
 	public List<UsuarioResponse> findAll(Authentication authentication) {
 		return usuarioService.findAll(authentication.getName()).stream().map(UsuarioResponse::from).toList();
 	}
 
 	@GetMapping("/roles-disponibles")
-	@PreAuthorize("hasAnyRole('Administrador','Coordinador')")
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador','Jefe')")
 	public List<String> availableRoles(Authentication authentication) {
 		return usuarioService.availableRoles(authentication.getName());
 	}
 
 	@PostMapping
-	@PreAuthorize("hasAnyRole('Administrador','Coordinador')")
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador','Jefe')")
 	public UsuarioResponse create(@Valid @RequestBody UsuarioRequest request, Authentication authentication) {
 		return UsuarioResponse.from(usuarioService.create(request, authentication.getName()));
 	}

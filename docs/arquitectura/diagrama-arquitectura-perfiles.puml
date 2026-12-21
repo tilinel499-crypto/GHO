@@ -63,22 +63,33 @@ actor "Administrador" as Admin
 actor "Supervisor" as Supervisor
 actor "Tecnico" as Technician
 actor "Consulta" as Reader
+actor "Auxiliar" as Auxiliary
+actor "Coordinador" as Coordinator
+actor "Jefe" as Chief
+actor "Gerente" as Manager
 
 rectangle "Capacidades protegidas por la API" {
   usecase "Consultar inventario y trazabilidad" as ReadAssets
   usecase "Capturar operaciones y revisiones" as Capture
+  usecase "Capturar operaciones D1/D2" as CaptureDaily
+  usecase "Actualizar o finalizar intervenciones propias" as OwnInterventions
+  usecase "Consultar intervenciones del equipo" as ReadTeamInterventions
   usecase "Registrar y actualizar discos" as MaintainDisks
   usecase "Importar y administrar identificadores" as ImportDisks
   usecase "Aprobar solicitudes de soporte" as ApproveRequests
   usecase "Consultar SLA y escalamientos" as ReadSla
   usecase "Administrar politicas SLA y preventivas" as EditPolicies
   usecase "Administrar usuarios y terminales" as ManageUsers
+  usecase "Crear usuarios solo para la terminal propia" as ManageTerminalUsers
   usecase "Consultar y verificar respaldos" as VerifyBackups
   usecase "Crear respaldos y registrar pruebas" as CreateBackups
 }
 
 Admin --> ReadAssets
 Admin --> Capture
+Admin --> CaptureDaily
+Admin --> OwnInterventions
+Admin --> ReadTeamInterventions
 Admin --> MaintainDisks
 Admin --> ImportDisks
 Admin --> ApproveRequests
@@ -90,6 +101,8 @@ Admin --> CreateBackups
 
 Supervisor --> ReadAssets
 Supervisor --> Capture
+Supervisor --> CaptureDaily
+Supervisor --> ReadTeamInterventions
 Supervisor --> MaintainDisks
 Supervisor --> ImportDisks
 Supervisor --> ApproveRequests
@@ -98,18 +111,51 @@ Supervisor --> VerifyBackups
 
 Technician --> ReadAssets
 Technician --> Capture
+Technician --> CaptureDaily
+Technician --> OwnInterventions
+Technician --> ReadTeamInterventions
 Technician --> MaintainDisks
 
 Reader --> ReadAssets
 
-note bottom of Technician
-  El alcance de unidades y discos se limita por terminal
-  en las operaciones que aplican esa regla.
+Auxiliary --> ReadAssets
+Auxiliary --> CaptureDaily
+
+Coordinator --> ReadAssets
+Coordinator --> CaptureDaily
+Coordinator --> ManageTerminalUsers
+Coordinator --> ReadTeamInterventions
+
+Chief --> ReadAssets
+Chief --> CaptureDaily
+Chief --> Capture
+Chief --> OwnInterventions
+Chief --> ReadTeamInterventions
+Chief --> MaintainDisks
+Chief --> ReadSla
+
+Manager --> ReadAssets
+Manager --> ReadSla
+
+note bottom of Auxiliary
+  Auxiliar queda limitado por el filtro de seguridad
+  a operaciones y consultas permitidas por terminal.
 end note
 
-note bottom of Reader
-  Consulta tiene lectura global en operaciones y unidades
-  y lectura de discos segun el endpoint.
+note bottom of Coordinator
+  Coordinador puede operar y crear cuentas tecnicas
+  o auxiliares dentro de su terminal asignada.
+  No puede crear Administradores ni usar otra terminal.
+end note
+
+note bottom of Chief
+  Jefe hereda autoridades de Supervisor y Tecnico
+  para operacion y consulta global segun el endpoint.
+end note
+
+note bottom of Manager
+  Gerente hereda autoridad de consulta y solo puede
+  realizar GET o cierre de sesion en el filtro actual.
 end note
 
 note right of EditPolicies
@@ -122,5 +168,105 @@ note bottom of ManageUsers
   las reglas @PreAuthorize de cada endpoint.
   La interfaz oculta algunos accesos, pero la API es
   la autoridad de autorizacion.
+end note
+@enduml
+
+@startuml
+title GHO - Integracion de una operacion D1/D2
+autonumber
+
+actor Tecnico
+boundary "Pantalla React" as UI
+control "Servicio HTTP" as ApiClient
+control "Controlador REST" as Controller
+control "OperacionDiariaService" as OperationService
+database "PostgreSQL" as DB
+
+Tecnico -> UI : Selecciona unidad, D1/D2 y discos
+UI -> UI : Valida campos y disponibilidad
+alt Datos incompletos
+  UI --> Tecnico : Muestra campo pendiente
+else Datos completos
+  UI -> ApiClient : Envia operacion diaria
+  ApiClient -> Controller : Solicitud JSON con sesion y CSRF
+  Controller -> OperationService : Valida perfil y terminal
+  OperationService -> DB : Bloquea unidad y discos
+  OperationService -> DB : Verifica bandeja y asignacion actual
+  alt Operacion invalida
+    DB --> OperationService : Conflicto o asignacion incorrecta
+    OperationService --> Controller : Devuelve error controlado
+    Controller --> ApiClient : Respuesta HTTP 400 o 409
+    ApiClient --> UI : Presenta el motivo
+  else Operacion valida
+    OperationService -> DB : Guarda operacion diaria
+    OperationService -> DB : Actualiza asignacion y ubicaciones
+    OperationService -> DB : Guarda eventos de auditoria
+    DB --> OperationService : Confirma transaccion
+    OperationService --> Controller : Devuelve operacion guardada
+    Controller --> ApiClient : Respuesta JSON
+    ApiClient --> UI : Refresca inventario e historial
+    UI --> Tecnico : Muestra confirmacion
+  end
+end
+@enduml
+
+@startuml
+title GHO - Resultados de pruebas y alcance de validacion
+left to right direction
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+actor "Responsable de pruebas" as Tester
+
+rectangle "Pruebas automatizadas" as Automated {
+  component "Maven + JUnit + Mockito" as BackendTests
+  component "142 pruebas backend" as BackendResult
+  component "Vitest + React utilities" as FrontendTests
+  component "63 pruebas frontend" as FrontendResult
+  component "Vite TypeScript build" as FrontendBuild
+  component "Oxlint" as Lint
+}
+
+rectangle "Verificacion manual pendiente" as Manual {
+  usecase "Inicio de sesion y rutas" as LoginTest
+  usecase "Operacion D1/D2 real" as D1D2Test
+  usecase "Revision tecnica real" as ReviewTest
+  usecase "Sincronizacion offline" as OfflineTest
+  usecase "Matriz real por perfil y terminal" as RoleTest
+  usecase "Recorrido E2E en navegador" as E2ETest
+}
+
+database "H2 en pruebas de integracion" as H2
+database "PostgreSQL real" as Postgres
+
+Tester --> BackendTests
+Tester --> FrontendTests
+Tester --> FrontendBuild
+Tester --> Lint
+
+BackendTests --> BackendResult : 0 fallas
+FrontendTests --> FrontendResult : 18 archivos aprobados
+FrontendBuild --> Postgres : el build no valida datos reales
+BackendTests --> H2 : entorno de integracion
+
+Tester --> LoginTest
+Tester --> D1D2Test
+Tester --> ReviewTest
+Tester --> OfflineTest
+Tester --> RoleTest
+Tester --> E2ETest
+
+RoleTest --> Postgres : requiere cuentas y terminales reales
+D1D2Test --> Postgres : requiere validacion sobre datos reales
+ReviewTest --> Postgres : requiere datos y politicas reales
+
+note bottom of Postgres
+  Las pruebas existentes no sustituyen una validacion
+  completa de navegador, permisos reales y PostgreSQL.
+end note
+
+note right of Lint
+  El lint finalizo con advertencias existentes.
+  No se reportan como errores del compilador.
 end note
 @enduml

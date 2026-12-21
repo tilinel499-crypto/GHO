@@ -9,6 +9,8 @@ import java.util.List;
 public interface OperacionDiariaTecnicaRepository extends JpaRepository<OperacionDiariaTecnica, Long> {
     List<OperacionDiariaTecnica> findAllByOrderByFechaDescIdDesc();
     List<OperacionDiariaTecnica> findByUnidadTerminalIdOrderByFechaDescIdDesc(Long terminalId);
+    List<OperacionDiariaTecnica> findByUnidadTerminalIdInOrderByFechaDescIdDesc(List<Long> terminalIds);
+    List<OperacionDiariaTecnica> findTop50ByUnidadTerminalIdInOrderByFechaDescIdDesc(List<Long> terminalIds);
     List<OperacionDiariaTecnica> findByFechaGreaterThanEqualAndFechaLessThanOrderByFechaDesc(
             LocalDateTime from, LocalDateTime until);
 }

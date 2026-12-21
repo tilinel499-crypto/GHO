@@ -138,7 +138,7 @@ class BandejaApiIntegrationTests {
     @Test
     void rejectsChangingTerminalCodeAfterTrayCreation() {
         Fixture fixture = createFixture();
-        bandejaService.create(new BandejaRequest(fixture.grabador().getId(), "D01"));
+        bandejaService.create(new BandejaRequest(fixture.grabador().getId(), "D01"), "test", true);
 
         Terminal update = new Terminal();
         update.setNombre(fixture.terminal().getNombre());
@@ -171,7 +171,7 @@ class BandejaApiIntegrationTests {
                 "Cambio de terminal de prueba");
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
-                () -> unidadAdministracionService.update(fixture.unidad().getId(), request, "test"));
+                () -> unidadAdministracionService.update(fixture.unidad().getId(), request, "test", true));
 
         assertEquals(409, exception.getStatusCode().value());
     }
@@ -220,6 +220,7 @@ class BandejaApiIntegrationTests {
         mockMvc.perform(post("/api/bandejas/{id}/conciliar", tray.getId())
                         .header("X-Test-Role", "Supervisor")
                         .header("X-Test-User", "supervisor-turno")
+                        .header("X-Test-Terminal", fixture.terminal().getNombre())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isOk())
@@ -254,6 +255,8 @@ class BandejaApiIntegrationTests {
                 """.formatted(disk.getId());
         mockMvc.perform(post("/api/bandejas/{id}/conciliar", tray.getId())
                         .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-User", "supervisor-verification")
+                        .header("X-Test-Terminal", fixture.terminal().getNombre())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(unverifiedRequest))
                 .andExpect(status().isBadRequest());
@@ -268,9 +271,11 @@ class BandejaApiIntegrationTests {
                 """.formatted(diskOnOtherUnit.getId());
         mockMvc.perform(post("/api/bandejas/{id}/conciliar", tray.getId())
                         .header("X-Test-Role", "Supervisor")
+                        .header("X-Test-User", "supervisor-verification")
+                        .header("X-Test-Terminal", fixture.terminal().getNombre())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(crossUnitRequest))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
         assertEquals(0, asignacionRepository.findByBandejaId(tray.getId()).stream().count());
     }
 
@@ -327,7 +332,7 @@ class BandejaApiIntegrationTests {
     }
 
     private Bandeja saveTray(Grabador grabador, String position) {
-        var response = bandejaService.create(new BandejaRequest(grabador.getId(), position));
+        var response = bandejaService.create(new BandejaRequest(grabador.getId(), position), "test", true);
         return bandejaRepository.findById(response.id()).orElseThrow();
     }
 

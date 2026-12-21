@@ -12,7 +12,8 @@ public interface BandejaService {
 
     BandejaResponse findById(Long id);
 
-    BandejaResponse create(BandejaRequest request);
+    BandejaResponse create(BandejaRequest request, String username, boolean globalAccess);
 
-    BandejaResponse reconcileAssignment(Long id, ConciliarAsignacionBandejaRequest request, String username);
+    BandejaResponse reconcileAssignment(Long id, ConciliarAsignacionBandejaRequest request,
+            String username, boolean globalAccess);
 }

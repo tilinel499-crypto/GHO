@@ -2,6 +2,7 @@ package mx.gho.trazabilidad.controller;
 
 import mx.gho.trazabilidad.dto.response.EventoOperativoResponse;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ public class AuditoriaController {
 	}
 
 	@GetMapping
+	@PreAuthorize("hasRole('Administrador')")
 	public List<EventoOperativoResponse> findEvents(
 			@RequestParam(required = false) String entidadTipo,
 			@RequestParam(required = false) String entidadId,

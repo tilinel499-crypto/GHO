@@ -9,8 +9,11 @@ import mx.gho.trazabilidad.entity.EventoOperativo;
 import mx.gho.trazabilidad.entity.OrdenTrabajo;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.service.OrdenTrabajoService;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import mx.gho.trazabilidad.dto.response.CargaTecnicoResponse;
 
 import java.util.List;
@@ -28,33 +32,73 @@ import java.util.List;
 public class OrdenTrabajoController {
 	private final OrdenTrabajoService ordenService;
 	private final EventoOperativoRepository eventoRepository;
+	private final TerminalAccessService terminalAccessService;
 
-	public OrdenTrabajoController(OrdenTrabajoService ordenService, EventoOperativoRepository eventoRepository) {
+	public OrdenTrabajoController(OrdenTrabajoService ordenService, EventoOperativoRepository eventoRepository,
+			TerminalAccessService terminalAccessService) {
 		this.ordenService = ordenService;
 		this.eventoRepository = eventoRepository;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@GetMapping
-	public List<OrdenTrabajoResponse> findAll() { return ordenService.findAll().stream().map(this::toResponse).toList(); }
+	public List<OrdenTrabajoResponse> findAll(Authentication authentication) {
+		return ordenService.findAll().stream().filter(order -> canAccess(order, authentication))
+				.map(this::toResponse).toList();
+	}
 
 	@GetMapping("/{id}")
-	public OrdenTrabajoResponse findById(@PathVariable Long id) { return toResponse(ordenService.findById(id)); }
+	public OrdenTrabajoResponse findById(@PathVariable Long id, Authentication authentication) {
+		OrdenTrabajo order = ordenService.findById(id);
+		requireAccess(order, authentication);
+		return toResponse(order);
+	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-	public OrdenTrabajoResponse create(@Valid @RequestBody OrdenTrabajoRequest request) { return toResponse(ordenService.create(request)); }
+	public OrdenTrabajoResponse create(@Valid @RequestBody OrdenTrabajoRequest request, Authentication authentication) {
+		if (!isNationalAdministrator(authentication)) {
+			if (terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+					.noneMatch(terminal -> terminal.getNombre().equalsIgnoreCase(request.terminal().trim()))) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puedes crear órdenes para tu terminal.");
+			}
+		}
+		return toResponse(ordenService.create(request));
+	}
 
 	@PatchMapping("/{id}/estado")
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-	public OrdenTrabajoResponse changeStatus(@PathVariable Long id, @Valid @RequestBody CambioEstadoRequest request) {
+	public OrdenTrabajoResponse changeStatus(@PathVariable Long id, @Valid @RequestBody CambioEstadoRequest request,
+			Authentication authentication) {
+		requireAccess(ordenService.findById(id), authentication);
 		return toResponse(ordenService.changeStatus(id, request.estado(), request.responsable(), request.nota(), request.resultado()));
 	}
 
 	@PatchMapping("/{id}/detalle")
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
-	public OrdenTrabajoResponse updateDetails(@PathVariable Long id, @Valid @RequestBody ActualizarDetalleOrdenRequest request) {
+	public OrdenTrabajoResponse updateDetails(@PathVariable Long id, @Valid @RequestBody ActualizarDetalleOrdenRequest request,
+			Authentication authentication) {
+		requireAccess(ordenService.findById(id), authentication);
 		return toResponse(ordenService.updateDetails(id, request));
+	}
+
+	private boolean canAccess(OrdenTrabajo order, Authentication authentication) {
+		return isNationalAdministrator(authentication)
+				|| terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+						.anyMatch(terminal -> terminal.getNombre().equalsIgnoreCase(order.getTerminal()));
+	}
+
+	private void requireAccess(OrdenTrabajo order, Authentication authentication) {
+		if (!canAccess(order, authentication)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Orden no encontrada");
+		}
+	}
+
+	private boolean isNationalAdministrator(Authentication authentication) {
+		return authentication.getAuthorities().stream()
+				.map(GrantedAuthority::getAuthority)
+				.anyMatch("ROLE_Administrador"::equals);
 	}
 
 	private OrdenTrabajoResponse toResponse(OrdenTrabajo order) {
@@ -62,7 +106,7 @@ public class OrdenTrabajoController {
 		return OrdenTrabajoResponse.from(order, events);
 	}
 	@GetMapping ("/resumen/carga-tecnicos")
-	@PreAuthorize ("hasAnyRole('Administrador','Supervisor')")
+	@PreAuthorize ("hasRole('Administrador')")
 	public List<CargaTecnicoResponse> cargaTecnicos() {
 		return ordenService.cargaTecnicos();
 	}

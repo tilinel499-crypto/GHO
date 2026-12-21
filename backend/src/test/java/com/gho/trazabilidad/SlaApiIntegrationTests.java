@@ -47,6 +47,9 @@ class SlaApiIntegrationTests {
     @Test
     void policiesHaveNoDefaultsAndOnlyAdministratorsCanChangeThem() throws Exception {
         mockMvc.perform(get("/api/sla/politicas").header("X-Test-Role", "Supervisor"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/sla/politicas").header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[0].activo").value(false))
@@ -90,7 +93,7 @@ class SlaApiIntegrationTests {
     @Test
     void criticalIncidentCreatesOneLinkedOrderWithoutAnUnapprovedDeadline() throws Exception {
         MvcResult created = mockMvc.perform(post("/api/incidencias")
-                        .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-Role", "Administrador")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -121,7 +124,7 @@ class SlaApiIntegrationTests {
                 .filter(item -> item.getIncidenciaId() != null && item.getIncidenciaId() == incidentId).count());
 
         mockMvc.perform(get("/api/ordenes-trabajo/{id}", order.getId())
-                        .header("X-Test-Role", "Supervisor"))
+                        .header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.incidenciaId").value(incidentId));
     }
@@ -129,7 +132,7 @@ class SlaApiIntegrationTests {
     @Test
     void escalatesOverdueResponseAndResolutionOnlyOnce() throws Exception {
         MvcResult created = mockMvc.perform(post("/api/incidencias")
-                        .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-Role", "Administrador")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -165,12 +168,12 @@ class SlaApiIntegrationTests {
         slaService.scanForEscalations();
 
         assertEquals(2, escalationRepository.countByEntidadTipoAndEntidadId("INCIDENCIA", String.valueOf(incidentId)));
-        mockMvc.perform(get("/api/sla/escalamientos").header("X-Test-Role", "Supervisor"))
+        mockMvc.perform(get("/api/sla/escalamientos").header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
 
         mockMvc.perform(patch("/api/incidencias/{id}/estado", incidentId)
-                        .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-Role", "Administrador")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"estado\":\"En proceso\",\"responsable\":\"Técnico SLA\",\"nota\":\"Diagnóstico iniciado\"}"))
                 .andExpect(status().isOk())

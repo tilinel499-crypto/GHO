@@ -68,7 +68,7 @@ public class TerminalController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+    @PreAuthorize("hasRole('Administrador')")
     public ResponseEntity<TerminalResponse> create(@Valid @RequestBody Terminal terminal) {
         terminal.setFechaCreacion(LocalDateTime.now());
         Terminal saved = terminalService.save(terminal);
@@ -77,7 +77,7 @@ public class TerminalController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+    @PreAuthorize("hasRole('Administrador')")
     public TerminalResponse update(@PathVariable Long id, @Valid @RequestBody Terminal terminal) {
         return TerminalResponse.from(terminalService.update(id, terminal));
     }
@@ -90,7 +90,7 @@ public class TerminalController {
     }
 
     @PatchMapping("/{id}/estado")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+    @PreAuthorize("hasRole('Administrador')")
     public TerminalResponse updateStatus(@PathVariable Long id, @Valid @RequestBody CambioEstadoRequest request) {
         Terminal terminal = terminalService.findById(id);
         if (terminal == null) {
@@ -103,13 +103,15 @@ public class TerminalController {
 
     private List<Terminal> accessibleTerminals(List<Terminal> terminals, Authentication authentication) {
         if (hasGlobalReadAccess(authentication)) return terminals;
-        Long assignedTerminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
-        return terminals.stream().filter(terminal -> assignedTerminalId.equals(terminal.getId())).toList();
+        var accessibleIds = terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                .map(Terminal::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        return terminals.stream().filter(terminal -> accessibleIds.contains(terminal.getId())).toList();
     }
 
     private void requireTerminalAccess(Terminal terminal, Authentication authentication) {
         if (!hasGlobalReadAccess(authentication)
-                && !terminalAccessService.requireUserTerminal(authentication.getName()).getId().equals(terminal.getId())) {
+                && !terminalAccessService.hasTerminalAccess(authentication.getName(), terminal)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes consultar una terminal fuera de tu alcance.");
         }
@@ -118,8 +120,6 @@ public class TerminalController {
     private boolean hasGlobalReadAccess(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_Administrador")
-                        || authority.equals("ROLE_Supervisor")
-                        || authority.equals("ROLE_Consulta"));
+                .anyMatch(authority -> authority.equals("ROLE_Administrador"));
     }
 }

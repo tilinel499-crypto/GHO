@@ -70,7 +70,7 @@ class EntregaTurnoApiIntegrationTests {
         mockMvc.perform(get("/api/auditoria")
                         .param("entidadTipo", "ENTREGA_TURNO")
                         .param("entidadId", String.valueOf(handoffId))
-                        .header("X-Test-Role", "Consulta"))
+                        .header("X-Test-Role", "Administrador"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.accion == 'ENTREGA_CREADA')]").isNotEmpty())
                 .andExpect(jsonPath("$[?(@.accion == 'ENTREGA_RECIBIDA')]").isNotEmpty());
@@ -80,6 +80,7 @@ class EntregaTurnoApiIntegrationTests {
     void rejectsEmptyHandoffsAndDisallowsConsultationRoleFromCreating() throws Exception {
         mockMvc.perform(post("/api/entregas-turno")
                         .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-Terminal", "Terminal 1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"terminal":"Terminal 1","nota":"","pendientes":[]}

@@ -12,6 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
 @Service
 @Transactional(readOnly = true)
 public class TerminalAccessService {
@@ -24,14 +28,32 @@ public class TerminalAccessService {
     }
 
     public Terminal requireUserTerminal(String username) {
+        List<Terminal> terminals = requireUserTerminals(username);
+        return terminals.get(0);
+    }
+
+    public List<Terminal> requireUserTerminals(String username) {
         Usuario user = usuarioRepository.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "La cuenta no tiene una terminal asignada. Solicita la asignación a Administración."));
-        if (user.getTerminal() == null) {
+        LinkedHashMap<Long, Terminal> terminals = new LinkedHashMap<>();
+        if (user.getTerminal() != null) {
+            terminals.put(user.getTerminal().getId(), user.getTerminal());
+        }
+        if (user.getRol() != null && "Jefe".equals(user.getRol().getNombre())) {
+            user.getTerminalesACargo().forEach(terminal -> terminals.put(terminal.getId(), terminal));
+        }
+        if (terminals.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "La cuenta no tiene una terminal asignada. Solicita la asignación a Administración.");
         }
-        return user.getTerminal();
+        return new ArrayList<>(terminals.values());
+    }
+
+    public boolean hasTerminalAccess(String username, Terminal terminal) {
+        if (terminal == null) return false;
+        return requireUserTerminals(username).stream()
+                .anyMatch(assigned -> assigned.getId().equals(terminal.getId()));
     }
 
     public Terminal userTerminalOrNull(String username) {
@@ -42,8 +64,7 @@ public class TerminalAccessService {
 
     public void requireUnitAccess(Unidad unit, String username, boolean globalAccess) {
         if (globalAccess) return;
-        Terminal terminal = requireUserTerminal(username);
-        if (unit.getTerminal() == null || !terminal.getId().equals(unit.getTerminal().getId())) {
+        if (!hasTerminalAccess(username, unit.getTerminal())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes operar una unidad asignada a otra terminal.");
         }
@@ -51,8 +72,7 @@ public class TerminalAccessService {
 
     public void requireDiskAccess(Disco disk, String username, boolean globalAccess) {
         if (globalAccess) return;
-        Terminal terminal = requireUserTerminal(username);
-        if (!canAccessDisk(disk, terminal)) {
+        if (requireUserTerminals(username).stream().noneMatch(terminal -> canAccessDisk(disk, terminal))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes consultar ni modificar un disco asignado a otra terminal.");
         }
@@ -80,8 +100,9 @@ public class TerminalAccessService {
 
     public void requireNewDiskTerminal(String terminalName, String unitKey, String username, boolean globalAccess) {
         if (globalAccess) return;
-        Terminal terminal = requireUserTerminal(username);
-        if (!hasText(terminalName) || !terminal.getNombre().equalsIgnoreCase(terminalName.trim())) {
+        List<Terminal> terminals = requireUserTerminals(username);
+        if (!hasText(terminalName) || terminals.stream()
+                .noneMatch(terminal -> terminal.getNombre().equalsIgnoreCase(terminalName.trim()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Solo puedes registrar discos para tu terminal asignada.");
         }
@@ -124,8 +145,7 @@ public class TerminalAccessService {
 
     public void requireDestinationAccess(Terminal destination, String username, boolean globalAccess) {
         if (globalAccess) return;
-        Terminal assigned = requireUserTerminal(username);
-        if (destination == null || !assigned.getId().equals(destination.getId())) {
+        if (!hasTerminalAccess(username, destination)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Solo puedes mover discos dentro de tu terminal asignada.");
         }
@@ -133,12 +153,14 @@ public class TerminalAccessService {
 
     public void requireRecorderAccess(Grabador recorder, String username, boolean globalAccess) {
         if (globalAccess) return;
-        Terminal assigned = requireUserTerminal(username);
+        List<Terminal> assigned = requireUserTerminals(username);
         Terminal recorderTerminal = recorder.getTerminal();
         if (recorderTerminal == null && recorder.getUnidad() != null) {
             recorderTerminal = recorder.getUnidad().getTerminal();
         }
-        if (recorderTerminal == null || !assigned.getId().equals(recorderTerminal.getId())) {
+        Long recorderTerminalId = recorderTerminal == null ? null : recorderTerminal.getId();
+        if (recorderTerminalId == null || assigned.stream()
+                .noneMatch(terminal -> terminal.getId().equals(recorderTerminalId))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "No puedes asociar un disco a un grabador de otra terminal.");
         }

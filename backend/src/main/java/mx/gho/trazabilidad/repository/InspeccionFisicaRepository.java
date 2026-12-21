@@ -9,4 +9,5 @@ public interface InspeccionFisicaRepository extends JpaRepository<InspeccionFisi
     List<InspeccionFisica> findAllByOrderByFechaCreacionDesc();
     List<InspeccionFisica> findByAutorIgnoreCaseOrderByFechaCreacionDesc(String autor);
     List<InspeccionFisica> findByUnidad_Terminal_IdOrderByFechaCreacionDesc(Long terminalId);
+    List<InspeccionFisica> findByUnidad_Terminal_IdInOrderByFechaCreacionDesc(List<Long> terminalIds);
 }

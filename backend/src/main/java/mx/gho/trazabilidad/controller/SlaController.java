@@ -19,7 +19,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/sla")
-@PreAuthorize("hasAnyRole('Administrador','Supervisor')")
+@PreAuthorize("hasRole('Administrador')")
 public class SlaController {
     private final SlaManagementService slaService;
 

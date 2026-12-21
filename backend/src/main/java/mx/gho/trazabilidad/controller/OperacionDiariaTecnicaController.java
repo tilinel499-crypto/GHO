@@ -42,11 +42,11 @@ public class OperacionDiariaTecnicaController {
     }
 
     private boolean hasGlobalAccess(Authentication authentication) {
-        return hasRole(authentication, "Administrador") || hasRole(authentication, "Supervisor");
+        return hasRole(authentication, "Administrador");
     }
 
     private boolean hasGlobalReadAccess(Authentication authentication) {
-        return hasGlobalAccess(authentication) || hasRole(authentication, "Consulta");
+        return hasGlobalAccess(authentication);
     }
 
     private boolean hasRole(Authentication authentication, String role) {

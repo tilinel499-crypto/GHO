@@ -9,6 +9,7 @@ public record TerminalResponse(
         String nombre,
         String codigo,
         String ubicacion,
+        String logoUrl,
         String estado,
         boolean activo,
         LocalDateTime fechaCreacion
@@ -19,6 +20,7 @@ public record TerminalResponse(
                 terminal.getNombre(),
                 terminal.getCodigo(),
                 terminal.getUbicacion(),
+                terminal.getLogoPath() == null ? null : "/api/terminales/" + terminal.getId() + "/logo",
                 terminal.getEstado(),
                 terminal.isActivo(),
                 terminal.getFechaCreacion()

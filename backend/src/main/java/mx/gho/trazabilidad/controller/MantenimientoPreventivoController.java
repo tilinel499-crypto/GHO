@@ -25,13 +25,13 @@ public class MantenimientoPreventivoController {
     }
 
     @GetMapping("/analisis")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('Administrador')")
     public List<AnalisisDiscoPreventivoResponse> analizarDiscos() {
         return service.analizarDiscos();
     }
 
     @GetMapping("/politica")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('Administrador')")
     public PoliticaPreventivaResponse obtenerPolitica() {
         return service.obtenerPolitica();
     }

@@ -50,6 +50,10 @@ public interface DiscoRepository extends JpaRepository<Disco, Long> {
 
     List<Disco> findByTerminalActualId(Long terminalId);
 
+    List<Disco> findByUnidadActual_Terminal_Id(Long terminalId);
+
+    List<Disco> findByTerminalNombreIgnoreCase(String terminalNombre);
+
     boolean existsByGrabadorActualIdAndBahia(Long grabadorId, String bahia);
 
     boolean existsByGrabadorActualIdAndBahiaAndIdNot(Long grabadorId, String bahia, Long id);

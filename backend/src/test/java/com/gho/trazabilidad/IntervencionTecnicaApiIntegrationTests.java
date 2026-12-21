@@ -6,6 +6,7 @@ import mx.gho.trazabilidad.entity.Unidad;
 import mx.gho.trazabilidad.repository.DiscoRepository;
 import mx.gho.trazabilidad.repository.IntervencionTecnicaRepository;
 import mx.gho.trazabilidad.repository.UnidadRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalDefaultService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -33,6 +34,7 @@ class IntervencionTecnicaApiIntegrationTests {
     @Autowired private UnidadRepository unidadRepository;
     @Autowired private DiscoRepository diskRepository;
     @Autowired private IntervencionTecnicaRepository interventionRepository;
+        @Autowired private TerminalDefaultService terminalDefaultService;
 
     @Test
     void technicianSeesOwnInterventionsAndCannotChangeAnotherTechniciansWork() throws Exception {
@@ -62,7 +64,7 @@ class IntervencionTecnicaApiIntegrationTests {
                         .param("desde", LocalDateTime.now().minusDays(1).toLocalDate().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].tecnico").value("tech-owner"))
-                .andExpect(jsonPath("$[0].terminalNombre").doesNotExist());
+                        .andExpect(jsonPath("$[0].terminalNombre").value("Atlacomulco"));
     }
 
     @Test
@@ -181,6 +183,7 @@ class IntervencionTecnicaApiIntegrationTests {
         unit.setEstado("Activa");
         unit.setActivo(true);
         unit.setFechaCreacion(LocalDateTime.now());
+        unit.setTerminal(terminalDefaultService.requireDefaultTerminal());
         return unidadRepository.saveAndFlush(unit);
     }
 
@@ -201,6 +204,8 @@ class IntervencionTecnicaApiIntegrationTests {
         disk.setClave("DISK-INTERVENTION-" + System.nanoTime());
         disk.setEstado("Operativo");
         disk.setFechaCreacion(LocalDateTime.now());
+        disk.setTerminalActual(terminalDefaultService.requireDefaultTerminal());
+        disk.setTerminalNombre("Atlacomulco");
         return diskRepository.saveAndFlush(disk);
     }
 }

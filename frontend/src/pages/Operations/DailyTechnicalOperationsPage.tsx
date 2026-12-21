@@ -4,7 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useOperations, type DiskRecord } from "../../context/OperationsContext";
 import Button from "../../components/ui/Button";
 import SearchableCatalogField from "../../components/common/SearchableCatalogField";
-import { createCaptureUnit, createDailyTechnicalOperation, fetchActiveUnits, fetchBandejas, fetchDailyTechnicalOperations, fetchDisks, reconcileBandejaAssignment, type ActiveUnitOption, type BandejaRecord, type DailyOperationObservation, type DailyTechnicalOperationRecord } from "../../services/api";
+import { createCaptureUnit, createDailyTechnicalOperation, fetchActiveUnits, fetchBandejas, fetchDailyTechnicalOperations, fetchDisks, fetchTerminalOptions, reconcileBandejaAssignment, type ActiveUnitOption, type BandejaRecord, type DailyOperationObservation, type DailyTechnicalOperationRecord, type TerminalOption } from "../../services/api";
 import { isValidCaptureUnitKey, validateDailyOperationDraft, type DailyOperationField } from "../../utils/dailyOperationValidation";
 
 const observationOptions: { value: DailyOperationObservation; label: string }[] = [
@@ -28,6 +28,8 @@ function DailyTechnicalOperationsPage() {
   const [searchParams] = useSearchParams();
   const requestedDiskId = searchParams.get("discoId") ?? searchParams.get("discoBajaId") ?? "";
   const [units, setUnits] = useState<ActiveUnitOption[]>([]);
+  const [terminals, setTerminals] = useState<TerminalOption[]>([]);
+  const [captureTerminalId, setCaptureTerminalId] = useState("");
   const [trays, setTrays] = useState<BandejaRecord[]>([]);
   const [operations, setOperations] = useState<DailyTechnicalOperationRecord[]>([]);
   const [unitId, setUnitId] = useState(() => searchParams.get("unidadId") ?? "");
@@ -54,10 +56,13 @@ function DailyTechnicalOperationsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchActiveUnits(), fetchDisks(), fetchDailyTechnicalOperations(), fetchBandejas()])
-      .then(([activeUnits, disks, dailyOperations, trayCatalog]) => {
+    Promise.all([fetchActiveUnits(), fetchDisks(), fetchDailyTechnicalOperations(), fetchBandejas(), fetchTerminalOptions()])
+      .then(([activeUnits, disks, dailyOperations, trayCatalog, terminalOptions]) => {
         if (!active) return;
         setUnits(activeUnits);
+        const activeTerminals = terminalOptions.filter((terminal) => terminal.activo);
+        setTerminals(activeTerminals);
+        if (activeTerminals.length === 1) setCaptureTerminalId(activeTerminals[0].id);
         setData((current) => ({ ...current, discos: disks }));
         setOperations(dailyOperations);
         setTrays(trayCatalog);
@@ -201,11 +206,15 @@ function DailyTechnicalOperationsPage() {
   }, [historyQuery, operations]);
 
   async function registerUnitFromSelector(rawKey: string) {
+    if (terminals.length > 1 && !captureTerminalId) {
+      setError("Selecciona la terminal donde quedará registrada la unidad.");
+      return;
+    }
     setCreatingUnit(true);
     setError("");
     setNotice("");
     try {
-      const created = await createCaptureUnit(rawKey.toUpperCase());
+      const created = await createCaptureUnit(rawKey.toUpperCase(), captureTerminalId || undefined);
       setUnits((current) => current.some((unit) => unit.id === created.id)
         ? current.map((unit) => unit.id === created.id ? created : unit)
         : [...current, created].sort((first, second) => first.clave.localeCompare(second.clave, "es-MX")));
@@ -391,6 +400,13 @@ function DailyTechnicalOperationsPage() {
               setObservationDetail("");
             }}
           />
+          {terminals.length > 1 && <label className="block text-sm font-semibold text-slate-800">
+            Terminal para nuevas unidades
+            <select className="input mt-1" value={captureTerminalId} onChange={(event) => setCaptureTerminalId(event.target.value)}>
+              <option value="">Selecciona terminal</option>
+              {terminals.map((terminal) => <option key={terminal.id} value={terminal.id}>{terminal.nombre}</option>)}
+            </select>
+          </label>}
           <p className="text-xs font-normal text-slate-500 md:col-span-2">Selecciona el número exacto del catálogo. Si el autobús no aparece, puedes registrarlo aquí con letras, números y separadores . - _ / (máximo 50 caracteres).</p>
           <label className="block text-sm font-semibold text-slate-800">
             Observación

@@ -24,9 +24,10 @@ import java.util.Set;
 @Transactional
 public class UsuarioServiceImpl implements UsuarioService {
 	private static final List<String> ADMIN_CREATABLE_ROLES = List.of(
-			"Administrador", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente");
-	private static final List<String> COORDINATOR_CREATABLE_ROLES = List.of("Tecnico", "Auxiliar");
-	private static final Set<String> TERMINAL_SCOPED_ROLES = Set.of("Tecnico", "Auxiliar", "Coordinador");
+			"Administrador", "Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta");
+	private static final List<String> TERMINAL_MANAGER_CREATABLE_ROLES = List.of("Tecnico", "Auxiliar");
+	private static final Set<String> TERMINAL_SCOPED_ROLES = Set.of(
+			"Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta");
 
 	private final UsuarioRepository usuarioRepository;
 	private final RolRepository rolRepository;
@@ -58,6 +59,11 @@ public class UsuarioServiceImpl implements UsuarioService {
 			Terminal terminal = requireAssignedTerminal(requester);
 			return usuarioRepository.findAllByTerminal_IdOrderByNombreAsc(terminal.getId());
 		}
+		if ("Jefe".equals(role)) {
+			List<Long> terminalIds = requesterTerminals(requester).stream().map(Terminal::getId).toList();
+			if (terminalIds.isEmpty()) throw missingAssignedTerminal();
+			return usuarioRepository.findAllByTerminal_IdInOrderByNombreAsc(terminalIds);
+		}
 		throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para consultar cuentas.");
 	}
 
@@ -67,8 +73,8 @@ public class UsuarioServiceImpl implements UsuarioService {
 		Usuario requester = requireRequester(requesterUsername);
 		List<String> allowedRoles = "Administrador".equals(requester.getRol().getNombre())
 				? ADMIN_CREATABLE_ROLES
-				: "Coordinador".equals(requester.getRol().getNombre())
-						? COORDINATOR_CREATABLE_ROLES
+				: Set.of("Coordinador", "Jefe").contains(requester.getRol().getNombre())
+						? TERMINAL_MANAGER_CREATABLE_ROLES
 						: List.of();
 		if (allowedRoles.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para dar de alta cuentas.");
@@ -115,8 +121,8 @@ public class UsuarioServiceImpl implements UsuarioService {
 		String requestedRole = request.rol().trim();
 		List<String> allowedRoles = "Administrador".equals(requesterRole)
 				? ADMIN_CREATABLE_ROLES
-				: "Coordinador".equals(requesterRole)
-						? COORDINATOR_CREATABLE_ROLES
+				: Set.of("Coordinador", "Jefe").contains(requesterRole)
+						? TERMINAL_MANAGER_CREATABLE_ROLES
 						: List.of();
 		if (!allowedRoles.contains(requestedRole)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -130,6 +136,16 @@ public class UsuarioServiceImpl implements UsuarioService {
 				throw new ResponseStatusException(HttpStatus.FORBIDDEN,
 						"Solo puedes crear cuentas para tu terminal asignada.");
 			}
+		} else if ("Jefe".equals(requesterRole)) {
+			List<Terminal> managedTerminals = requesterTerminals(requester);
+			if (managedTerminals.isEmpty()) throw missingAssignedTerminal();
+			terminal = request.terminalId() == null
+					? managedTerminals.get(0)
+					: managedTerminals.stream()
+							.filter(item -> item.getId().equals(request.terminalId()))
+							.findFirst()
+							.orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+									"Solo puedes crear cuentas para terminales a tu cargo."));
 		} else {
 			terminal = resolveTerminalForRole(requestedRole, request.terminalId());
 		}
@@ -232,5 +248,17 @@ public class UsuarioServiceImpl implements UsuarioService {
 					"La cuenta coordinadora no tiene una terminal activa asignada.");
 		}
 		return user.getTerminal();
+	}
+
+	private List<Terminal> requesterTerminals(Usuario user) {
+		java.util.LinkedHashMap<Long, Terminal> terminals = new java.util.LinkedHashMap<>();
+		if (user.getTerminal() != null) terminals.put(user.getTerminal().getId(), user.getTerminal());
+		user.getTerminalesACargo().forEach(terminal -> terminals.put(terminal.getId(), terminal));
+		return List.copyOf(terminals.values());
+	}
+
+	private ResponseStatusException missingAssignedTerminal() {
+		return new ResponseStatusException(HttpStatus.FORBIDDEN,
+				"La cuenta no tiene terminales asignadas. Solicita una asignación a Administración.");
 	}
 }

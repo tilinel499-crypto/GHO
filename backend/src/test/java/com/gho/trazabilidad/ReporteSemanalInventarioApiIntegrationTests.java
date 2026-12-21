@@ -34,7 +34,7 @@ class ReporteSemanalInventarioApiIntegrationTests {
 				.andExpect(status().isCreated());
 
 		MvcResult generated = mockMvc.perform(post("/api/reportes/inventario-semanal/generar")
-						.header("X-Test-Role", "Supervisor"))
+						.header("X-Test-Role", "Administrador"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.cantidadDiscos").value(org.hamcrest.Matchers.greaterThan(0)))
 				.andReturn();

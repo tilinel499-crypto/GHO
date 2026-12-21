@@ -44,6 +44,15 @@ public class EntregaTurnoServiceImpl implements EntregaTurnoService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public EntregaTurnoResponse findById(Long id) {
+        return entregaRepository.findById(id)
+                .map(EntregaTurnoResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "No se encontró la entrega de turno."));
+    }
+
+    @Override
     public EntregaTurnoResponse create(CrearEntregaTurnoRequest request, String usuario) {
         String terminal = request.terminal().trim();
         String nota = request.nota() == null ? "" : request.nota().trim();

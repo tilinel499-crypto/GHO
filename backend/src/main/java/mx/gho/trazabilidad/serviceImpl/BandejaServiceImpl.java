@@ -37,6 +37,7 @@ public class BandejaServiceImpl implements BandejaService {
     private final GrabadorRepository grabadorRepository;
     private final TerminalRepository terminalRepository;
     private final UnidadRepository unidadRepository;
+    private final TerminalAccessService terminalAccessService;
 
     public BandejaServiceImpl(
             BandejaRepository bandejaRepository,
@@ -45,7 +46,8 @@ public class BandejaServiceImpl implements BandejaService {
             EventoOperativoRepository eventoRepository,
             GrabadorRepository grabadorRepository,
             TerminalRepository terminalRepository,
-            UnidadRepository unidadRepository) {
+            UnidadRepository unidadRepository,
+            TerminalAccessService terminalAccessService) {
         this.bandejaRepository = bandejaRepository;
         this.asignacionRepository = asignacionRepository;
         this.discoRepository = discoRepository;
@@ -53,6 +55,7 @@ public class BandejaServiceImpl implements BandejaService {
         this.grabadorRepository = grabadorRepository;
         this.terminalRepository = terminalRepository;
         this.unidadRepository = unidadRepository;
+        this.terminalAccessService = terminalAccessService;
     }
 
     @Override
@@ -73,9 +76,10 @@ public class BandejaServiceImpl implements BandejaService {
 
     @Override
     @Transactional
-    public BandejaResponse create(BandejaRequest request) {
+    public BandejaResponse create(BandejaRequest request, String username, boolean globalAccess) {
         Grabador grabador = grabadorRepository.findByIdForUpdate(request.grabadorId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Grabador no encontrado"));
+        terminalAccessService.requireRecorderAccess(grabador, username, globalAccess);
         Unidad unidadRelacionada = grabador.getUnidad();
         if (unidadRelacionada == null || grabador.getTerminal() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -126,7 +130,7 @@ public class BandejaServiceImpl implements BandejaService {
     @Override
     @Transactional
     public BandejaResponse reconcileAssignment(
-            Long id, ConciliarAsignacionBandejaRequest request, String username) {
+            Long id, ConciliarAsignacionBandejaRequest request, String username, boolean globalAccess) {
         Bandeja initialTray = bandejaRepository.buscarPorId(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bandeja no encontrada"));
         Unidad initialUnit = initialTray.getGrabador().getUnidad();
@@ -137,8 +141,10 @@ public class BandejaServiceImpl implements BandejaService {
 
         Unidad unit = unidadRepository.findByIdForUpdate(initialUnit.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "La unidad asociada ya no existe."));
+        terminalAccessService.requireUnitAccess(unit, username, globalAccess);
         Disco disk = discoRepository.findByIdAndEliminadoFalseForUpdate(request.discoId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
+        terminalAccessService.requireDiskAccess(disk, username, globalAccess);
         Bandeja tray = bandejaRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bandeja no encontrada"));
         Grabador recorder = tray.getGrabador();

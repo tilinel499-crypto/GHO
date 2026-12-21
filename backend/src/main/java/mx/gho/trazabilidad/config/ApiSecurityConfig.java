@@ -55,6 +55,10 @@ public class ApiSecurityConfig {
                         var currentUser = authentication.get();
                         boolean authenticated = currentUser.isAuthenticated()
                                 && !AUTHENTICATION_TRUST_RESOLVER.isAnonymous(currentUser);
+                        boolean terminalScoped = currentUser.getAuthorities().stream()
+                            .anyMatch(authority -> Set.of("ROLE_Supervisor", "ROLE_Tecnico", "ROLE_Auxiliar",
+                                "ROLE_Coordinador", "ROLE_Jefe", "ROLE_Gerente", "ROLE_Consulta")
+                                .contains(authority.getAuthority()));
                         boolean auxiliary = currentUser.getAuthorities().stream()
                                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_Auxiliar"));
                         boolean manager = currentUser.getAuthorities().stream()
@@ -62,6 +66,7 @@ public class ApiSecurityConfig {
                         boolean coordinator = currentUser.getAuthorities().stream()
                                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_Coordinador"));
                         return new AuthorizationDecision(authenticated
+                            && (!terminalScoped || isAllowedForTerminal(context.getRequest()))
                                 && (!auxiliary || isAllowedForAuxiliary(context.getRequest()))
                                 && (!coordinator || isAllowedForCoordinator(context.getRequest()))
                                 && (!manager || isReadOnlyForManager(context.getRequest())));
@@ -77,7 +82,7 @@ public class ApiSecurityConfig {
         if ("GET".equals(method) && path.startsWith("/api/catalogos/") && path.endsWith("/opciones")) {
             return true;
         }
-        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/discos", "/api/discos/identificadores/resolver",
+        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/discos", "/api/discos/ubicaciones", "/api/discos/identificadores/resolver",
                 "/api/unidades", "/api/inspecciones-fisicas", "/api/solicitudes-correccion",
                 "/api/evidencias",
                 "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
@@ -104,6 +109,7 @@ public class ApiSecurityConfig {
         }
         if ("GET".equals(method) && Set.of("/api/auth/me", "/api/usuarios",
                 "/api/usuarios/roles-disponibles", "/api/discos", "/api/unidades",
+            "/api/discos/ubicaciones",
                 "/api/discos/identificadores/resolver", "/api/inspecciones-fisicas",
                 "/api/solicitudes-correccion", "/api/evidencias",
                 "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
@@ -118,6 +124,50 @@ public class ApiSecurityConfig {
             return true;
         }
         return "GET".equals(method) && path.startsWith("/api/evidencias/") && path.endsWith("/contenido");
+    }
+
+    private static boolean isAllowedForTerminal(HttpServletRequest request) {
+        String path = request.getServletPath();
+        String method = request.getMethod();
+        if ("GET".equals(method)) {
+            if (Set.of("/api/discos", "/api/discos/ubicaciones", "/api/discos/identificadores/resolver",
+                    "/api/unidades", "/api/terminales", "/api/terminales/opciones", "/api/grabadores",
+                    "/api/grabadores/opciones", "/api/bandejas", "/api/operaciones-diarias",
+                    "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/incidencias",
+                    "/api/ordenes-trabajo", "/api/revisiones", "/api/intervenciones", "/api/movimientos",
+                    "/api/entregas-turno",
+                    "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias").contains(path)) {
+                return true;
+            }
+            return (path.startsWith("/api/catalogos/") && path.endsWith("/opciones"))
+                    || path.matches("/api/(discos|terminales|grabadores|bandejas)/\\d+")
+                    || path.matches("/api/terminales/\\d+/(perfil|logo)")
+                    || path.equals("/api/terminales/solicitudes")
+                    || path.matches("/api/terminales/solicitudes/\\d+/logo")
+                    || path.matches("/api/discos/\\d+/eventos")
+                    || path.matches("/api/evidencias/\\d+/contenido");
+        }
+        if ("POST".equals(method)) {
+            if (Set.of("/api/discos", "/api/unidades/captura", "/api/inventario/reservas").contains(path)) {
+                return true;
+            }
+            return Set.of("/api/auth/logout", "/api/operaciones-diarias", "/api/inspecciones-fisicas",
+                    "/api/solicitudes-correccion", "/api/incidencias", "/api/ordenes-trabajo",
+                    "/api/revisiones", "/api/intervenciones", "/api/movimientos", "/api/entregas-turno", "/api/evidencias",
+                    "/api/usuarios", "/api/terminales/solicitudes").contains(path)
+                    || path.matches("/api/terminales/solicitudes/\\d+/(aprobar|rechazar)");
+        }
+        if ("PATCH".equals(method)) {
+            return path.matches("/api/inventario/reservas/\\d+/liberar")
+                || path.matches("/api/discos/\\d+/(programacion|ciclo-vida)")
+                || path.matches("/api/solicitudes-correccion/\\d+/decision")
+                    || path.matches("/api/incidencias/\\d+/(estado|sla|analisis)")
+                    || path.matches("/api/ordenes-trabajo/\\d+/(estado|detalle)")
+                    || path.matches("/api/intervenciones/\\d+/estado");
+        }
+        if ("PUT".equals(method)) return path.matches("/api/discos/\\d+");
+                if ("POST".equals(method) && path.matches("/api/entregas-turno/\\d+/recibir")) return true;
+        return false;
     }
 
     private static final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {

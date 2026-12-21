@@ -28,7 +28,7 @@ class InventarioApiIntegrationTests {
 	@Test
 	void reservesAvailableDiskAndBlocksAssignmentUntilReleased() throws Exception {
 		MvcResult locationBaseline = mockMvc.perform(put("/api/inventario/politicas")
-						.header("X-Test-Role", "Supervisor")
+						.header("X-Test-Role", "Administrador")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"ubicacion":"Atlacomulco","stockMinimo":0,"stockMaximo":1,"puntoReorden":0}
@@ -49,7 +49,7 @@ class InventarioApiIntegrationTests {
 		long diskId = createDisk(key);
 
 		mockMvc.perform(put("/api/inventario/politicas")
-						.header("X-Test-Role", "Supervisor")
+						.header("X-Test-Role", "Administrador")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"ubicacion":"Atlacomulco","stockMinimo":%d,"stockMaximo":%d,"puntoReorden":%d}
@@ -113,7 +113,7 @@ class InventarioApiIntegrationTests {
 	@Test
 	void rejectsInconsistentStockThresholds() throws Exception {
 		mockMvc.perform(put("/api/inventario/politicas")
-						.header("X-Test-Role", "Supervisor")
+						.header("X-Test-Role", "Administrador")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"ubicacion":"Terminal Umbral","stockMinimo":5,"stockMaximo":3,"puntoReorden":4}

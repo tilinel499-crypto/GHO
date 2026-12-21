@@ -52,13 +52,12 @@ public class InspeccionFisicaController {
     @Transactional(readOnly = true)
     public List<InspeccionFisicaResponse> findAll(Authentication authentication) {
         List<InspeccionFisica> inspections;
-        if (hasRole(authentication, "Administrador") || hasRole(authentication, "Supervisor")) {
+        if (hasRole(authentication, "Administrador")) {
             inspections = inspectionRepository.findAllByOrderByFechaCreacionDesc();
-        } else if (hasRole(authentication, "Coordinador")) {
-            Long terminalId = terminalAccessService.requireUserTerminal(authentication.getName()).getId();
-            inspections = inspectionRepository.findByUnidad_Terminal_IdOrderByFechaCreacionDesc(terminalId);
         } else {
-            inspections = inspectionRepository.findByAutorIgnoreCaseOrderByFechaCreacionDesc(authentication.getName());
+            List<Long> terminalIds = terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+                    .map(terminal -> terminal.getId()).toList();
+            inspections = inspectionRepository.findByUnidad_Terminal_IdInOrderByFechaCreacionDesc(terminalIds);
         }
         return inspections.stream().map(InspeccionFisicaResponse::from).toList();
     }

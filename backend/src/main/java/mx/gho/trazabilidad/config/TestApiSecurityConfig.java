@@ -1,5 +1,12 @@
 package mx.gho.trazabilidad.config;
 
+import mx.gho.trazabilidad.entity.Rol;
+import mx.gho.trazabilidad.entity.Terminal;
+import mx.gho.trazabilidad.entity.Usuario;
+import mx.gho.trazabilidad.repository.RolRepository;
+import mx.gho.trazabilidad.repository.TerminalRepository;
+import mx.gho.trazabilidad.repository.UsuarioRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalDefaultService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -38,7 +45,9 @@ public class TestApiSecurityConfig {
     SecurityContextRepository testSecurityContextRepository() { return new HttpSessionSecurityContextRepository(); }
 
     @Bean
-    SecurityFilterChain testSecurity(HttpSecurity http) throws Exception {
+        SecurityFilterChain testSecurity(HttpSecurity http, UsuarioRepository usuarioRepository,
+                RolRepository rolRepository, TerminalRepository terminalRepository,
+                TerminalDefaultService terminalDefaultService) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
                 .addFilterBefore(new OncePerRequestFilter() {
@@ -59,7 +68,7 @@ public class TestApiSecurityConfig {
                                     "Jefe", "ROLE_Jefe",
                                     "Gerente", "ROLE_Gerente"
                             ).get(requestedRole);
-                            if (role == null) role = "ROLE_Supervisor";
+                            if (role == null) role = "ROLE_Administrador";
                             List<SimpleGrantedAuthority> authorities = new ArrayList<>();
                             authorities.add(new SimpleGrantedAuthority(role));
                             if ("Jefe".equals(requestedRole)) {
@@ -72,6 +81,34 @@ public class TestApiSecurityConfig {
                             }
                             String username = request.getHeader("X-Test-User");
                             if (username == null || username.isBlank()) username = "test";
+                            if (!"ROLE_Administrador".equals(role)) {
+                                String roleName = role.substring("ROLE_".length());
+                                String testUsername = username;
+                                Rol accountRole = rolRepository.findByNombre(roleName).orElseGet(() -> {
+                                    Rol createdRole = new Rol();
+                                    createdRole.setNombre(roleName);
+                                    return rolRepository.save(createdRole);
+                                });
+                                Usuario account = usuarioRepository.findByUsername(testUsername).orElseGet(() -> {
+                                    Usuario createdUser = new Usuario();
+                                    createdUser.setUsername(testUsername);
+                                    createdUser.setNombre(testUsername);
+                                    createdUser.setPassword("test-only-password");
+                                    createdUser.setActivo(true);
+                                    createdUser.setFechaCreacion(java.time.LocalDateTime.now());
+                                    return createdUser;
+                                });
+                                account.setRol(accountRole);
+                                String requestedTerminal = request.getHeader("X-Test-Terminal");
+                                Terminal terminal = requestedTerminal != null && !requestedTerminal.isBlank()
+                                    ? terminalRepository.findFirstByNombreIgnoreCaseOrderByIdAsc(requestedTerminal)
+                                        .orElseGet(() -> createTestTerminal(requestedTerminal, terminalRepository))
+                                    : account.getTerminal() == null
+                                        ? terminalDefaultService.requireDefaultTerminal()
+                                        : account.getTerminal();
+                                account.setTerminal(terminal);
+                                usuarioRepository.saveAndFlush(account);
+                            }
                             SecurityContextHolder.getContext().setAuthentication(
                                     new UsernamePasswordAuthenticationToken(username,
                                             null, authorities));
@@ -80,5 +117,15 @@ public class TestApiSecurityConfig {
                     }
                 }, AnonymousAuthenticationFilter.class)
                 .build();
+    }
+
+    private static Terminal createTestTerminal(String name, TerminalRepository terminalRepository) {
+        Terminal terminal = new Terminal();
+        terminal.setNombre(name);
+        terminal.setUbicacion(name);
+        terminal.setEstado("Activa");
+        terminal.setActivo(true);
+        terminal.setFechaCreacion(java.time.LocalDateTime.now());
+        return terminalRepository.saveAndFlush(terminal);
     }
 }

@@ -50,7 +50,7 @@ function LoginPage() {
   }
 
   return (
-    <main className="login-page relative isolate grid min-h-screen min-w-0 place-items-center overflow-hidden px-3 py-6 text-stone-900 sm:px-6 sm:py-10">
+    <main className="login-page relative isolate flex min-h-screen w-screen min-w-0 items-center justify-center overflow-hidden px-3 py-6 text-stone-900 sm:px-6 sm:py-10">
       <div className="relative w-full min-w-0 max-w-6xl overflow-hidden rounded-[28px] border border-[#d9e3eb] bg-white shadow-[0_30px_90px_rgba(7,42,79,0.18)]">
         <header className="flex flex-col gap-4 bg-[#082f57] px-4 py-4 text-white sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           <div className="flex shrink-0 items-center gap-3">
@@ -80,7 +80,7 @@ function LoginPage() {
             <legend className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/65 lg:text-right">
               Perfil de acceso
             </legend>
-            <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1 lg:justify-end" role="radiogroup" aria-label="Perfil de la cuenta">
+            <div className="flex min-w-0 flex-wrap gap-1.5 lg:justify-end" role="radiogroup" aria-label="Perfil de la cuenta">
               {loginRoles.map((option) => (
                 <label key={option.value} className="relative shrink-0 cursor-pointer">
                   <input

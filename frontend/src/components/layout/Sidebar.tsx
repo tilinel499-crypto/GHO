@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { defaultRoleWorkspace, roleWorkspaces } from "../../config/roleWorkspace";
 
 type MenuGroupIcon = "home" | "work" | "assets" | "admin";
 
@@ -10,22 +11,7 @@ const menuGroups: Array<{
   items: Array<{ label: string; to: string; icon: string }>;
 }> = [
   {
-    title: "Control y reportes",
-    icon: "home",
-    items: [
-      { label: "Dashboard", to: "/dashboard", icon: "▦" },
-      { label: "Control corporativo", to: "/control-corporativo", icon: "◫" },
-      { label: "Inteligencia operativa", to: "/inteligencia-operativa", icon: "✳" },
-      { label: "Integridad de datos", to: "/integridad", icon: "✓" },
-      { label: "Operativos", to: "/reportes/operativos", icon: "▤" },
-      { label: "Ejecutivos", to: "/reportes/ejecutivos", icon: "▥" },
-      { label: "Técnicos", to: "/reportes/tecnicos", icon: "▧" },
-      { label: "Inventario semanal", to: "/reportes/semanales", icon: "▤" },
-      { label: "Exportaciones", to: "/reportes/exportaciones", icon: "↓" },
-    ],
-  },
-  {
-    title: "Operación",
+    title: "Trabajo diario",
     icon: "work",
     items: [
       { label: "Mi trabajo", to: "/campo", icon: "⌖" },
@@ -60,9 +46,17 @@ const menuGroups: Array<{
     ],
   },
   {
-    title: "Administración",
+    title: "Control y gestión",
     icon: "admin",
     items: [
+      { label: "Control corporativo", to: "/control-corporativo", icon: "◫" },
+      { label: "Inteligencia operativa", to: "/inteligencia-operativa", icon: "✳" },
+      { label: "Integridad de datos", to: "/integridad", icon: "✓" },
+      { label: "Operativos", to: "/reportes/operativos", icon: "▤" },
+      { label: "Ejecutivos", to: "/reportes/ejecutivos", icon: "▥" },
+      { label: "Técnicos", to: "/reportes/tecnicos", icon: "▧" },
+      { label: "Inventario semanal", to: "/reportes/semanales", icon: "▤" },
+      { label: "Exportaciones", to: "/reportes/exportaciones", icon: "↓" },
       { label: "Usuarios", to: "/usuarios", icon: "♙" },
       { label: "Roles", to: "/roles", icon: "◇" },
       { label: "SLA y escalamientos", to: "/sla", icon: "◷" },
@@ -125,16 +119,21 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
   const [manualExpansion, setManualExpansion] = useState<{ pathname: string; title: string | null } | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("gho-sidebar-collapsed") === "true");
   const compact = collapsed && !mobileOpen;
+  const workspace = roleWorkspaces[user?.rol ?? ""] ?? defaultRoleWorkspace;
   const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
   const activeGroup = ["/auxiliar", "/operacion-diaria", "/captura-rapida", "/captura-operacion", "/solicitudes-correccion"].some((path) => isPathActive(pathname, path))
-    ? "Operación"
+    ? "Trabajo diario"
     : ["/inventario", "/discos", "/favoritos", "/unidades", "/terminales", "/activos", "/grabadores", "/camaras", "/refacciones", "/proveedores", "/trazabilidad", "/movimientos"].some((path) => isPathActive(pathname, path))
       ? "Activos"
     : menuGroups.find((group) => group.items.some((item) => isPathActive(pathname, item.to)))?.title;
   const expandedGroup = manualExpansion?.pathname === pathname
     ? manualExpansion.title
-    : activeGroup ?? menuGroups[0].title;
+    : activeGroup;
   const allowedRoutes = user?.rol ? roleRoutes[user.rol] : undefined;
+  const homePath = user?.rol === "Auxiliar" ? "/auxiliar" : "/dashboard";
+  const quickActions = workspace.shortcuts
+    .filter((action) => !allowedRoutes || allowedRoutes.has(action.to))
+    .filter((action) => !action.to.startsWith("/auxiliar") || user?.rol === "Auxiliar");
   const visibleGroups = useMemo(() => menuGroups.map((group) => ({
     ...group,
     items: group.items
@@ -184,19 +183,27 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
         </button>
       </div>
 
+      <NavLink
+        to={homePath}
+        end
+        onClick={navigateFromSidebar}
+        title={compact ? "Inicio" : undefined}
+        aria-label={compact ? "Inicio" : undefined}
+        className={({ isActive }) => `nav-item mb-2 flex min-h-10 items-center rounded-xl px-2 text-[11px] font-semibold ${compact ? "mx-auto h-10 w-10 justify-center p-0" : "gap-2.5"} ${isActive ? "active" : ""}`}
+      >
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[0.045] text-slate-300" aria-hidden="true">⌂</span>
+        {!compact && <span>Inicio</span>}
+      </NavLink>
+
       <div className={`mb-3 grid gap-2 px-0.5 ${compact ? "grid-cols-1" : "grid-cols-3"}`}>
-        {[
-          { label: "Operación", to: "/operacion-diaria", icon: "⇄" },
-          { label: "Escáner QR", to: "/captura-rapida", icon: "⌗" },
-          { label: user?.rol === "Auxiliar" ? "Inspección" : "Mi trabajo", to: user?.rol === "Auxiliar" ? "/auxiliar/inspecciones" : "/campo", icon: "⌖" },
-        ].filter((action) => !allowedRoutes || allowedRoutes.has(action.to)).map((action) => (
+        {quickActions.map((action) => (
           <NavLink
             key={action.to}
             to={action.to}
             onClick={navigateFromSidebar}
             title={compact ? action.label : undefined}
             aria-label={compact ? action.label : undefined}
-            className={({ isActive }) => `flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-[10px] font-semibold transition ${compact ? "aspect-square" : ""} ${isActive ? "border-orange-200/30 bg-orange-500/80 text-white shadow-lg shadow-orange-950/20" : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/20 hover:bg-white/[0.09] hover:text-white"}`}
+            className={({ isActive }) => `flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-[10px] font-semibold transition ${compact ? "aspect-square" : ""} ${isActive ? "border-emerald-200/30 bg-emerald-500/20 text-emerald-100 shadow-lg shadow-emerald-950/20" : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-emerald-200/25 hover:bg-emerald-300/[0.08] hover:text-white"}`}
           >
             <span aria-hidden="true">{action.icon}</span>{!compact && <span className="truncate">{action.label}</span>}
           </NavLink>
@@ -210,7 +217,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
           <input
             type="search"
             className="w-full rounded-xl border border-white/10 bg-black/20 py-2.5 pl-9 pr-3 text-xs text-white outline-none placeholder:text-slate-500 focus:border-white/25 focus:ring-2 focus:ring-white/10"
-            placeholder="Buscar sección…"
+            placeholder="Busca una función…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -230,12 +237,23 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
                 aria-controls={groupId}
                 onClick={() => setManualExpansion({ pathname, title: isExpanded ? null : group.title })}
               >
-                <span className="flex items-center gap-2.5"><SectionIllustration icon={group.icon} /><span>{group.title}</span></span>
+                <span className="flex items-center gap-2.5"><SectionIllustration icon={group.icon} /><span>{group.title}</span>{activeGroup === group.title && !isExpanded && <span aria-label="Apartado actual" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}</span>
                 <svg className={`h-3.5 w-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="m3.5 6 4.5 4 4.5-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>}
-              {(compact || isExpanded) && <div id={groupId} className={compact ? "space-y-1 py-0.5" : "space-y-0.5 pb-2 pl-1"}>
+              {compact && <button
+                type="button"
+                title={group.title}
+                aria-label={group.title}
+                aria-expanded={isExpanded}
+                aria-controls={groupId}
+                className="mx-auto grid h-10 w-10 place-items-center rounded-xl text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+                onClick={() => setManualExpansion({ pathname, title: isExpanded ? null : group.title })}
+              >
+                <SectionIllustration icon={group.icon} />
+              </button>}
+              {isExpanded && <div id={groupId} className={compact ? "space-y-1 py-0.5" : "space-y-0.5 pb-2 pl-1"}>
                 {group.items.map((item) => (
                   <NavLink
                     key={item.to}

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { daySinceReview, REVIEW_REMINDER_AFTER_DAYS, wasReviewAttendedAfter } from "../../utils/reviewReminder";
 import { useOperations } from "../../context/OperationsContext";
 import { useAuth } from "../../context/AuthContext";
-import { fetchMentionNotifications, fetchQrReviewAttentions, fetchSlaEscalations, markMentionNotificationRead, type MentionNotification, type QrReviewAttention, type SlaEscalation } from "../../services/api";
+import { fetchMentionNotifications, fetchOperationalNotifications, fetchQrReviewAttentions, fetchSlaEscalations, markMentionNotificationRead, markOperationalNotificationRead, type MentionNotification, type OperationalNotification, type QrReviewAttention, type SlaEscalation } from "../../services/api";
 
 interface Notice {
   id: string;
@@ -58,18 +58,27 @@ function NotificationCenter() {
   const [readIdsState, setReadIdsState] = useState<string[]>(readIds);
   const [mentionNotifications, setMentionNotifications] = useState<MentionNotification[]>([]);
   const [mentionError, setMentionError] = useState("");
+  const [operationalNotifications, setOperationalNotifications] = useState<OperationalNotification[]>([]);
+  const [operationalError, setOperationalError] = useState("");
+  const [markReadError, setMarkReadError] = useState("");
+  const [toastNotification, setToastNotification] = useState<OperationalNotification | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const [qrAttentions, setQrAttentions] = useState<QrReviewAttention[]>([]);
   const [qrAttentionError, setQrAttentionError] = useState("");
   const [qrAttentionLoading, setQrAttentionLoading] = useState(true);
   const [slaEscalations, setSlaEscalations] = useState<SlaEscalation[]>([]);
   const [slaError, setSlaError] = useState("");
   const canViewSla = user?.rol === "Administrador" || user?.rol === "Supervisor";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const notices = useMemo<Notice[]>(() => {
-    const inSevenDays = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const inSevenDays = new Date(now.getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
     const diskNotices = data.discos.flatMap((disk) => {
       const items: Notice[] = [];
-      const elapsedDays = daySinceReview(disk.ultimaRevision, new Date());
+      const elapsedDays = daySinceReview(disk.ultimaRevision, now);
       const lastAttention = qrAttentions.find((attention) => String(attention.discoId) === disk.id);
       const attendedAfterReview = Boolean(
         lastAttention && wasReviewAttendedAfter(disk.ultimaRevision, lastAttention.fechaAtencion),
@@ -108,12 +117,18 @@ function NotificationCenter() {
     const workNotices = data.ordenesTrabajo.filter((order) => order.estado !== "Finalizada" && order.vencimiento && order.vencimiento <= inSevenDays).map((order) => ({ id: `order:${order.id}`, category: "ordenes" as const, title: `${order.vencimiento! < today ? "Orden vencida" : "Orden próxima"} · ${order.id}`, detail: `${order.titulo} · ${order.responsable}.`, date: order.vencimiento!, severity: order.prioridad === "Critica" || order.vencimiento! < today ? "critical" as const : "warning" as const, to: "/ordenes" }));
     const slaNotices = canViewSla ? slaEscalations.map((escalation) => ({ id: `sla:${escalation.id}`, category: "sla" as const, title: `Escalamiento SLA · ${escalation.entidadTipo === "INCIDENCIA" ? "incidencia" : "orden"} ${escalation.entidadId}`, detail: `${escalation.fase === "RESPUESTA" ? "Sin primera respuesta" : "Sin resolver"} · ${escalation.responsable} · ${escalation.terminal}.`, date: escalation.fechaEscalamiento.slice(0, 10), severity: "critical" as const, to: "/sla" })) : [];
     return [...diskNotices, ...incidentNotices, ...workNotices, ...slaNotices].filter((notice) => preferences[notice.category]).sort((first, second) => second.date.localeCompare(first.date));
-  }, [canViewSla, data, preferences, qrAttentionLoading, qrAttentions, slaEscalations, today]);
+  }, [canViewSla, data, now, preferences, qrAttentionLoading, qrAttentions, slaEscalations, today]);
   const unreadCount = notices.filter((notice) => !readIdsState.includes(notice.id)).length
-    + mentionNotifications.filter((notice) => !notice.leida).length;
+    + mentionNotifications.filter((notice) => !notice.leida).length
+    + operationalNotifications.filter((notice) => !notice.leida).length;
   const visibleMentions = notificationView === "unread"
     ? mentionNotifications.filter((notice) => !notice.leida)
     : mentionNotifications;
+  const visibleOperationalNotifications = notificationView === "mentions"
+    ? []
+    : notificationView === "unread"
+      ? operationalNotifications.filter((notice) => !notice.leida)
+      : operationalNotifications;
   const visibleNotices = notificationView === "mentions"
     ? []
     : notificationView === "unread"
@@ -137,6 +152,29 @@ function NotificationCenter() {
     const timer = window.setInterval(() => { void refreshMentions(); }, 30_000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    let initialized = false;
+    let previousIds = new Set<number>();
+    async function refreshOperationalNotifications() {
+      try {
+        const loaded = await fetchOperationalNotifications();
+        if (!active) return;
+        const incoming = loaded.find((notification) => !notification.leida && !previousIds.has(notification.id));
+        if (initialized && incoming) setToastNotification(incoming);
+        previousIds = new Set(loaded.map((notification) => notification.id));
+        initialized = true;
+        setOperationalNotifications(loaded);
+        setOperationalError("");
+      } catch (loadError) {
+        if (active) setOperationalError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los avisos operativos.");
+      }
+    }
+    void refreshOperationalNotifications();
+    const timer = window.setInterval(() => { void refreshOperationalNotifications(); }, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.username]);
 
   useEffect(() => {
     let active = true;
@@ -202,11 +240,17 @@ function NotificationCenter() {
   async function markAllRead() {
     setReadIdsState((current) => Array.from(new Set([...current, ...notices.map((notice) => notice.id)])));
     try {
-      await Promise.all(mentionNotifications.filter((notice) => !notice.leida).map((notice) => markMentionNotificationRead(notice.id)));
+      await Promise.all([
+        ...mentionNotifications.filter((notice) => !notice.leida).map((notice) => markMentionNotificationRead(notice.id)),
+        ...operationalNotifications.filter((notice) => !notice.leida).map((notice) => markOperationalNotificationRead(notice.id)),
+      ]);
       setMentionNotifications((current) => current.map((notice) => ({ ...notice, leida: true })));
+      setOperationalNotifications((current) => current.map((notice) => ({ ...notice, leida: true })));
       setMentionError("");
+      setOperationalError("");
+      setMarkReadError("");
     } catch (markError) {
-      setMentionError(markError instanceof Error ? markError.message : "No se pudieron marcar las menciones como leídas.");
+      setMarkReadError(markError instanceof Error ? markError.message : "No se pudieron marcar las notificaciones como leídas.");
     }
   }
 
@@ -217,6 +261,20 @@ function NotificationCenter() {
     } catch (markError) {
       setMentionError(markError instanceof Error ? markError.message : "No se pudo marcar la mención como leída.");
     }
+  }
+
+  async function markOperationalRead(id: number) {
+    try {
+      await markOperationalNotificationRead(id);
+      setOperationalNotifications((current) => current.map((notice) => notice.id === id ? { ...notice, leida: true } : notice));
+      setOperationalError("");
+    } catch (markError) {
+      setOperationalError(markError instanceof Error ? markError.message : "No se pudo marcar el aviso operativo como leído.");
+    }
+  }
+
+  function operationalTarget(notification: OperationalNotification) {
+    return user?.rol === "Jefe" ? `/discos?disk=${encodeURIComponent(String(notification.discoId))}` : "/";
   }
 
   function mentionTarget(notification: MentionNotification) {
@@ -233,13 +291,25 @@ function NotificationCenter() {
   }
 
   return <div className="relative">
+    {toastNotification && <div className="notification-toast fixed right-4 top-[86px] z-[60] w-[min(23rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-xl" role="status" aria-live="polite" aria-atomic="true">
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-300" aria-hidden="true">✓</span>
+        <div className="min-w-0 flex-1">
+          <strong className="block text-sm">Nuevo disco registrado</strong>
+          <p className="mt-1 text-xs">{toastNotification.clave} · {toastNotification.terminal}</p>
+          <p className="mt-0.5 text-[11px] opacity-75">Registrado por {toastNotification.autor}</p>
+          <Link to={operationalTarget(toastNotification)} onClick={() => { void markOperationalRead(toastNotification.id); setToastNotification(null); }} className="mt-3 inline-flex text-xs font-bold underline underline-offset-2">Ver aviso</Link>
+        </div>
+        <button type="button" className="rounded-lg px-2 py-1 text-xs" aria-label="Cerrar aviso de disco registrado" onClick={() => setToastNotification(null)}>×</button>
+      </div>
+    </div>}
     <button type="button" className="relative grid h-10 w-10 place-items-center rounded-full border border-stone-900/10 bg-white/75 text-stone-700 transition hover:border-orange-300 hover:bg-orange-50" aria-label={`Notificaciones, ${unreadCount} sin leer`} aria-expanded={isOpen} onClick={() => setIsOpen((open) => !open)}>
       <span aria-hidden="true">♧</span>{unreadCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
     </button>
     {isOpen && <>
       <button type="button" className="fixed inset-0 z-30 cursor-default" aria-label="Cerrar notificaciones" onClick={() => setIsOpen(false)} />
       <section className="notification-popover dashboard-panel absolute right-0 top-12 z-40 w-[min(24rem,calc(100vw-2rem))] overflow-hidden text-slate-100" aria-label="Centro de notificaciones">
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><h2 className="text-sm font-bold">Centro de notificaciones</h2><p className="mt-0.5 text-[10px] text-slate-400">Avisos locales y menciones recibidas</p></div><div className="flex gap-3"><button type="button" aria-expanded={showPreferences} className="text-[10px] font-semibold text-cyan-200" onClick={() => setShowPreferences((shown) => !shown)}>Preferencias</button><button type="button" className="text-[10px] font-semibold text-cyan-200 disabled:text-slate-600" disabled={!unreadCount} onClick={() => void markAllRead()}>Marcar leídas</button></div></div>
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><h2 className="text-sm font-bold">Centro de notificaciones</h2><p className="mt-0.5 text-[10px] text-slate-400">Avisos del sistema y menciones recibidas</p></div><div className="flex gap-3"><button type="button" aria-expanded={showPreferences} className="text-[10px] font-semibold text-cyan-200" onClick={() => setShowPreferences((shown) => !shown)}>Preferencias</button><button type="button" className="text-[10px] font-semibold text-cyan-200 disabled:text-slate-600" disabled={!unreadCount} onClick={() => void markAllRead()}>Marcar leídas</button></div></div>
         <div className="flex gap-1 border-b border-white/10 px-3 py-2" role="tablist" aria-label="Filtro de notificaciones">
           {([
             ["all", "Todas"],
@@ -256,6 +326,8 @@ function NotificationCenter() {
         </div>
         {showPreferences && <fieldset className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs"><legend className="sr-only">Preferencias de notificaciones</legend>{([["salud", "Salud crítica"], ["revisiones", "Revisiones"], ["garantias", "Garantías"], ["incidencias", "Incidencias"], ["ordenes", "Órdenes"], ["sla", "Escalamientos SLA"]] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={preferences[key]} onChange={(event) => setPreferences((current) => ({ ...current, [key]: event.target.checked }))} />{label}</label>)}</fieldset>}
         {mentionError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{mentionError}</p>}
+        {operationalError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{operationalError}</p>}
+        {markReadError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{markReadError}</p>}
         {qrAttentionError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudo verificar si las revisiones fueron atendidas: {qrAttentionError}</p>}
         {slaError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudieron actualizar los escalamientos SLA: {slaError}</p>}
         <div className="max-h-[65vh] overflow-y-auto">
@@ -264,11 +336,16 @@ function NotificationCenter() {
             <p className="mt-1 text-[11px] text-slate-300">{notice.resumen}</p>
             <time className="mt-1 block text-[10px] text-slate-500">{new Date(notice.fecha).toLocaleString("es-MX")}</time>
           </Link>)}
+          {visibleOperationalNotifications.map((notice) => <Link key={`operational:${notice.id}`} to={operationalTarget(notice)} onClick={() => { void markOperationalRead(notice.id); setToastNotification(null); setIsOpen(false); }} className={`notification-item flex gap-3 border-b border-white/5 px-4 py-3 ${notice.leida ? "opacity-60" : ""}`}>
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-300" />
+            <span className="min-w-0 flex-1"><strong className="block text-xs text-slate-100">Nuevo disco registrado · {notice.clave}</strong><span className="mt-1 block text-[10px] leading-4 text-slate-400">{notice.terminal} · Registrado por {notice.autor}</span><time className="mt-1 block text-[9px] text-slate-500">{new Date(notice.fecha).toLocaleString("es-MX")}</time></span>
+            {!notice.leida && <span className="mt-1 text-[9px] font-bold uppercase text-emerald-200">Nuevo</span>}
+          </Link>)}
           {visibleNotices.length ? visibleNotices.map((notice) => {
           const isRead = readIdsState.includes(notice.id);
           const dot = notice.severity === "critical" ? "bg-rose-400" : notice.severity === "warning" ? "bg-amber-300" : "bg-cyan-300";
           return <Link key={notice.id} to={notice.to} onClick={() => { markRead(notice.id); setIsOpen(false); }} className={`notification-item flex gap-3 border-b border-white/5 px-4 py-3 last:border-0 ${isRead ? "opacity-60" : ""}`}><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} /><span className="min-w-0 flex-1"><strong className="block text-xs text-slate-100">{notice.title}</strong><span className="mt-1 block text-[10px] leading-4 text-slate-400">{notice.detail}</span><span className="mt-1 block text-[9px] text-slate-500">{notice.date}</span></span>{!isRead && <span className="mt-1 text-[9px] font-bold uppercase text-cyan-200">Nuevo</span>}</Link>;
-          }) : !visibleMentions.length && <div className="px-5 py-10 text-center"><span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-emerald-400/10 text-emerald-200">✓</span><p className="mt-3 text-sm font-semibold">{notificationView === "unread" ? "Sin pendientes" : "Todo tranquilo"}</p><p className="mt-1 text-xs text-slate-400">{notificationView === "unread" ? "No tienes avisos ni menciones sin leer." : "No hay avisos en esta categoría."}</p></div>}
+          }) : !visibleMentions.length && !visibleOperationalNotifications.length && <div className="px-5 py-10 text-center"><span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-emerald-400/10 text-emerald-200">✓</span><p className="mt-3 text-sm font-semibold">{notificationView === "unread" ? "Sin pendientes" : "Todo tranquilo"}</p><p className="mt-1 text-xs text-slate-400">{notificationView === "unread" ? "No tienes avisos ni menciones sin leer." : "No hay avisos en esta categoría."}</p></div>}
         </div>
       </section>
     </>}

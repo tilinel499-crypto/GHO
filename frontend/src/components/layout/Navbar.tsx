@@ -8,7 +8,7 @@ function Navbar({ onToggleMenu }: { onToggleMenu: () => void }) {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const canUseGlobalSearch = user?.rol !== "Auxiliar" && user?.rol !== "Coordinador";
-  const canUseNotifications = canUseGlobalSearch && user?.rol !== "Gerente";
+  const canUseNotifications = canUseGlobalSearch;
   const [signingOut, setSigningOut] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => new Date());
   const greeting = getGreeting(currentTime.getHours());

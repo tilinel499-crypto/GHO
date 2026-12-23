@@ -1,0 +1,455 @@
+@startuml
+title Figura 3.8.1 - Integracion navegador, API y PostgreSQL
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Usuario" as User
+
+package "Cliente web" as Client {
+  component "Navegador" as Browser
+  component "React y TypeScript" as React
+  component "Servicios HTTP" as HttpClient
+  Browser --> React : presenta la aplicacion
+  React --> HttpClient : envia y recibe datos
+}
+
+package "Backend Spring Boot" as Backend {
+  component "API REST y JSON" as Api
+  component "Spring Security" as Security
+  component "Controladores" as Controllers
+  component "Servicios de aplicacion" as Services
+  component "Spring Data JPA" as Jpa
+  component "Entidades JPA" as Entities
+  Api --> Security : filtra solicitudes
+  Security --> Controllers : autentica y autoriza
+  Controllers --> Services : delega operaciones
+  Services --> Jpa : consulta y persiste
+  Jpa --> Entities : mapea objetos
+}
+
+database "PostgreSQL" as Postgres
+component "Directorio de evidencias" as EvidenceFiles
+
+User --> Browser : interactua
+HttpClient --> Api : HTTP, JSON, sesion y CSRF
+Api --> HttpClient : respuesta JSON y estado HTTP
+Jpa --> Postgres : SQL
+Services --> EvidenceFiles : guarda archivos de evidencia
+
+note bottom of EvidenceFiles
+  Los binarios se guardan en el sistema de archivos.
+  Los metadatos de evidencia se guardan en PostgreSQL.
+end note
+@enduml
+
+@startuml
+title Figura 3.8.2 - Autenticacion, sesion, CSRF y autorizacion
+autonumber
+
+actor "Usuario" as User
+boundary "Frontend y cliente HTTP" as Client
+control "API REST" as Api
+control "SecurityFilterChain" as Security
+control "AutenticacionController" as AuthController
+control "AuthenticationManager" as AuthManager
+control "UsuarioUserDetailsService" as UserDetails
+database "UsuarioRepository" as UserRepository
+control "Endpoint protegido" as ProtectedEndpoint
+
+User -> Client : abre la pantalla de acceso
+Client -> Api : GET /api/auth/csrf
+Api -> Security : solicita token CSRF
+Security -> AuthController : permite la ruta publica
+AuthController --> Client : token y cookie XSRF-TOKEN
+Client -> Client : conserva cookie y prepara encabezado CSRF
+
+User -> Client : captura usuario, contrasena y perfil
+Client -> Api : POST /api/auth/login con cookie y X-XSRF-TOKEN
+Api -> Security : valida CSRF
+Security -> AuthController : permite inicio de sesion
+AuthController -> AuthManager : autentica credenciales
+AuthManager -> UserDetails : carga identidad y authorities
+UserDetails -> UserRepository : busca usuario activo y su rol
+UserRepository --> UserDetails : datos de cuenta y rol
+UserDetails --> AuthManager : principal autenticable
+AuthManager --> AuthController : resultado de autenticacion
+
+alt Credenciales o perfil seleccionado incorrectos
+  AuthController --> Api : error HTTP 401
+  Api --> Client : respuesta de acceso rechazado
+  Client --> User : muestra error de inicio de sesion
+else Credenciales y perfil correctos
+  AuthController -> AuthController : cambia ID de sesion y guarda SecurityContext
+  AuthController --> Api : usuario autenticado
+  Api --> Client : respuesta y cookie de sesion
+  Client --> User : permite entrar a la aplicacion
+  User -> Client : solicita una operacion protegida
+  Client -> Api : POST con cookie de sesion y token CSRF
+  Api -> Security : valida sesion, CSRF, rol y alcance
+  alt Sin sesion, CSRF o permiso valido
+    Security --> Api : rechaza con HTTP 401 o 403
+    Api --> Client : respuesta de acceso denegado
+    Client --> User : informa que la accion no fue autorizada
+  else Solicitud autorizada
+    Security -> ProtectedEndpoint : enruta solicitud permitida
+    ProtectedEndpoint --> Api : resultado de la operacion
+    Api --> Client : respuesta JSON
+    Client --> User : presenta el resultado
+  end
+end
+@enduml
+
+@startuml
+title Figura 3.8.3 - Perfiles y capacidades representativas
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Administrador" as Admin
+actor "Supervisor" as Supervisor
+actor "Tecnico" as Technician
+actor "Consulta" as Reader
+actor "Auxiliar" as Auxiliary
+actor "Coordinador" as Coordinator
+actor "Jefe" as Chief
+actor "Gerente" as Manager
+
+rectangle "API GHO - capacidades de referencia" {
+  usecase "Consultar registros permitidos" as ReadRecords
+  usecase "Registrar operacion diaria D1/D2" as DailyOperation
+  usecase "Registrar revision tecnica" as Review
+  usecase "Registrar intervencion tecnica" as Intervention
+  usecase "Registrar incidencia" as Incident
+  usecase "Crear usuarios dentro del alcance" as Users
+}
+
+Admin --> ReadRecords
+Admin --> DailyOperation
+Admin --> Review
+Admin --> Intervention
+Admin --> Incident
+Admin --> Users
+
+Supervisor --> ReadRecords
+Supervisor --> DailyOperation
+Supervisor --> Review
+Supervisor --> Incident
+
+Technician --> ReadRecords
+Technician --> DailyOperation
+Technician --> Review
+Technician --> Intervention
+Technician --> Incident
+
+Reader --> ReadRecords
+Auxiliary --> ReadRecords
+Auxiliary --> DailyOperation
+
+Coordinator --> ReadRecords
+Coordinator --> DailyOperation
+Coordinator --> Users
+
+Chief --> ReadRecords
+Chief --> DailyOperation
+Chief --> Review
+Chief --> Intervention
+Chief --> Incident
+Chief --> Users
+
+Manager --> ReadRecords
+
+note bottom of Coordinator
+  Coordinador puede crear cuentas Tecnico o Auxiliar solo
+  para su terminal asignada.
+end note
+
+note bottom of Chief
+  Jefe recibe las autoridades de Supervisor y Tecnico.
+  Puede crear cuentas Tecnico o Auxiliar en sus terminales
+  a cargo.
+end note
+
+note bottom of Manager
+  Gerente recibe ROLE_Consulta y solo puede hacer GET
+  o cerrar sesion en el filtro HTTP.
+end note
+
+note right of ReadRecords
+  La lectura depende de endpoint y terminal.
+  La figura resume capacidades y no sustituye @PreAuthorize
+  ni las reglas de alcance del backend.
+end note
+@enduml
+
+@startuml
+title Figura 3.8.4 - Secuencia de operacion diaria D1/D2
+autonumber
+
+actor "Tecnico autorizado" as User
+boundary "Pantalla React" as Frontend
+control "Cliente HTTP" as HttpClient
+control "SecurityFilterChain" as Security
+control "OperacionDiariaTecnicaController" as Controller
+control "OperacionDiariaTecnicaServiceImpl" as Service
+database "Repositorios JPA" as Repositories
+database "PostgreSQL" as Database
+
+User -> Frontend : elige unidad, bandeja, posicion y discos
+Frontend -> Frontend : valida campos y seleccion local
+User -> Frontend : confirma registro
+Frontend -> HttpClient : crea DTO de operacion
+HttpClient -> Security : POST /api/operaciones-diarias con sesion y CSRF
+Security -> Controller : autentica, valida permiso y enruta
+Controller -> Controller : valida DTO con @Valid y rol
+Controller -> Service : create(request, usuario, alcance)
+Service -> Repositories : bloquea unidad y discos
+Repositories -> Database : consulta y bloquea filas necesarias
+Database --> Repositories : estado actual
+Repositories --> Service : unidad, discos, bandeja y asignacion
+
+alt Unidad, disco, asignacion o terminal no validos
+  Service --> Controller : lanza error de negocio
+  Controller --> HttpClient : HTTP 400, 403, 404 o 409
+  HttpClient --> Frontend : error de la solicitud
+  Frontend --> User : muestra rechazo, sin confirmar el guardado
+else Validaciones correctas
+  Service -> Repositories : guarda operacion diaria
+  Service -> Repositories : actualiza asignacion y ubicaciones
+  Service -> Repositories : guarda eventos operativos
+  Repositories -> Database : confirma cambios en transaccion
+  Database --> Repositories : commit
+  Repositories --> Service : operacion persistida
+  Service --> Controller : OperacionDiariaTecnicaResponse
+  Controller --> HttpClient : HTTP 201 Created y JSON
+  HttpClient --> Frontend : respuesta confirmada
+  Frontend -> Frontend : actualiza inventario e historial
+  Frontend --> User : muestra confirmacion
+end
+@enduml
+
+@startuml
+title Figura 3.8.5 - Revision tecnica con idempotencia y seguimiento
+autonumber
+
+actor "Tecnico autorizado" as User
+boundary "ReviewCapturePage" as Frontend
+control "Cliente HTTP" as HttpClient
+control "RevisionController" as Controller
+control "RevisionServiceImpl" as Service
+database "RevisionRepository" as RevisionRepository
+database "DiscoRepository" as DiskRepository
+control "IncidenciaService" as IncidentService
+control "OrdenTrabajoService" as WorkOrderService
+database "PostgreSQL" as Database
+
+User -> Frontend : captura lecturas anteriores y nuevas
+Frontend -> Frontend : genera solicitudId y valida politica/SMART
+User -> Frontend : guarda la revision
+Frontend -> HttpClient : envia revision con solicitudId estable
+HttpClient -> Controller : POST /api/revisiones con sesion y CSRF
+Controller -> Controller : valida rol y acceso al disco
+Controller -> Service : create(request, usuario autenticado)
+Service -> Service : calcula hash de datos y usuario
+Service -> RevisionRepository : busca solicitudId existente
+
+alt Solicitud existente con misma huella
+  RevisionRepository --> Service : revision ya creada
+  Service --> Controller : devuelve revision e IDs previos
+  Controller --> HttpClient : HTTP 201 y respuesta existente
+  HttpClient --> Frontend : mismo resultado sin crear duplicados
+else Solicitud existente con datos distintos
+  RevisionRepository --> Service : solicitudId ya utilizado
+  Service --> Controller : conflicto HTTP 409
+  Controller --> HttpClient : rechazo por reutilizar clave
+  HttpClient --> Frontend : informa conflicto
+else Solicitud nueva
+  Service -> DiskRepository : bloquea disco y relee solicitudId
+  DiskRepository -> Database : busca disco con bloqueo
+  Database --> DiskRepository : lecturas actuales del disco
+  DiskRepository --> Service : disco activo
+  Service -> RevisionRepository : persiste revision y huella
+  Service -> DiskRepository : actualiza mediciones y proximas fechas
+  alt Resultado conforme
+    Service -> Database : guarda revision, disco y evento operativo
+  else Resultado con hallazgos
+    Service -> IncidentService : crea incidencia desde la revision
+    IncidentService -> Database : persiste incidencia
+    Service -> WorkOrderService : crea orden vinculada a incidencia
+    WorkOrderService -> Database : persiste orden y evento
+    Service -> Database : guarda IDs de seguimiento y evento de revision
+  end
+  Database --> Service : commit transaccional
+  Service --> Controller : respuesta con IDs de seguimiento
+  Controller --> HttpClient : HTTP 201 Created y JSON
+  HttpClient --> Frontend : revision guardada
+  Frontend -> Frontend : refresca disco, historial e incidencias
+  Frontend --> User : confirma registro y seguimiento
+end
+
+note over Service
+  Repetir la misma solicitudId con el mismo contenido devuelve
+  el registro existente; contenido distinto produce conflicto.
+end note
+@enduml
+
+@startuml
+title Figura 3.8.6 - Intervencion offline, cola local y reintento
+autonumber
+
+actor "Tecnico" as User
+boundary "TechnicalInterventionsPage" as Frontend
+database "localStorage del navegador" as LocalQueue
+control "Cliente HTTP" as HttpClient
+control "IntervencionTecnicaController" as Controller
+control "IntervencionTecnicaServiceImpl" as Service
+database "IntervencionTecnicaRepository" as Repository
+database "PostgreSQL" as Database
+
+User -> Frontend : completa y guarda intervencion
+Frontend -> Frontend : crea claveSincronizacion unica
+Frontend -> HttpClient : intenta POST /api/intervenciones
+HttpClient -> Controller : envia intervencion con sesion y CSRF
+
+alt Solicitud no llega o falla
+  HttpClient --> Frontend : error de solicitud
+  Frontend -> LocalQueue : conserva payload, hora y clave
+  Frontend --> User : indica que queda pendiente en este navegador
+  loop Cada 10 segundos mientras existan pendientes
+    Frontend -> LocalQueue : lee cola pendiente
+    LocalQueue --> Frontend : payload con la misma clave
+    Frontend -> HttpClient : reintenta POST sin regenerar clave
+    HttpClient -> Controller : envia el mismo payload
+    Controller -> Service : valida unidad, terminal y solicitud
+    Service -> Repository : busca claveSincronizacion
+    alt Clave ya registrada por un intento anterior
+      Repository --> Service : intervencion previa
+      Service --> Controller : devuelve registro existente
+    else Clave nueva
+      Service -> Repository : persiste intervencion y evento
+      Repository -> Database : guarda con clave unica
+      Database --> Repository : commit
+      Repository --> Service : intervencion creada
+      Service --> Controller : respuesta creada
+    end
+    alt Respuesta exitosa
+      Controller --> HttpClient : respuesta de intervencion
+      HttpClient --> Frontend : sincronizacion confirmada
+      Frontend -> LocalQueue : elimina elemento sincronizado
+    else Nuevo error
+      HttpClient --> Frontend : error de sincronizacion
+      Frontend -> LocalQueue : mantiene elemento pendiente
+    end
+  end
+else Respuesta exitosa inmediata
+  Controller -> Service : valida y crea intervencion
+  Service -> Repository : persiste con claveSincronizacion
+  Repository -> Database : guarda registro y evento
+  Database --> Repository : commit
+  Repository --> Service : registro persistido
+  Service --> Controller : intervencion creada
+  Controller --> HttpClient : HTTP 201 Created
+  HttpClient --> Frontend : respuesta confirmada
+end
+@enduml
+
+@startuml
+title Figura 3.8.7 - Revision, incidencia y orden de trabajo
+autonumber
+
+actor "Tecnico" as User
+boundary "Frontend" as Frontend
+control "Cliente HTTP" as HttpClient
+control "RevisionController" as ReviewController
+control "RevisionServiceImpl" as ReviewService
+control "IncidenciaServiceImpl" as IncidentService
+control "OrdenTrabajoServiceImpl" as WorkOrderService
+database "Repositorios JPA" as Repositories
+database "PostgreSQL" as Database
+
+User -> Frontend : registra revision de disco
+Frontend -> HttpClient : envia captura con solicitudId
+HttpClient -> ReviewController : POST /api/revisiones con sesion y CSRF
+ReviewController -> ReviewService : valida rol, disco y terminal
+ReviewService -> Repositories : persiste revision y lecturas actualizadas
+Repositories -> Database : guarda revision y actualiza disco
+
+alt Revision conforme
+  Database --> ReviewService : revision persistida
+  ReviewService --> ReviewController : revision sin seguimiento adicional
+  ReviewController --> HttpClient : HTTP 201 y respuesta JSON
+  HttpClient --> Frontend : revision sin seguimiento adicional
+  Frontend --> User : muestra revision guardada
+else Revision con hallazgos
+  ReviewService -> IncidentService : createFromReview(disco, hallazgo, prioridad)
+  IncidentService -> Repositories : guarda incidencia Abierto
+  Repositories -> Database : persiste incidencia
+  Database --> Repositories : incidencia creada
+  Repositories --> IncidentService : incidenciaId
+  IncidentService --> ReviewService : incidencia creada sin orden automatica
+  ReviewService -> WorkOrderService : crea orden vinculada a incidenciaId
+  WorkOrderService -> Repositories : guarda orden Pendiente
+  Repositories -> Database : persiste orden y evento
+  Database --> Repositories : orden creada
+  Repositories --> WorkOrderService : ordenId
+  WorkOrderService --> ReviewService : orden vinculada
+  ReviewService -> Repositories : enlaza IDs a revision y guarda evento
+  Repositories -> Database : confirma transaccion
+  Database --> ReviewService : commit
+  ReviewService --> ReviewController : revision, incidenciaId y ordenId
+  ReviewController --> HttpClient : HTTP 201 y respuesta JSON
+  HttpClient --> Frontend : revision, incidenciaId y ordenId
+  Frontend --> User : muestra los identificadores de seguimiento
+end
+
+note over User,Database
+  Registrar una intervencion no crea por si solo una incidencia
+  ni una orden. El tecnico puede registrar una incidencia aparte;
+  solo una incidencia critica creada por la ruta normal genera
+  automaticamente una orden. La revision con hallazgos crea una
+  orden explicita enlazada, incluso si su prioridad no es critica.
+end note
+@enduml
+
+@startuml
+title Figura 3.8.8 - Flujo de evidencia, archivo y metadatos
+autonumber
+
+actor "Usuario autorizado" as User
+boundary "AssetPhotoGallery" as Frontend
+control "Cliente HTTP" as HttpClient
+control "EvidenciaController" as Controller
+control "EvidenciaServiceImpl" as Service
+component "Directorio del servidor" as FileStore
+database "ArchivoEvidenciaRepository" as Repository
+database "EventoOperativoRepository" as EventRepository
+database "PostgreSQL" as Database
+
+User -> Frontend : selecciona archivo para un registro
+Frontend -> Frontend : comprime imagen cuando aplica
+Frontend -> HttpClient : construye multipart con tipo, id y archivo
+HttpClient -> Controller : POST /api/evidencias
+Controller -> Controller : valida rol y acceso al registro objetivo
+Controller -> Service : save(tipo, id, archivo, usuario)
+Service -> Service : valida tamano y contenido permitido
+Service -> FileStore : escribe archivo con nombre interno UUID
+FileStore --> Service : archivo guardado
+Service -> Repository : guarda metadatos y referencia al archivo
+Repository -> Database : INSERT metadatos de evidencia
+Database --> Repository : metadatos persistidos
+Repository --> Service : evidencia guardada
+Service --> Controller : metadatos de respuesta
+Controller -> EventRepository : registra evento de evidencia adjuntada
+EventRepository -> Database : guarda auditoria
+Controller --> HttpClient : HTTP 201 Created y JSON
+HttpClient --> Frontend : muestra evidencia en galeria
+Frontend --> User : confirma adjunto
+
+note over Service,Database
+  Archivo y PostgreSQL no forman una transaccion distribuida.
+  Si repository.save lanza error, se intenta borrar el archivo;
+  errores al confirmar la transaccion pueden requerir conciliacion.
+  Ambos almacenamientos deben respaldarse por separado.
+end note
+@enduml

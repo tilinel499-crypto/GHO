@@ -37,6 +37,7 @@ import mx.gho.trazabilidad.service.DiscoService;
 import mx.gho.trazabilidad.service.IdentificadorDiscoService;
 import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import mx.gho.trazabilidad.serviceImpl.TerminalDefaultService;
+import mx.gho.trazabilidad.serviceImpl.NotificacionOperativaService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -94,6 +95,7 @@ public class DiscoController {
 	private final ObjectMapper objectMapper;
 	private final TerminalAccessService terminalAccessService;
 	private final TerminalDefaultService terminalDefaultService;
+	private final NotificacionOperativaService notificationService;
 
 	public DiscoController(DiscoService discoService, IdentificadorDiscoService identificadorService,
 			EventoOperativoRepository eventoRepository,
@@ -101,7 +103,8 @@ public class DiscoController {
 			ReservaInventarioRepository reservationRepository,
 			VersionDiscoRepository versionRepository, IdentificadorDiscoRepository identificadorRepository,
 			ValidacionIdentificadorDiscoRepository validacionRepository, ObjectMapper objectMapper,
-			TerminalAccessService terminalAccessService, TerminalDefaultService terminalDefaultService) {
+			TerminalAccessService terminalAccessService, TerminalDefaultService terminalDefaultService,
+			NotificacionOperativaService notificationService) {
 		this.discoService = discoService;
 		this.identificadorService = identificadorService;
 		this.eventoRepository = eventoRepository;
@@ -114,6 +117,7 @@ public class DiscoController {
 		this.objectMapper = objectMapper;
 		this.terminalAccessService = terminalAccessService;
 		this.terminalDefaultService = terminalDefaultService;
+		this.notificationService = notificationService;
 	}
 
 	@GetMapping
@@ -966,7 +970,12 @@ public class DiscoController {
 		event.setValorNuevo(after);
 		event.setNota(note);
 		event.setFecha(LocalDateTime.now());
-		eventoRepository.save(event);
+		EventoOperativo savedEvent = eventoRepository.save(event);
+		if ("DISCO_REGISTRADO".equals(action) || "DISCO_REGISTRADO_RAPIDO".equals(action)) {
+			Disco disk = discoRepository.findById(diskId)
+					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
+			notificationService.notifyDiskRegistered(disk, savedEvent.getId(), username);
+		}
 	}
 
 	private String diskSummary(Disco disk) {

@@ -96,14 +96,9 @@ El directorio de evidencias y la base de datos deben incluirse en el plan de res
 
 ## 3.8.7 Diagramas recomendados
 
-Se recomienda incluir:
+El detalle, los pies de figura y las fuentes de las ilustraciones 3.8.1 a 3.8.9 estan en [diagramas-integracion-3-8.md](./diagramas-integracion-3-8.md); los diagramas PlantUML editables estan en [diagramas-integracion-3-8.puml](./diagramas-integracion-3-8.puml). La Figura 3.8.9 requiere una captura real posterior a una prueba manual; no debe sustituirse con una imagen ilustrativa.
 
-1. Figura 3.8.1: arquitectura cliente-servidor entre navegador, React, Spring Boot y PostgreSQL.
-2. Figura 3.8.2: diagrama de secuencia del intercambio D1/D2.
-3. Figura 3.8.3: diagrama de secuencia de una revision con hallazgos.
-4. Figura 3.8.4: diagrama de autorizacion por perfil y alcance.
-
-Los diagramas UML correspondientes estan en [diagrama-arquitectura-perfiles.puml](./diagrama-arquitectura-perfiles.puml) y [diagrama-entidades-flujo-operativo.puml](./diagrama-entidades-flujo-operativo.puml).
+En particular, no se debe describir una intervencion como generadora automatica de una incidencia u orden. Las revisiones con hallazgos generan una incidencia y una orden vinculada; el flujo de intervenciones es independiente, y una incidencia critica creada por la ruta normal puede generar su propia orden.
 
 # 3.9 Pruebas y resultados
 

@@ -1,0 +1,272 @@
+@startuml
+title Figura 3.6.1 - Arquitectura interna del backend
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Cliente web" as Client
+
+package "API REST - Spring Boot" as Api {
+  component "Rutas HTTP y JSON" as RestApi
+  component "Spring Security\nSecurityFilterChain" as Security
+  component "Controladores REST" as Controllers
+  component "DTO de solicitud y respuesta" as Dtos
+  component "Servicios de aplicacion" as Services
+  component "Repositorios Spring Data JPA" as Repositories
+  component "Entidades JPA" as Entities
+  component "Configuracion y seguridad" as Configuration
+
+  RestApi --> Security : filtra solicitudes
+  Security --> Controllers : autentica y autoriza
+  Controllers --> Dtos : recibe y devuelve
+  Controllers --> Services : delega reglas de negocio
+  Services --> Repositories : consulta y persiste
+  Repositories --> Entities : mapea entidades
+  Configuration ..> Security : configura filtros y permisos
+}
+
+database "PostgreSQL" as Postgres
+component "Sistema de archivos\nEvidencias" as EvidenceStore
+
+Client --> RestApi : HTTP y JSON
+Repositories --> Postgres : SQL mediante JPA
+Services --> EvidenceStore : guarda y recupera archivos
+
+note bottom of Security
+  La sesion HTTP y CSRF protegen las solicitudes.
+  Los permisos se verifican por ruta y, cuando aplica,
+  por anotaciones de seguridad en los controladores.
+end note
+@enduml
+
+@startuml
+title Figura 3.6.2 - Paquetes Java del backend
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+package "com.gho.trazabilidad" as MainPackage {
+  class "TrazabilidadApplication" as App
+}
+
+package "mx.gho.trazabilidad.config" as ConfigPackage {
+  class "ApiSecurityConfig" as SecurityConfig
+}
+
+package "mx.gho.trazabilidad.controller" as ControllerPackage {
+  class "OperacionDiariaTecnicaController" as OperationController
+  class "AutenticacionController" as AuthController
+}
+
+package "mx.gho.trazabilidad.dto.request" as RequestPackage {
+  class "OperacionDiariaTecnicaRequest" as OperationRequest
+}
+
+package "mx.gho.trazabilidad.dto.response" as ResponsePackage {
+  class "OperacionDiariaTecnicaResponse" as OperationResponse
+}
+
+package "mx.gho.trazabilidad.service" as ServicePackage {
+  interface "OperacionDiariaTecnicaService" as OperationService
+}
+
+package "mx.gho.trazabilidad.serviceImpl" as ServiceImplPackage {
+  class "OperacionDiariaTecnicaServiceImpl" as OperationServiceImpl
+  class "TerminalAccessService" as TerminalAccess
+}
+
+package "mx.gho.trazabilidad.repository" as RepositoryPackage {
+  interface "OperacionDiariaTecnicaRepository" as OperationRepository
+  interface "DiscoRepository" as DiskRepository
+  interface "UnidadRepository" as UnitRepository
+  interface "EventoOperativoRepository" as EventRepository
+  interface "AsignacionDiscoActualRepository" as AssignmentRepository
+}
+
+package "mx.gho.trazabilidad.entity" as EntityPackage {
+  class "OperacionDiariaTecnica" as OperationEntity
+  class "Disco" as DiskEntity
+  class "Unidad" as UnitEntity
+  class "EventoOperativo" as EventEntity
+}
+
+App ..> ConfigPackage : inicia aplicacion
+OperationController ..> OperationService : usa
+OperationController ..> RequestPackage : acepta
+OperationController ..> ResponsePackage : devuelve
+OperationServiceImpl ..|> OperationService : implementa
+OperationServiceImpl ..> RepositoryPackage : coordina persistencia
+OperationServiceImpl ..> TerminalAccess : valida alcance
+OperationRepository ..> OperationEntity : persiste
+DiskRepository ..> DiskEntity : persiste
+UnitRepository ..> UnitEntity : persiste
+EventRepository ..> EventEntity : persiste auditoria
+
+note bottom of MainPackage
+  La clase principal escanea ambos paquetes base:
+  com.gho.trazabilidad y mx.gho.trazabilidad.
+end note
+@enduml
+
+@startuml
+title Figura 3.6.3 - Solicitud y respuesta de una operacion D1/D2
+autonumber
+
+actor "Tecnico autorizado" as User
+boundary "Frontend" as Frontend
+control "API REST" as Api
+control "SecurityFilterChain" as Security
+control "OperacionDiariaTecnicaController" as Controller
+control "OperacionDiariaTecnicaServiceImpl" as Service
+database "Repositorios JPA" as Repositories
+database "PostgreSQL" as Database
+
+User -> Frontend : completa unidad, discos, posicion y datos operativos
+Frontend -> Api : POST /api/operaciones-diarias\nJSON + cookie de sesion + token CSRF
+Api -> Security : aplica autenticacion, CSRF y permisos
+Security -> Controller : permite solicitud autenticada
+Controller -> Controller : @Valid y @PreAuthorize se aplican antes del servicio
+alt DTO invalido o rol del metodo no permitido
+  Controller --> Api : HTTP 400 o 403
+  Api --> Frontend : cuerpo de error
+  Frontend --> User : muestra el motivo sin confirmar el guardado
+else Solicitud aceptada
+  Controller -> Service : create(request, usuario, alcance global)
+  Service -> Repositories : bloquea unidad y discos para validar estado
+  Repositories -> Database : consulta con bloqueo transaccional
+  Database --> Repositories : registros actuales
+  Repositories --> Service : unidad, discos y asignaciones
+
+  alt Regla de negocio o alcance de terminal invalido
+    Service --> Controller : error de acceso o conflicto
+    Controller --> Api : respuesta 400, 403, 404 o 409
+    Api --> Frontend : cuerpo de error
+    Frontend --> User : muestra el motivo sin confirmar el guardado
+  else Datos de negocio validos
+    Service -> Repositories : guarda operacion y actualiza discos/asignacion
+    Service -> Repositories : registra eventos operativos
+    Repositories -> Database : escribe dentro de la transaccion
+    Database --> Repositories : confirma escrituras
+    Repositories --> Service : operacion persistida
+    Service --> Controller : OperacionDiariaTecnicaResponse
+    Controller --> Api : HTTP 201 Created + JSON
+    Api --> Frontend : respuesta de operacion guardada
+    Frontend --> User : confirma registro y actualiza la vista
+  end
+end
+@enduml
+
+@startuml
+title Figura 3.6.4 - Controlador, servicios, repositorios y entidades
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+class OperacionDiariaTecnicaController {
+  +findAll(authentication): List<OperacionDiariaTecnicaResponse>
+  +create(request, authentication): OperacionDiariaTecnicaResponse
+}
+
+interface OperacionDiariaTecnicaService {
+  +findAll(username, globalAccess): List<OperacionDiariaTecnicaResponse>
+  +create(request, username, globalAccess): OperacionDiariaTecnicaResponse
+}
+
+class OperacionDiariaTecnicaServiceImpl
+class TerminalAccessService
+interface OperacionDiariaTecnicaRepository
+interface UnidadRepository
+interface DiscoRepository
+interface BandejaRepository
+interface AsignacionDiscoActualRepository
+interface EventoOperativoRepository
+
+class OperacionDiariaTecnica
+class Unidad
+class Disco
+class Bandeja
+class EventoOperativo
+class OperacionDiariaTecnicaRequest
+class OperacionDiariaTecnicaResponse
+
+OperacionDiariaTecnicaController --> OperacionDiariaTecnicaService : delega
+OperacionDiariaTecnicaController ..> OperacionDiariaTecnicaRequest : recibe
+OperacionDiariaTecnicaController ..> OperacionDiariaTecnicaResponse : responde
+OperacionDiariaTecnicaServiceImpl ..|> OperacionDiariaTecnicaService : implementa
+OperacionDiariaTecnicaServiceImpl --> OperacionDiariaTecnicaRepository : guarda/consulta
+OperacionDiariaTecnicaServiceImpl --> UnidadRepository : bloquea unidad
+OperacionDiariaTecnicaServiceImpl --> DiscoRepository : bloquea y actualiza discos
+OperacionDiariaTecnicaServiceImpl --> BandejaRepository : valida bandeja
+OperacionDiariaTecnicaServiceImpl --> AsignacionDiscoActualRepository : concilia asignacion
+OperacionDiariaTecnicaServiceImpl --> EventoOperativoRepository : registra eventos
+OperacionDiariaTecnicaServiceImpl --> TerminalAccessService : valida terminal
+
+OperacionDiariaTecnicaRepository ..> OperacionDiariaTecnica : JPA
+UnidadRepository ..> Unidad : JPA
+DiscoRepository ..> Disco : JPA
+BandejaRepository ..> Bandeja : JPA
+EventoOperativoRepository ..> EventoOperativo : JPA
+
+Unidad "1" <-- "0..*" OperacionDiariaTecnica : unidad
+Disco "1" <-- "0..*" OperacionDiariaTecnica : discoBaja
+Disco "1" <-- "0..*" OperacionDiariaTecnica : discoSube
+Bandeja "0..1" <-- "0..*" OperacionDiariaTecnica : bandeja
+
+note bottom of EventoOperativo
+  La auditoria se escribe como eventos operativos.
+  Su entidad y entidadId identifican el registro afectado;
+  no se modelan como una relacion JPA directa con la operacion.
+end note
+@enduml
+
+@startuml
+title Figura 3.6.5 - Flujo de autenticacion, sesion, CSRF y autorizacion
+autonumber
+
+actor "Usuario" as User
+boundary "Frontend y cliente API" as Client
+control "SecurityFilterChain" as Security
+control "AutenticacionController" as AuthController
+control "AuthenticationManager" as AuthManager
+control "UsuarioUserDetailsService" as UserDetails
+database "UsuarioRepository" as UserRepository
+control "Controlador protegido" as ProtectedController
+
+User -> Client : abre inicio de sesion
+Client -> Security : GET /api/auth/csrf
+Security -> AuthController : permite obtener token CSRF
+AuthController --> Client : token y cookie XSRF-TOKEN
+Client -> Client : conserva cookie y lee token para el encabezado
+
+User -> Client : envia usuario, contrasena y perfil seleccionado
+Client -> Security : POST /api/auth/login\ncookie CSRF + encabezado X-XSRF-TOKEN
+Security -> AuthController : valida CSRF y permite ruta publica
+AuthController -> AuthManager : autentica credenciales
+AuthManager -> UserDetails : carga usuario y autoridades
+UserDetails -> UserRepository : busca cuenta por usuario
+UserRepository --> UserDetails : usuario y rol
+UserDetails --> AuthManager : identidad y authorities
+AuthManager --> AuthController : autenticacion exitosa
+
+alt Credenciales o perfil incorrectos
+  AuthController --> Client : HTTP 401 Unauthorized
+  Client --> User : muestra error de inicio de sesion
+else Credenciales y perfil validos
+  AuthController -> AuthController : cambia ID de sesion y guarda SecurityContext
+  AuthController --> Client : usuario autenticado y cookie de sesion
+  Client --> User : abre la aplicacion con sesion activa
+  User -> Client : registra una operacion protegida
+  Client -> Security : POST con cookie de sesion y token CSRF
+  Security -> Security : valida CSRF, sesion, ruta y permisos
+  Security -> ProtectedController : entrega solicitud autorizada
+  ProtectedController --> Security : resultado de la operacion
+  Security --> Client : HTTP 201 y respuesta JSON
+  Client --> User : muestra confirmacion
+end
+
+note over Security
+  Una solicitud sin CSRF valido, sin sesion o sin permiso
+  se rechaza; segun el control que falle, responde 403 o 401.
+end note
+@enduml

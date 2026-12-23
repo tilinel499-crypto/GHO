@@ -97,8 +97,11 @@ public class ApiSecurityConfig {
     }
 
     private static boolean isReadOnlyForManager(HttpServletRequest request) {
+        String path = request.getServletPath();
         return "GET".equals(request.getMethod())
-                || ("POST".equals(request.getMethod()) && "/api/auth/logout".equals(request.getServletPath()));
+                || ("POST".equals(request.getMethod()) && "/api/auth/logout".equals(path))
+                || ("PATCH".equals(request.getMethod())
+                        && path.matches("/api/notificaciones/operativas/\\d+/leida"));
     }
 
     private static boolean isAllowedForCoordinator(HttpServletRequest request) {
@@ -136,7 +139,8 @@ public class ApiSecurityConfig {
                     "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/incidencias",
                     "/api/ordenes-trabajo", "/api/revisiones", "/api/intervenciones", "/api/movimientos",
                     "/api/entregas-turno",
-                    "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias").contains(path)) {
+                    "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias",
+                    "/api/notificaciones/operativas").contains(path)) {
                 return true;
             }
             return (path.startsWith("/api/catalogos/") && path.endsWith("/opciones"))
@@ -158,7 +162,8 @@ public class ApiSecurityConfig {
                     || path.matches("/api/terminales/solicitudes/\\d+/(aprobar|rechazar)");
         }
         if ("PATCH".equals(method)) {
-            return path.matches("/api/inventario/reservas/\\d+/liberar")
+            return path.matches("/api/notificaciones/operativas/\\d+/leida")
+                || path.matches("/api/inventario/reservas/\\d+/liberar")
                 || path.matches("/api/discos/\\d+/(programacion|ciclo-vida)")
                 || path.matches("/api/solicitudes-correccion/\\d+/decision")
                     || path.matches("/api/incidencias/\\d+/(estado|sla|analisis)")

@@ -733,6 +733,16 @@ export interface MentionNotification {
   leida: boolean;
 }
 
+export interface OperationalNotification {
+  id: number;
+  discoId: number;
+  clave: string;
+  terminal: string;
+  autor: string;
+  fecha: string;
+  leida: boolean;
+}
+
 export async function fetchOperationalComments(tipo: string, id: string): Promise<OperationalComment[]> {
   const query = new URLSearchParams({ tipo, id });
   return apiRequest<OperationalComment[]>(`/comentarios?${query.toString()}`);
@@ -756,6 +766,14 @@ export async function fetchMentionNotifications(): Promise<MentionNotification[]
 
 export async function markMentionNotificationRead(id: number): Promise<void> {
   await apiRequest<void>(`/comentarios/notificaciones/${encodeURIComponent(id)}/leida`, { method: "PATCH" });
+}
+
+export async function fetchOperationalNotifications(): Promise<OperationalNotification[]> {
+  return apiRequest<OperationalNotification[]>("/notificaciones/operativas");
+}
+
+export async function markOperationalNotificationRead(id: number): Promise<void> {
+  await apiRequest<void>(`/notificaciones/operativas/${encodeURIComponent(id)}/leida`, { method: "PATCH" });
 }
 
 export interface WeeklyInventoryReport {

@@ -644,6 +644,29 @@ a:hover {
   box-shadow: 0 0 0 3px rgba(220, 111, 82, 0.14);
 }
 
+.app-content-main :is(.input, input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  min-height: 44px;
+  padding-inline: 0.85rem;
+  font-size: 0.9375rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.app-content-main :is(.input, input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled) {
+  border-color: rgba(81, 69, 50, 0.34);
+}
+
+.app-content-main :is(.input, input:not([type="checkbox"]):not([type="radio"]), select, textarea)[aria-invalid="true"] {
+  border-color: #c4473c;
+  box-shadow: 0 0 0 2px rgba(196, 71, 60, 0.12);
+}
+
+.app-content-main :is(.input, input:not([type="checkbox"]):not([type="radio"]), select, textarea):disabled {
+  cursor: not-allowed;
+  background-color: #f0ede6;
+  color: #77736b;
+  opacity: 1;
+}
+
 .app-content-main input::placeholder,
 .app-content-main textarea::placeholder {
   color: #89847a;
@@ -661,6 +684,13 @@ a:hover {
   border-color: rgba(255, 255, 255, 0.1);
   background: linear-gradient(145deg, #242321, #17181a);
   color: #f1eee8;
+}
+
+.notification-toast {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(145deg, #242321, #17181a);
+  color: #f1eee8;
+  animation: page-enter 180ms ease-out both;
 }
 
 tr th,

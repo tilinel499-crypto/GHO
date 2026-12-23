@@ -208,6 +208,22 @@ CREATE TABLE IF NOT EXISTS notificaciones_mencion (
 CREATE INDEX IF NOT EXISTS idx_notificacion_destinatario_fecha
     ON notificaciones_mencion (destinatario, fecha DESC);
 
+CREATE TABLE IF NOT EXISTS notificaciones_operativas (
+    id BIGSERIAL PRIMARY KEY,
+    destinatario VARCHAR(100) NOT NULL,
+    evento_id BIGINT NOT NULL REFERENCES eventos_operativos(id),
+    disco_id BIGINT NOT NULL REFERENCES discos(id),
+    clave VARCHAR(50) NOT NULL,
+    terminal VARCHAR(150) NOT NULL,
+    autor VARCHAR(100) NOT NULL,
+    fecha TIMESTAMP NOT NULL,
+    leida BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT uk_notificacion_operativa_evento_destinatario UNIQUE (destinatario, evento_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notificacion_operativa_destinatario_fecha
+    ON notificaciones_operativas (destinatario, fecha DESC);
+
 CREATE TABLE IF NOT EXISTS solicitudes_soporte (
     id BIGSERIAL PRIMARY KEY,
     tipo VARCHAR(40) NOT NULL,
@@ -588,17 +604,3 @@ ALTER TABLE discos
 
 ALTER TABLE discos
     ALTER COLUMN terminal_propietaria SET NOT NULL;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint
-        WHERE conname = 'ck_discos_terminal_propietaria'
-          AND conrelid = 'discos'::regclass
-    ) THEN
-        ALTER TABLE discos
-            ADD CONSTRAINT ck_discos_terminal_propietaria
-            CHECK (terminal_propietaria = 'Atlacomulco');
-    END IF;
-END $$;

@@ -107,11 +107,11 @@ public class ApiSecurityConfig {
                         && path.matches("/api/notificaciones/operativas/\\d+/leida"));
     }
 
-    private static boolean isAllowedForCoordinator(HttpServletRequest request) {
+    static boolean isAllowedForCoordinator(HttpServletRequest request) {
         String path = request.getServletPath();
         String method = request.getMethod();
         if ("GET".equals(method)) return isAllowedForTerminal(request);
-        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias",
+        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias", "/api/solicitudes",
                 "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/movimientos/traslados").contains(path)) {
             return true;
         }
@@ -122,7 +122,7 @@ public class ApiSecurityConfig {
         return false;
     }
 
-    private static boolean isAllowedForTerminal(HttpServletRequest request) {
+    static boolean isAllowedForTerminal(HttpServletRequest request) {
         String path = request.getServletPath();
         String method = request.getMethod();
         if ("GET".equals(method)) {
@@ -132,7 +132,7 @@ public class ApiSecurityConfig {
                     "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/incidencias",
                     "/api/ordenes-trabajo", "/api/revisiones", "/api/intervenciones", "/api/movimientos",
                     "/api/entregas-turno",
-                    "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias",
+                    "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias", "/api/solicitudes",
                     "/api/reemplazos",
                     "/api/notificaciones/operativas", "/api/reportes/inventario-semanal",
                     "/api/reportes/operaciones-semanales/contenido").contains(path)
@@ -142,6 +142,7 @@ public class ApiSecurityConfig {
             }
             return (path.startsWith("/api/catalogos/") && path.endsWith("/opciones"))
                     || path.matches("/api/(discos|terminales|grabadores|bandejas)/\\d+")
+                    || path.matches("/api/solicitudes/\\d+")
                     || path.matches("/api/terminales/\\d+/(perfil|logo)")
                     || path.equals("/api/terminales/solicitudes")
                     || path.matches("/api/terminales/solicitudes/\\d+/logo")
@@ -152,7 +153,7 @@ public class ApiSecurityConfig {
             if (Set.of("/api/discos", "/api/unidades/captura", "/api/inventario/reservas").contains(path)) {
                 return true;
             }
-            return Set.of("/api/auth/logout", "/api/operaciones-diarias", "/api/inspecciones-fisicas",
+            return Set.of("/api/auth/logout", "/api/operaciones-diarias", "/api/solicitudes", "/api/inspecciones-fisicas",
                     "/api/solicitudes-correccion", "/api/incidencias", "/api/ordenes-trabajo",
                     "/api/revisiones", "/api/intervenciones", "/api/movimientos", "/api/entregas-turno", "/api/evidencias",
                     "/api/usuarios", "/api/terminales/solicitudes", "/api/movimientos/traslados").contains(path)

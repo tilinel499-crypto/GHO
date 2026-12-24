@@ -11,6 +11,7 @@ import mx.gho.trazabilidad.repository.DiscoRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.SolicitudSoporteRepository;
 import mx.gho.trazabilidad.service.OrdenTrabajoService;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -39,26 +40,34 @@ public class SolicitudSoporteController {
 	private final DiscoRepository diskRepository;
 	private final EventoOperativoRepository eventRepository;
 	private final OrdenTrabajoService workOrderService;
+	private final TerminalAccessService terminalAccessService;
 
 	public SolicitudSoporteController(SolicitudSoporteRepository requestRepository, DiscoRepository diskRepository,
-			EventoOperativoRepository eventRepository, OrdenTrabajoService workOrderService) {
+			EventoOperativoRepository eventRepository, OrdenTrabajoService workOrderService,
+			TerminalAccessService terminalAccessService) {
 		this.requestRepository = requestRepository;
 		this.diskRepository = diskRepository;
 		this.eventRepository = eventRepository;
 		this.workOrderService = workOrderService;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@GetMapping
 	@Transactional(readOnly = true)
-	public List<SolicitudSoporteResponse> findAll() {
+	public List<SolicitudSoporteResponse> findAll(Authentication authentication) {
 		return requestRepository.findAllByOrderByFechaCreacionDesc().stream()
+				.filter(request -> canAccessRequest(request, authentication))
 				.map(SolicitudSoporteResponse::from).toList();
 	}
 
 	@GetMapping("/{id}")
 	@Transactional(readOnly = true)
-	public SolicitudSoporteResponse findById(@PathVariable Long id) {
-		return SolicitudSoporteResponse.from(requireRequest(id));
+	public SolicitudSoporteResponse findById(@PathVariable Long id, Authentication authentication) {
+		SolicitudSoporte request = requireRequest(id);
+		if (!canAccessRequest(request, authentication)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no encontrada");
+		}
+		return SolicitudSoporteResponse.from(request);
 	}
 
 	@PostMapping
@@ -71,6 +80,7 @@ public class SolicitudSoporteController {
 				|| "Destruido".equalsIgnoreCase(disk.getEstado())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede solicitar la revisión de un disco retirado o inactivo");
 		}
+		terminalAccessService.requireDiskAccess(disk, authentication.getName(), isNationalAdministrator(authentication));
 		if (!PRIORITIES.contains(body.prioridad())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Prioridad no válida");
 		}
@@ -148,6 +158,19 @@ public class SolicitudSoporteController {
 	private SolicitudSoporte requireRequest(Long id) {
 		return requestRepository.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no encontrada"));
+	}
+
+	private boolean canAccessRequest(SolicitudSoporte request, Authentication authentication) {
+		if (isNationalAdministrator(authentication)) return true;
+		var disk = request.getDisco();
+		return disk != null && terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+				.anyMatch(terminal -> terminalAccessService.canAccessDisk(disk, terminal));
+	}
+
+	private boolean isNationalAdministrator(Authentication authentication) {
+		return authentication != null && authentication.getAuthorities().stream()
+				.map(GrantedAuthority::getAuthority)
+				.anyMatch("ROLE_Administrador"::equals);
 	}
 
 	private String folio(SolicitudSoporte request) {

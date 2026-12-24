@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { useOperations } from "../../context/OperationsContext";
+import { canSearchAssetsForRole, isRouteAllowedForRole } from "../../config/roleAccess";
+import { roleWorkspaces } from "../../config/roleWorkspace";
 import { fetchSupportRequests, type SupportRequestRecord } from "../../services/api";
 
 interface SearchResult {
@@ -31,6 +34,9 @@ interface LinkedAsset {
 
 function GlobalAssetSearch() {
   const { data } = useOperations();
+  const { user } = useAuth();
+  const role = user?.rol ?? "";
+  const searchesAssets = canSearchAssetsForRole(role);
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -38,7 +44,16 @@ function GlobalAssetSearch() {
   const [requests, setRequests] = useState<SupportRequestRecord[]>([]);
   const [requestSearchError, setRequestSearchError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const canSearchRequests = isRouteAllowedForRole(role, "/solicitudes");
+  const canNavigateTo = (path: string) => isRouteAllowedForRole(role, path.split("?")[0]);
+  const roleCommands = (roleWorkspaces[role]?.shortcuts ?? []).map((action) => ({
+    title: action.label,
+    detail: action.description,
+    to: action.to,
+    keywords: `${action.label} ${action.description}`,
+  }));
   const commands = [
+    ...roleCommands,
     { title: "Abrir mi trabajo", detail: "Consultar revisiones, incidencias y órdenes pendientes", to: "/campo", keywords: "trabajo pendientes técnico orden asignacion" },
     { title: "Capturar operación diaria", detail: "Registrar el intercambio de discos D1/D2 de una unidad", to: "/operacion-diaria", keywords: "operacion diaria intercambio d1 d2 unidad bandeja" },
     { title: "Escanear disco", detail: "Abrir lector de QR, código de barras o lector USB", to: "/captura-rapida", keywords: "escanear scanner qr codigo barra" },
@@ -48,8 +63,17 @@ function GlobalAssetSearch() {
     { title: "Registrar movimiento", detail: "Trasladar un disco", to: "/movimientos?new=1", keywords: "movimiento traslado cambio ubicacion" },
     { title: "Ver solicitudes", detail: "Buscar solicitudes y autorizaciones", to: "/solicitudes", keywords: "solicitud autorizacion soporte" },
   ];
+  const availableCommands = commands
+    .filter((command) => canNavigateTo(command.to))
+    .filter((command, index, all) => all.findIndex((item) => item.to === command.to) === index);
 
   useEffect(() => {
+    if (!canSearchRequests) {
+      setRequests([]);
+      setRequestSearchError("");
+      return;
+    }
+
     let active = true;
     fetchSupportRequests().then((items) => {
       if (active) {
@@ -60,10 +84,10 @@ function GlobalAssetSearch() {
       if (active) setRequestSearchError(error instanceof Error ? error.message : "No se pudieron cargar las solicitudes para la búsqueda.");
     });
     return () => { active = false; };
-  }, []);
+  }, [canSearchRequests]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
-  const matchingCommands = commands.filter((command) => normalizedQuery.length < 2
+  const matchingCommands = availableCommands.filter((command) => normalizedQuery.length < 2
     ? true
     : `${command.title} ${command.detail} ${command.keywords}`.toLocaleLowerCase("es-MX").includes(normalizedQuery))
     .slice(0, normalizedQuery.length < 2 ? 4 : 6);
@@ -82,8 +106,11 @@ function GlobalAssetSearch() {
       ...data.incidencias.map((incident) => ({ id: `incident-${incident.id}`, recordId: incident.id, title: incident.id, detail: `${incident.tipo} · ${incident.estado} · ${incident.responsable}`, type: "Incidencia" as const, to: `/incidencias?incidencia=${encodeURIComponent(incident.id)}` })),
       ...data.ordenesTrabajo.map((order) => ({ id: `order-${order.id}`, recordId: order.id, title: order.id, detail: `${order.titulo} · ${order.terminal} · ${order.estado}`, type: "Orden" as const, to: `/ordenes?orden=${encodeURIComponent(order.id)}` })),
     ];
-    return all.filter((item) => `${item.title} ${item.detail} ${item.type}`.toLocaleLowerCase("es-MX").includes(term)).slice(0, 8);
-  }, [data, query]);
+    return all
+      .filter((item) => canNavigateTo(item.to))
+      .filter((item) => `${item.title} ${item.detail} ${item.type}`.toLocaleLowerCase("es-MX").includes(term))
+      .slice(0, 8);
+  }, [data, query, role]);
 
   const relatedDisks = useMemo(() => {
     if (!selected) return [];
@@ -177,10 +204,10 @@ function GlobalAssetSearch() {
   }
 
   return <div className="relative w-full max-w-sm">
-    <label className="sr-only" htmlFor="global-asset-search">Buscar activos, sitios y eventos</label>
+    <label className="sr-only" htmlFor="global-asset-search">{searchesAssets ? "Buscar activos, sitios, trabajos y acciones" : "Buscar herramientas de tu espacio"}</label>
     <div className="flex items-center gap-2 border border-slate-200 bg-white px-3 py-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
       <span className="text-slate-400" aria-hidden="true">⌕</span>
-      <input ref={inputRef} id="global-asset-search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Buscar discos, trabajos o acciones · Ctrl K" value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setSelected(null); } }} />
+      <input ref={inputRef} id="global-asset-search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder={searchesAssets ? "Buscar discos, trabajos o acciones · Ctrl K" : "Buscar herramientas de tu espacio · Ctrl K"} value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setSelected(null); } }} />
       {query && <button type="button" className="text-xs text-slate-500" onClick={() => { setQuery(""); setOpen(false); }} aria-label="Limpiar busqueda">Limpiar</button>}
     </div>
     {open && <>
@@ -194,7 +221,7 @@ function GlobalAssetSearch() {
           <p className="px-4 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Registros</p>
           {results.map((result) => <button key={result.id} type="button" role="option" aria-selected="false" onClick={() => { setSelected(result); setOpen(false); setQuery(""); }} className="block w-full border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50"><span className="flex items-center justify-between gap-3"><strong className="truncate text-sm text-slate-900">{result.title}</strong><span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-blue-700">{result.type}</span></span><span className="mt-1 block truncate text-xs text-slate-500">{result.detail}</span></button>)}
         </section>}
-        {matchingRequests.length > 0 && <section className="border-b border-slate-200">
+        {canSearchRequests && matchingRequests.length > 0 && <section className="border-b border-slate-200">
           <p className="px-4 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Solicitudes</p>
           {matchingRequests.map((request) => <Link key={request.id} role="option" aria-selected="false" to={`/solicitudes?solicitud=${request.id}`} onClick={() => { setOpen(false); setQuery(""); }} className="block border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"><span className="flex items-center justify-between gap-2"><strong className="text-sm text-slate-900">{request.folio} · {request.titulo}</strong><span className="shrink-0 text-[10px] font-bold uppercase text-blue-700">{request.estado.replaceAll("_", " ")}</span></span><span className="mt-1 block text-xs text-slate-500">{request.discoClave} · {request.terminal}</span></Link>)}
         </section>}
@@ -222,9 +249,9 @@ function GlobalAssetSearch() {
           {relatedDisks[0] && <section>
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Accesos de operación</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to={`/revisiones/nueva?disk=${encodeURIComponent(relatedDisks[0].id)}`} onClick={() => setSelected(null)}>Registrar revisión</Link>
-              <Link className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to={`/incidencias?new=1&disk=${encodeURIComponent(relatedDisks[0].id)}`} onClick={() => setSelected(null)}>Reportar incidencia</Link>
-              <Link className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to={`/ordenes?new=1&disk=${encodeURIComponent(relatedDisks[0].id)}`} onClick={() => setSelected(null)}>Crear orden</Link>
+              {canNavigateTo("/revisiones/nueva") && <Link className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to={`/revisiones/nueva?disk=${encodeURIComponent(relatedDisks[0].id)}`} onClick={() => setSelected(null)}>Registrar revisión</Link>}
+              {canNavigateTo("/incidencias") && <Link className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to={`/incidencias?new=1&disk=${encodeURIComponent(relatedDisks[0].id)}`} onClick={() => setSelected(null)}>Reportar incidencia</Link>}
+              {canNavigateTo("/ordenes") && <Link className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to={`/ordenes?new=1&disk=${encodeURIComponent(relatedDisks[0].id)}`} onClick={() => setSelected(null)}>Crear orden</Link>}
             </div>
           </section>}
           <section>

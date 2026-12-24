@@ -16,6 +16,8 @@ public interface TerminalRepository extends JpaRepository<Terminal, Long> {
 
     Optional<Terminal> findByNombre(String nombre);
 
+    List<Terminal> findAllByRegion_IdOrderByNombreAsc(Long regionId);
+
     Optional<Terminal> findFirstByNombreIgnoreCaseOrderByIdAsc(String nombre);
 
     List<Terminal> findByActivoTrue();

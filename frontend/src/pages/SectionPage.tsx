@@ -9,7 +9,8 @@ import SharedCatalogField from "../components/common/SharedCatalogField";
 import OperationalCommentsPanel from "../components/common/OperationalCommentsPanel";
 import StatusReasonDialog from "../components/common/StatusReasonDialog";
 import { useOperations, getDiskRisk, type CameraRecord, type DiskRecord, type IncidentPriority, type IncidentRecord, type IncidentStatus, type InfrastructureAssetRecord, type ReplacementRecord, type ReplacementStage, type ReviewRecord, type SmartStatus, type WorkOrderRecord } from "../context/OperationsContext";
-import { changeIncidentStatus, changeWorkOrderStatus, createIncident, createMovement, createReplacement, createWorkOrder, fetchActiveUnits, fetchAuditEvents, fetchDisks, fetchIncidents, fetchMovements, fetchReplacements, fetchReviews, fetchWorkOrders, updateIncidentAnalysis, updateIncidentSla, updateReplacementStage, updateWorkOrderDetails, type ActiveUnitOption } from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import { changeIncidentStatus, changeWorkOrderStatus, createDiskTransferRequest, createIncident, createMovement, createReplacement, createWorkOrder, decideDiskTransferRequest, fetchActiveUnits, fetchAuditEvents, fetchDiskTransferDestinationTerminals, fetchDiskTransferRequests, fetchDisks, fetchIncidents, fetchMovements, fetchReplacements, fetchReviews, fetchWorkOrders, updateIncidentAnalysis, updateIncidentSla, updateReplacementStage, updateWorkOrderDetails, type ActiveUnitOption, type DiskTransferRequestRecord, type TerminalOption } from "../services/api";
 import { useApiPolling } from "../hooks/useApiPolling";
 import { downloadAuditCsv } from "../utils/auditCsv";
 
@@ -29,6 +30,7 @@ type PendingStatusChange = { kind: "incident"; id: string; status: IncidentStatu
 
 function SectionPage({ title, subtitle, type }: SectionPageProps) {
   const { data, setData } = useOperations();
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [incidentForm, setIncidentForm] = useState(false);
   const [workOrderForm, setWorkOrderForm] = useState(false);
@@ -47,6 +49,9 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
   const [workDraft, setWorkDraft] = useState({ titulo: "", activo: data.discos[0]?.clave ?? "", terminal: data.discos[0]?.terminal ?? "", responsable: "Carlos Cruz", prioridad: "Media" as WorkOrderRecord["prioridad"], vencimiento: "", incidenciaId: "", actividades: "", materiales: "" });
   const [movementDraft, setMovementDraft] = useState({ discoId: data.discos[0]?.id ?? "", unidad: data.discos[0]?.unidad ?? "", terminal: data.discos[0]?.terminal ?? "", dvr: data.discos[0]?.dvr ?? "", rack: data.discos[0]?.rack ?? "", bahia: data.discos[0]?.bahia ?? "", motivo: "" });
   const [movementUnits, setMovementUnits] = useState<ActiveUnitOption[]>([]);
+  const [terminals, setTerminals] = useState<TerminalOption[]>([]);
+  const [transferRequests, setTransferRequests] = useState<DiskTransferRequestRecord[]>([]);
+  const [transferDecisionNotes, setTransferDecisionNotes] = useState<Record<string, string>>({});
   const [reviewDraft, setReviewDraft] = useState({ discoId: data.discos[0]?.id ?? "", fecha: new Date().toISOString().slice(0, 10), responsable: "Carlos Cruz", observaciones: "", nextDate: "", evidenceNames: "", temperaturaC: data.discos[0]?.temperaturaC ?? 0, sectoresDanados: data.discos[0]?.sectoresDanados ?? 0, horasUso: data.discos[0]?.horasUso ?? 0, smart: (data.discos[0]?.smart ?? "Bueno") as SmartStatus });
   const [diskFilter, setDiskFilter] = useState("Todos");
   const today = new Date().toISOString().slice(0, 10);
@@ -84,10 +89,12 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
   useEffect(() => {
     if (!isMovements) return;
     let active = true;
-    Promise.all([fetchMovements(), fetchActiveUnits()]).then(([movements, units]) => {
+    Promise.all([fetchMovements(), fetchActiveUnits(), fetchDiskTransferDestinationTerminals(), fetchDiskTransferRequests()]).then(([movements, units, terminalOptions, transfers]) => {
       if (active) {
         setData((current) => ({ ...current, movimientos: movements }));
         setMovementUnits(units);
+        setTerminals(terminalOptions);
+        setTransferRequests(transfers);
       }
     }).catch((loadError: unknown) => {
       if (active) setApiError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los movimientos.");
@@ -289,6 +296,24 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
     setSavingOperation(true);
     setApiError("");
     try {
+      const sourceTerminal = terminals.find((terminal) => terminal.nombre.toLocaleLowerCase("es-MX") === disk.terminal.toLocaleLowerCase("es-MX"));
+      const destinationTerminal = terminals.find((terminal) => terminal.nombre.toLocaleLowerCase("es-MX") === movementDraft.terminal.toLocaleLowerCase("es-MX"));
+      if (sourceTerminal && destinationTerminal && sourceTerminal.regionId !== destinationTerminal.regionId) {
+        const destinationUnit = movementUnits.find((unit) => unit.clave === movementDraft.unidad
+          && unit.terminalNombre?.toLocaleLowerCase("es-MX") === destinationTerminal.nombre.toLocaleLowerCase("es-MX"));
+        const transfer = await createDiskTransferRequest({
+          discoId: disk.id,
+          terminalDestinoId: destinationTerminal.id,
+          unidadDestinoId: destinationUnit?.id,
+          dvrDestino: movementDraft.dvr,
+          rackDestino: movementDraft.rack,
+          bahiaDestino: movementDraft.bahia,
+          motivo: movementDraft.motivo.trim(),
+        });
+        setTransferRequests((current) => [transfer, ...current]);
+        closeMovementForm();
+        return;
+      }
       await createMovement({
         discoId: disk.id,
         tipo: "TRASLADO",
@@ -312,6 +337,28 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
       }
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "No se pudo registrar el movimiento.");
+    } finally {
+      setSavingOperation(false);
+    }
+  }
+
+  async function decideTransfer(request: DiskTransferRequestRecord, decision: "APROBAR" | "RECHAZAR") {
+    const note = transferDecisionNotes[request.id]?.trim();
+    if (decision === "RECHAZAR" && !note) {
+      setApiError("Escribe el motivo del rechazo del traslado.");
+      return;
+    }
+    setSavingOperation(true);
+    setApiError("");
+    try {
+      const updated = await decideDiskTransferRequest(request.id, decision, note || undefined);
+      setTransferRequests((current) => current.map((item) => item.id === updated.id ? updated : item));
+      if (updated.estado === "APROBADA") {
+        const [movements, disks] = await Promise.all([fetchMovements(), fetchDisks()]);
+        setData((current) => ({ ...current, movimientos: movements, discos: disks }));
+      }
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "No se pudo resolver el traslado.");
     } finally {
       setSavingOperation(false);
     }
@@ -424,7 +471,7 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
     setInfrastructureAssetDraft({ tipo: "UPS", nombre: "", terminal: "", ubicacion: "", proveedor: "", fechaInstalacion: "", fechaGarantia: "" });
   }
 
-  const pageActions = isIncidents ? <Button icon="+" data-shortcut-new onClick={() => setIncidentForm(true)}>Nueva incidencia</Button> : isWorkOrders ? <Button icon="+" data-shortcut-new onClick={() => setWorkOrderForm(true)}>Nueva orden</Button> : isMovements ? <Button icon="⇄" data-shortcut-new onClick={() => setMovementForm(true)}>Registrar movimiento</Button> : isMaintenance ? <Link className="inline-flex items-center gap-2 bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800" to="/revisiones/nueva">Capturar revision completa</Link> : null;
+  const pageActions = isIncidents ? <Button icon="+" data-shortcut-new onClick={() => setIncidentForm(true)}>Nueva incidencia</Button> : isWorkOrders ? <Button icon="+" data-shortcut-new onClick={() => setWorkOrderForm(true)}>Nueva orden</Button> : isMovements ? <Button icon="⇄" data-shortcut-new onClick={() => setMovementForm(true)}>Registrar movimiento o traslado</Button> : isMaintenance ? <Link className="inline-flex items-center gap-2 bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800" to="/revisiones/nueva">Capturar revision completa</Link> : null;
 
   if (isReplacements || isAudit) return <div className="mx-auto max-w-7xl">
     <header className="mb-7"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Operacion · GHO</p><h1 className="mt-2 text-3xl font-bold text-slate-950">{title}</h1><p className="mt-2 text-sm text-slate-500">{subtitle}</p></header>
@@ -552,13 +599,31 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
 
     {isWorkOrders && <WorkOrderDetailsControls />}
 
+    {isMovements && <section className="mb-5 space-y-3">
+      <div><h2 className="text-lg font-bold text-slate-950">Traslados entre regiones</h2><p className="mt-1 text-sm text-slate-600">El disco conserva su ubicación de origen hasta que el coordinador de la terminal destino autorice la recepción.</p></div>
+      {transferRequests.map((request) => <article key={request.id} className="border-y border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Solicitud #{request.id} · {request.estado}</p><h3 className="mt-1 font-bold"><Link className="text-blue-800 underline" to={`/discos?disk=${encodeURIComponent(request.discoId)}`}>{request.discoClave}</Link></h3><p className="mt-1 text-sm text-slate-700">{request.terminalOrigen} ({request.regionOrigen ?? "sin región"}) → {request.terminalDestino} ({request.regionDestino ?? "sin región"})</p><p className="mt-1 text-xs text-slate-500">Solicitó {request.solicitadoPor} · {new Date(request.fechaSolicitud).toLocaleString("es-MX")}</p></div>
+          <span className={`px-2.5 py-1 text-xs font-bold ${request.estado === "PENDIENTE" ? "bg-amber-100 text-amber-900" : request.estado === "APROBADA" ? "bg-emerald-100 text-emerald-900" : "bg-red-100 text-red-900"}`}>{request.estado}</span>
+        </div>
+        <p className="mt-3 text-sm text-slate-700"><strong>Motivo:</strong> {request.motivo}</p>
+        {(request.unidadDestino || request.dvrDestino || request.rackDestino || request.bahiaDestino) && <p className="mt-1 text-xs text-slate-600">Recepción: {[request.unidadDestino, request.dvrDestino, request.rackDestino, request.bahiaDestino].filter(Boolean).join(" · ")}</p>}
+        {request.revisadoPor && <p className="mt-2 text-xs text-slate-600">Revisó {request.revisadoPor}{request.notaRevision ? ` · ${request.notaRevision}` : ""}</p>}
+        {user?.rol === "Coordinador" && request.estado === "PENDIENTE" && <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+          <label className="min-w-60 flex-1 text-xs font-semibold text-slate-600">Nota de rechazo (obligatoria para rechazar)<input className="input mt-1" maxLength={500} value={transferDecisionNotes[request.id] ?? ""} onChange={(event) => setTransferDecisionNotes((current) => ({ ...current, [request.id]: event.target.value }))} /></label>
+          <div className="flex items-end gap-2"><Button disabled={savingOperation} onClick={() => void decideTransfer(request, "APROBAR")}>Autorizar y recibir</Button><Button variant="secondary" disabled={savingOperation || !(transferDecisionNotes[request.id] ?? "").trim()} onClick={() => void decideTransfer(request, "RECHAZAR")}>Rechazar</Button></div>
+        </div>}
+      </article>)}
+      {!transferRequests.length && <p className="border-y border-dashed border-slate-300 bg-white p-4 text-sm text-slate-500">{user?.rol === "Coordinador" ? "No hay traslados pendientes para tu terminal." : "No tienes solicitudes de traslado interregional."}</p>}
+    </section>}
+
     {isMovements && <div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[1250px] border-collapse text-left"><thead><tr><th className={thClass}>Fecha</th><th className={thClass}>Tipo</th><th className={thClass}>Disco / artículo</th><th className={thClass}>Unidad vinculada</th><th className={thClass}>Ubicación anterior</th><th className={thClass}>Nueva ubicación</th><th className={thClass}>Motivo</th><th className={thClass}>Responsable autenticado</th><th className={thClass}>Documentos</th></tr></thead><tbody>{data.movimientos.map((movement) => { const disk = data.discos.find((item) => item.id === movement.discoId); return <tr key={movement.id}><td className={tdClass}>{movement.fecha}</td><td className={`${tdClass} font-semibold`}>{movement.tipo ?? "—"}</td><td className={tdClass}>{disk ? <Link className="font-semibold text-blue-700 underline" to={`/discos?disk=${encodeURIComponent(disk.id)}`}>{disk.clave}</Link> : movement.discoId}</td><td className={tdClass}>{movement.unidadId && movement.unidadClave ? <Link className="text-blue-700 underline" to={`/unidades?unit=${encodeURIComponent(movement.unidadId)}`}>{movement.unidadClave}</Link> : "Sin unidad vinculada"}</td><td className={tdClass}>{movement.antes}</td><td className={tdClass}>{movement.ahora}</td><td className={tdClass}>{movement.motivo ?? "—"}</td><td className={tdClass}>{movement.responsable}</td><td className={tdClass}><AssetPhotoGallery assetId={`movimiento:${movement.id}`} assetLabel={`movimiento ${movement.id}`} /></td></tr>; })}</tbody></table>{!data.movimientos.length && <p className="p-5 text-sm text-slate-500">Aún no hay movimientos registrados.</p>}</div>}
 
     {isAudit && <div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[800px] border-collapse text-left"><thead><tr><th className={thClass}>Fecha</th><th className={thClass}>Usuario</th><th className={thClass}>Accion</th><th className={thClass}>Activo</th><th className={thClass}>Antes</th><th className={thClass}>Despues</th></tr></thead><tbody>{data.auditoria.map((entry) => <tr key={entry.id}><td className={tdClass}>{entry.fecha}</td><td className={tdClass}>{entry.usuario}</td><td className={`${tdClass} font-semibold`}>{entry.accion}</td><td className={tdClass}>{entry.activo}</td><td className={tdClass}>{entry.antes}</td><td className={tdClass}>{entry.despues}</td></tr>)}</tbody></table><p className="p-4 text-xs text-slate-400">Bitacora de demostracion en el navegador; para auditoria inmutable se requiere almacenamiento append-only en backend.</p></div>}
 
     {isRisk && <div className="space-y-5"><section className="grid gap-3 sm:grid-cols-3"><Info label="Discos con alto riesgo" value={String(data.discos.filter((disk) => getDiskRisk(disk, data.incidencias.filter((incident) => incident.discoId === disk.id).length).label === "Alto").length)} /><Info label="Garantias por vencer (30 dias)" value={String(data.discos.filter((disk) => disk.fechaGarantia && disk.fechaGarantia >= today && disk.fechaGarantia <= new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)).length)} /><Info label="Revisiones vencidas" value={String(data.discos.filter((disk) => disk.proximaRevision && disk.proximaRevision < today).length)} /></section><div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[900px] border-collapse text-left"><thead><tr><th className={thClass}>Disco</th><th className={thClass}>Edad / uso</th><th className={thClass}>Incidencias previas</th><th className={thClass}>Temperatura</th><th className={thClass}>Puntaje de riesgo</th><th className={thClass}>Recomendacion</th></tr></thead><tbody>{data.discos.filter((disk) => disk.estado !== "Retirado" && disk.estado !== "Destruido").map((disk) => { const count = data.incidencias.filter((incident) => incident.discoId === disk.id).length; const risk = getDiskRisk(disk, count); return <tr key={disk.id}><td className={`${tdClass} font-semibold`}>{disk.clave}</td><td className={tdClass}>{disk.horasUso.toLocaleString("es-MX")} h<span className="mt-1 block text-xs text-slate-500">Instalado: {disk.fechaInstalacion || "Sin fecha"}</span></td><td className={tdClass}>{count}</td><td className={tdClass}>{disk.temperaturaC} °C</td><td className={tdClass}><strong className={risk.label === "Alto" ? "text-red-700" : risk.label === "Medio" ? "text-amber-700" : "text-emerald-700"}>{risk.score}/100 · {risk.label}</strong><div className="mt-2 h-1.5 w-36 bg-slate-100"><div className={`h-full ${risk.label === "Alto" ? "bg-red-500" : risk.label === "Medio" ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${risk.score}%` }} /></div></td><td className={tdClass}>{risk.label === "Alto" ? "Programar evaluacion de reemplazo" : risk.label === "Medio" ? "Aumentar frecuencia de revision" : "Continuar mantenimiento preventivo"}</td></tr>; })}</tbody></table></div><p className="text-xs text-slate-500">El puntaje es una regla preventiva transparente (edad, horas, sectores, temperatura y antecedentes); no representa una probabilidad estadistica de falla.</p></div>}
 
-    {isRoles && <div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[700px] border-collapse text-left"><thead><tr><th className={thClass}>Rol</th><th className={thClass}>Alcance principal</th><th className={thClass}>Usuarios</th></tr></thead><tbody>{[{ role: "Administrador", access: "Administra cuentas, terminales y configuración; acceso global" }, { role: "Coordinador", access: "Gestiona técnicos y auxiliares de su terminal" }, { role: "Tecnico", access: "Atención técnica y operación en la terminal asignada" }, { role: "Auxiliar", access: "Operación diaria y cambios de disco en su terminal" }, { role: "Jefe", access: "Operación y seguimiento de todas las terminales" }, { role: "Gerente", access: "Consulta global de dashboard y reportes" }].map((item) => <tr key={item.role}><td className={`${tdClass} font-semibold`}>{item.role}</td><td className={tdClass}>{item.access}</td><td className={tdClass}>{data.usuarios.filter((user) => user.rol === item.role).length}</td></tr>)}</tbody></table><p className="p-4 text-xs text-slate-400">La API aplica los permisos y el alcance de terminal en las operaciones compatibles.</p></div>}
+    {isRoles && <div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[700px] border-collapse text-left"><thead><tr><th className={thClass}>Rol</th><th className={thClass}>Alcance principal</th><th className={thClass}>Usuarios</th></tr></thead><tbody>{[{ role: "Administrador", access: "Gobernanza, cuentas, terminales, configuración y auditoría global" }, { role: "Coordinador", access: "Consulta su terminal; crea cuentas de Técnico y Auxiliar; atiende correcciones" }, { role: "Tecnico", access: "Diagnóstico, revisiones, intervenciones y operación técnica en su terminal" }, { role: "Auxiliar", access: "Inspección física, operación básica y cambios de disco en su terminal" }, { role: "Jefe", access: "Supervisión de movimientos y operaciones en sus terminales asignadas" }, { role: "Gerente", access: "Dashboard e informes globales en modo de solo lectura" }].map((item) => <tr key={item.role}><td className={`${tdClass} font-semibold`}>{item.role}</td><td className={tdClass}>{item.access}</td><td className={tdClass}>{data.usuarios.filter((user) => user.rol === item.role).length}</td></tr>)}</tbody></table><p className="p-4 text-xs text-slate-400">Solo estos seis perfiles se ofrecen para cuentas nuevas. Supervisor y Consulta se conservan únicamente para inicio de sesión de cuentas heredadas.</p></div>}
 
     {isConfiguration && <div className="grid gap-5 md:grid-cols-2">    <section className="border-y border-slate-200 bg-white p-5"><h2 className="font-bold">Reglas de alertas</h2><dl className="mt-4 divide-y divide-slate-100">{[["Umbrales de mantenimiento", "Se administran en Mantenimiento preventivo y requieren activación explícita"], ["Garantía próxima", "30 días"], ["Revisión vencida", "Después de la fecha programada"], ["SMART crítico", "SMART crítico"]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3 text-sm"><dt className="text-slate-600">{label}</dt><dd className="font-semibold text-slate-900">{value}</dd></div>)}</dl><Link to="/riesgos" className="mt-4 inline-block text-sm font-semibold text-blue-700">Configurar mantenimiento preventivo →</Link></section><section className="border-y border-slate-200 bg-white p-5"><h2 className="font-bold">Catalogos operativos</h2><dl className="mt-4 space-y-4 text-sm"><div><dt className="font-semibold">Estado de disco</dt><dd className="mt-1 text-slate-500">Nuevo · Operativo · En observacion · Proximo a reemplazo · Retirado · Destruido</dd></div><div><dt className="font-semibold">Prioridad</dt><dd className="mt-1 text-slate-500">Baja · Media · Alta · Critica</dd></div><div><dt className="font-semibold">Políticas SLA</dt><dd className="mt-1 text-slate-500">Sin tiempos predeterminados. Administración configura y activa los objetivos aprobados desde SLA y escalamientos.</dd></div></dl></section></div>}
 
@@ -597,15 +662,15 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
         <label className="block text-sm font-semibold">Disco / artículo<select className="input mt-1" value={movementDraft.discoId} onChange={(event) => { const disk = data.discos.find((item) => item.id === event.target.value); setMovementDraft({ ...movementDraft, discoId: event.target.value, unidad: disk?.unidad ?? "", terminal: disk?.terminal ?? "", dvr: disk?.dvr ?? "", rack: disk?.rack ?? "", bahia: disk?.bahia ?? "" }); }}>{data.discos.filter((disk) => disk.estado !== "Retirado" && disk.estado !== "Destruido").map((disk) => <option key={disk.id} value={disk.id}>{disk.clave} · {disk.terminal}</option>)}</select></label>
         {movementDisk && <DiskContextPanel disk={movementDisk} />}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm font-semibold">Nueva terminal<input className="input mt-1" required maxLength={120} value={movementDraft.terminal} onChange={(event) => setMovementDraft({ ...movementDraft, terminal: event.target.value, unidad: movementUnits.find((unit) => unit.clave === movementDraft.unidad)?.terminalNombre === event.target.value ? movementDraft.unidad : "" })} /></label>
+          <label className="block text-sm font-semibold">Nueva terminal<select className="input mt-1" required value={movementDraft.terminal} onChange={(event) => setMovementDraft({ ...movementDraft, terminal: event.target.value, unidad: movementUnits.find((unit) => unit.clave === movementDraft.unidad)?.terminalNombre === event.target.value ? movementDraft.unidad : "" })}><option value="" disabled>Selecciona terminal destino</option>{movementDraft.terminal && !terminals.some((terminal) => terminal.nombre === movementDraft.terminal) && <option value={movementDraft.terminal}>{movementDraft.terminal} · región pendiente</option>}{terminals.filter((terminal) => terminal.activo).map((terminal) => <option key={terminal.id} value={terminal.nombre}>{terminal.nombre}{terminal.regionNombre ? ` · ${terminal.regionNombre}` : " · sin región"}</option>)}</select></label>
           <label className="block text-sm font-semibold">Unidad vinculada<select className="input mt-1" value={movementDraft.unidad} onChange={(event) => { const unit = movementUnits.find((item) => item.clave === event.target.value); setMovementDraft({ ...movementDraft, unidad: event.target.value, terminal: unit?.terminalNombre ?? movementDraft.terminal }); }}><option value="">Sin unidad</option>{movementUnits.map((unit) => <option key={unit.id} value={unit.clave}>{unit.clave} · {unit.nombre}</option>)}</select></label>
           <label className="block text-sm font-semibold">DVR / NVR<input className="input mt-1" maxLength={80} value={movementDraft.dvr} onChange={(event) => setMovementDraft({ ...movementDraft, dvr: event.target.value })} /></label>
           <label className="block text-sm font-semibold">Rack<input className="input mt-1" maxLength={80} value={movementDraft.rack} onChange={(event) => setMovementDraft({ ...movementDraft, rack: event.target.value })} /></label>
           <label className="block text-sm font-semibold">Bahía<input className="input mt-1" maxLength={40} value={movementDraft.bahia} onChange={(event) => setMovementDraft({ ...movementDraft, bahia: event.target.value })} /></label>
           <label className="block text-sm font-semibold sm:col-span-2">Motivo del traslado<textarea className="input mt-1" required minLength={10} maxLength={500} rows={3} value={movementDraft.motivo} onChange={(event) => setMovementDraft({ ...movementDraft, motivo: event.target.value })} placeholder="Explica por qué se traslada el disco." /></label>
         </div>
-        <p className="text-xs text-slate-500">La fecha y el responsable se toman del servidor y la sesión autenticada. Si la unidad tiene terminal asociada, debe coincidir con la terminal elegida.</p>
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4"><Button type="button" variant="secondary" disabled={savingOperation} onClick={closeMovementForm}>Cancelar</Button><Button type="submit" disabled={savingOperation || movementDraft.motivo.trim().length < 10}>{savingOperation ? "Guardando…" : "Guardar movimiento"}</Button></div>
+        <p className="text-xs text-slate-500">La fecha y el responsable se toman del servidor y la sesión autenticada. Si el destino pertenece a otra región, se crea una solicitud y el disco no cambia de ubicación hasta la autorización del coordinador destino.</p>
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4"><Button type="button" variant="secondary" disabled={savingOperation} onClick={closeMovementForm}>Cancelar</Button><Button type="submit" disabled={savingOperation || movementDraft.motivo.trim().length < 10}>{savingOperation ? "Guardando…" : "Guardar movimiento o solicitar traslado"}</Button></div>
       </form>
     </div>}
     {reviewForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewForm(false); }}><form onSubmit={saveReview} className="w-full max-w-xl space-y-4 bg-white p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="review-title"><div className="flex justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Mantenimiento preventivo</p><h2 id="review-title" className="mt-1 text-xl font-bold">Registrar revision</h2></div><button type="button" onClick={() => setReviewForm(false)} aria-label="Cerrar">✕</button></div><label className="block text-sm font-semibold">Disco<select className="input mt-1" value={reviewDraft.discoId} onChange={(event) => setReviewDraft({ ...reviewDraft, discoId: event.target.value })}>{data.discos.filter((disk) => disk.estado !== "Retirado" && disk.estado !== "Destruido").map((disk) => <option key={disk.id} value={disk.id}>{disk.clave} · {disk.terminal}</option>)}</select></label><div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Fecha realizada<input className="input mt-1" type="date" required value={reviewDraft.fecha} onChange={(event) => setReviewDraft({ ...reviewDraft, fecha: event.target.value })} /></label><label className="block text-sm font-semibold">Proxima revision<input className="input mt-1" type="date" required value={reviewDraft.nextDate} onChange={(event) => setReviewDraft({ ...reviewDraft, nextDate: event.target.value })} /></label></div><label className="block text-sm font-semibold">Tecnico responsable<input className="input mt-1" required value={reviewDraft.responsable} onChange={(event) => setReviewDraft({ ...reviewDraft, responsable: event.target.value })} /></label><label className="block text-sm font-semibold">Resultado y observaciones<textarea className="input mt-1" required rows={3} value={reviewDraft.observaciones} onChange={(event) => setReviewDraft({ ...reviewDraft, observaciones: event.target.value })} /></label><label className="block text-sm font-semibold">Evidencias fotograficas<input className="input mt-1" type="file" accept="image/*" multiple onChange={(event) => setReviewDraft({ ...reviewDraft, evidenceNames: Array.from(event.target.files ?? []).map((file) => file.name).join(", ") })} /></label><p className="text-xs text-slate-500">Se guardan los nombres de archivo en este prototipo; los binarios requieren almacenamiento backend.</p><div className="flex justify-end gap-2 border-t border-slate-200 pt-4"><Button type="button" variant="secondary" onClick={() => setReviewForm(false)}>Cancelar</Button><Button type="submit">Guardar revision</Button></div></form></div>}

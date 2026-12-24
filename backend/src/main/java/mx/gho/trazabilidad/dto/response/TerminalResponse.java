@@ -12,7 +12,9 @@ public record TerminalResponse(
         String logoUrl,
         String estado,
         boolean activo,
-        LocalDateTime fechaCreacion
+        LocalDateTime fechaCreacion,
+        Long regionId,
+        String regionNombre
 ) {
     public static TerminalResponse from(Terminal terminal) {
         return new TerminalResponse(
@@ -23,7 +25,9 @@ public record TerminalResponse(
                 terminal.getLogoPath() == null ? null : "/api/terminales/" + terminal.getId() + "/logo",
                 terminal.getEstado(),
                 terminal.isActivo(),
-                terminal.getFechaCreacion()
+                terminal.getFechaCreacion(),
+                terminal.getRegion() == null ? null : terminal.getRegion().getId(),
+                terminal.getRegion() == null ? null : terminal.getRegion().getNombre()
         );
     }
 }

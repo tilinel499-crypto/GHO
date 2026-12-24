@@ -53,8 +53,15 @@ public class CapturaQrServiceImpl {
 
 	@Transactional
 	public RegistroCapturaQr create(CapturaQrRequest request, String capturedBy) {
-		Disco disk = discoRepository.findById(request.discoId())
+		Disco disk = discoRepository.findByIdForUpdate(request.discoId())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
+		var existingCapture = capturaRepository.findByClaveSincronizacion(request.claveSincronizacion());
+		if (existingCapture.isPresent()) {
+			RegistroCapturaQr existing = existingCapture.get();
+			if (matchesRequest(existing, request, capturedBy)) return existing;
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"La clave de sincronización ya fue utilizada para otra captura.");
+		}
 		if (disk.isEliminado()) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede registrar una operación para un disco en la papelera");
 		}
@@ -87,6 +94,7 @@ public class CapturaQrServiceImpl {
 		registro.setDescripcionIncidencia(request.tieneIncidencia() ? incidentDescription : null);
 		registro.setIncidencia(incident);
 		registro.setCapturadoPor(capturedBy);
+		registro.setClaveSincronizacion(request.claveSincronizacion());
 		registro.setFechaRegistro(LocalDateTime.now());
 		RegistroCapturaQr saved = capturaRepository.save(registro);
 
@@ -102,6 +110,22 @@ public class CapturaQrServiceImpl {
 		event.setFecha(saved.getFechaRegistro());
 		eventoRepository.save(event);
 		return saved;
+	}
+
+	private boolean matchesRequest(RegistroCapturaQr existing, CapturaQrRequest request, String capturedBy) {
+		return existing.getDisco().getId().equals(request.discoId())
+				&& existing.getCapturadoPor().equals(capturedBy)
+				&& existing.getNumeroUnidad().equals(request.numeroUnidad().trim())
+				&& existing.getDestino().equals(request.destino().trim())
+				&& existing.getNombreChofer().equals(request.nombreChofer().trim())
+				&& existing.isTieneIncidencia() == request.tieneIncidencia()
+				&& existing.isAtendioRevision() == request.atendioRevision()
+				&& equalNormalized(existing.getTipoIncidencia(), request.tieneIncidencia() ? normalize(request.tipoIncidencia()) : null)
+				&& equalNormalized(existing.getDescripcionIncidencia(), request.tieneIncidencia() ? normalize(request.descripcionIncidencia()) : null);
+	}
+
+	private boolean equalNormalized(String first, String second) {
+		return first == null ? second == null : first.equals(second);
 	}
 
 	private String normalize(String value) {

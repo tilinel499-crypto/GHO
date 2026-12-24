@@ -56,5 +56,13 @@ public class UsuarioController {
 		return UsuarioResponse.from(usuarioService.assignTerminal(id, request.terminalId(), authentication.getName()));
 	}
 
+	@PatchMapping("/{id}/jefe")
+	@PreAuthorize("hasRole('Administrador')")
+	public UsuarioResponse assignJefe(@PathVariable Long id, @Valid @RequestBody AsignarJefeRequest request,
+			Authentication authentication) {
+		return UsuarioResponse.from(usuarioService.assignJefe(id, request.jefeId(), authentication.getName()));
+	}
+
 	public record AsignarTerminalRequest(@NotNull @Positive Long terminalId) {}
+	public record AsignarJefeRequest(@Positive Long jefeId) {}
 }

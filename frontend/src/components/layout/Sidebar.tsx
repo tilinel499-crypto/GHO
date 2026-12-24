@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { defaultRoleWorkspace, roleWorkspaces } from "../../config/roleWorkspace";
+import { roleRoutes } from "../../config/roleAccess";
 
 type MenuGroupIcon = "home" | "work" | "assets" | "admin";
 
@@ -68,29 +69,6 @@ const menuGroups: Array<{
   },
 ];
 
-const roleRoutes: Record<string, Set<string>> = {
-  Auxiliar: new Set(["/auxiliar", "/auxiliar/inspecciones", "/auxiliar/actividad", "/auxiliar/correcciones", "/operacion-diaria", "/captura-rapida", "/ubicaciones-discos"]),
-  Coordinador: new Set(["/usuarios", "/operacion-diaria", "/solicitudes-correccion", "/ubicaciones-discos"]),
-  Gerente: new Set([
-    "/dashboard",
-    "/control-corporativo",
-    "/inteligencia-operativa",
-    "/integridad",
-    "/inventario",
-      "/ubicaciones-discos",
-    "/terminales",
-    "/trazabilidad",
-    "/incidencias",
-    "/revisiones",
-    "/mantenimiento",
-    "/reportes/operativos",
-    "/reportes/ejecutivos",
-    "/reportes/tecnicos",
-    "/reportes/semanales",
-    "/reportes/exportaciones",
-  ]),
-};
-
 function SectionIllustration({ icon }: { icon: MenuGroupIcon }) {
   const illustrations = {
     home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
@@ -140,7 +118,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
       .filter((item) => !allowedRoutes || allowedRoutes.has(item.to))
       .filter((item) => !item.to.startsWith("/auxiliar") || user?.rol === "Auxiliar")
       .filter((item) => item.to !== "/solicitudes-correccion" || user?.rol === "Administrador" || user?.rol === "Coordinador")
-      .filter((item) => item.to !== "/sla" || user?.rol === "Administrador" || user?.rol === "Supervisor")
+      .filter((item) => item.to !== "/sla" || user?.rol === "Administrador")
       .filter((item) => !normalizedQuery || `${group.title} ${item.label}`.toLocaleLowerCase("es-MX").includes(normalizedQuery)),
   })).filter((group) => group.items.length > 0), [allowedRoutes, normalizedQuery, user?.rol]);
 

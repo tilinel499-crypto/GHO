@@ -77,6 +77,8 @@ public class TestApiSecurityConfig {
                             } else if ("Coordinador".equals(requestedRole)) {
                                 authorities.add(new SimpleGrantedAuthority("ROLE_Tecnico"));
                             } else if ("Gerente".equals(requestedRole)) {
+                                authorities.add(new SimpleGrantedAuthority("ROLE_Supervisor"));
+                                authorities.add(new SimpleGrantedAuthority("ROLE_Tecnico"));
                                 authorities.add(new SimpleGrantedAuthority("ROLE_Consulta"));
                             }
                             String username = request.getHeader("X-Test-User");

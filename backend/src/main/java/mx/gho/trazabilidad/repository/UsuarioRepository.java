@@ -25,4 +25,6 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     List<Usuario> findAllByTerminal_IdInOrderByNombreAsc(List<Long> terminalIds);
 
     List<Usuario> findAllByTerminalesACargo_IdOrderByNombreAsc(Long terminalId);
+
+    List<Usuario> findAllByJefe_IdOrderByNombreAsc(Long jefeId);
 }

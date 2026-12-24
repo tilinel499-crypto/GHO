@@ -7,6 +7,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
@@ -32,6 +34,10 @@ public class Terminal {
 
     @Column(name = "logo_path", length = 500)
     private String logoPath;
+
+    @ManyToOne(fetch = jakarta.persistence.FetchType.EAGER)
+    @JoinColumn(name = "region_id")
+    private Region region;
 
     @Column(nullable = false, length = 50)
     private String estado;
@@ -90,6 +96,10 @@ public class Terminal {
     public void setLogoPath(String logoPath) {
         this.logoPath = logoPath;
     }
+
+    public Region getRegion() { return region; }
+
+    public void setRegion(Region region) { this.region = region; }
 
     public String getEstado() {
         return estado;

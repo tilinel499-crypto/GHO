@@ -71,6 +71,28 @@ export interface QuickDiskRegistrationResponse {
   mensaje: string;
 }
 
+export interface QuickDiskRegistrationRequest {
+  identificador: string;
+  tipoIdentificador?: DiskIdentifierType;
+  marca: string;
+  modelo: string;
+  numeroSerie?: string;
+  terminal: string;
+  reportarDiscrepancia?: boolean;
+}
+
+export class ApiResponseError extends Error {
+  readonly status: number;
+  readonly path: string;
+
+  constructor(message: string, status: number, path: string) {
+    super(message);
+    this.name = "ApiResponseError";
+    this.status = status;
+    this.path = path;
+  }
+}
+
 export interface IdentifierValidationRecord {
   id: number;
   identificador: string;
@@ -221,6 +243,9 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 
   if (!response.ok) {
     const detail = await response.text();
+    if (["/discos/registro-rapido", "/intervenciones"].includes(path) && response.status >= 400 && response.status < 500) {
+      throw new ApiResponseError(detail || "El registro requiere revisión antes de sincronizar.", response.status, path);
+    }
     if (response.status === 401 && path === "/auth/login") throw new Error("No se pudo iniciar sesión. Verifica usuario, contraseña y perfil seleccionado.");
     if (response.status === 401) throw new Error("Inicia sesión para continuar.");
     if (response.status === 403) throw new Error("No tienes permiso para realizar esta acción. Si tu cuenta tiene acceso, cierra sesión y vuelve a entrar.");
@@ -540,6 +565,7 @@ export async function fetchQrReviewAttentions(): Promise<QrReviewAttention[]> {
 
 export async function createQrCapture(request: {
   discoId: string;
+  claveSincronizacion: string;
   numeroUnidad: string;
   destino: string;
   nombreChofer: string;
@@ -574,15 +600,7 @@ export async function createDiskWithIdentifier(
   return fromApiDisk(created);
 }
 
-export async function registerDiskQuick(request: {
-  identificador: string;
-  tipoIdentificador?: DiskIdentifierType;
-  marca: string;
-  modelo: string;
-  numeroSerie?: string;
-  terminal: string;
-  reportarDiscrepancia?: boolean;
-}): Promise<QuickDiskRegistrationResponse> {
+export async function registerDiskQuick(request: QuickDiskRegistrationRequest): Promise<QuickDiskRegistrationResponse> {
   const result = await apiRequest<{
     resultado: QuickDiskRegistrationResponse["resultado"];
     disco: ApiDisk | null;
@@ -1615,6 +1633,107 @@ export async function createMovement(movement: {
   return fromApiMovement(created);
 }
 
+export interface DiskTransferRequestRecord {
+  id: string;
+  discoId: string;
+  discoClave: string;
+  terminalOrigenId: string;
+  terminalOrigen: string;
+  regionOrigen?: string | null;
+  terminalDestinoId: string;
+  terminalDestino: string;
+  regionDestino?: string | null;
+  unidadDestinoId?: string | null;
+  unidadDestino?: string | null;
+  dvrDestino?: string | null;
+  rackDestino?: string | null;
+  bahiaDestino?: string | null;
+  motivo: string;
+  estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
+  solicitadoPor: string;
+  fechaSolicitud: string;
+  revisadoPor?: string | null;
+  fechaRevision?: string | null;
+  notaRevision?: string | null;
+  movimientoId?: string | null;
+}
+
+interface ApiDiskTransferRequest extends Omit<DiskTransferRequestRecord,
+  "id" | "discoId" | "terminalOrigenId" | "terminalDestinoId" | "unidadDestinoId" | "movimientoId"> {
+  id: number | string;
+  discoId: number | string;
+  terminalOrigenId: number | string;
+  terminalDestinoId: number | string;
+  unidadDestinoId?: number | string | null;
+  movimientoId?: number | string | null;
+}
+
+function fromApiDiskTransferRequest(request: ApiDiskTransferRequest): DiskTransferRequestRecord {
+  return {
+    ...request,
+    id: String(request.id),
+    discoId: String(request.discoId),
+    terminalOrigenId: String(request.terminalOrigenId),
+    terminalDestinoId: String(request.terminalDestinoId),
+    unidadDestinoId: request.unidadDestinoId == null ? null : String(request.unidadDestinoId),
+    movimientoId: request.movimientoId == null ? null : String(request.movimientoId),
+  };
+}
+
+export async function fetchDiskTransferRequests(): Promise<DiskTransferRequestRecord[]> {
+  const requests = await apiRequest<ApiDiskTransferRequest[]>("/movimientos/traslados");
+  return requests.map(fromApiDiskTransferRequest);
+}
+
+export async function fetchDiskTransferDestinationTerminals(): Promise<TerminalOption[]> {
+  const terminals = await apiRequest<Array<{
+    id: number | string;
+    nombre: string;
+    regionId: number | null;
+    regionNombre: string;
+  }>>("/movimientos/traslados/terminales-destino");
+  return terminals.map((terminal) => ({
+    id: String(terminal.id),
+    nombre: terminal.nombre,
+    activo: true,
+    regionId: terminal.regionId,
+    regionNombre: terminal.regionNombre,
+  }));
+}
+
+export async function createDiskTransferRequest(request: {
+  discoId: string;
+  terminalDestinoId: string;
+  unidadDestinoId?: string;
+  dvrDestino?: string;
+  rackDestino?: string;
+  bahiaDestino?: string;
+  motivo: string;
+}): Promise<DiskTransferRequestRecord> {
+  const created = await apiRequest<ApiDiskTransferRequest>("/movimientos/traslados", {
+    method: "POST",
+    body: JSON.stringify({
+      ...request,
+      discoId: Number(request.discoId),
+      terminalDestinoId: Number(request.terminalDestinoId),
+      unidadDestinoId: request.unidadDestinoId ? Number(request.unidadDestinoId) : undefined,
+    }),
+  });
+  return fromApiDiskTransferRequest(created);
+}
+
+export async function decideDiskTransferRequest(
+  id: string,
+  decision: "APROBAR" | "RECHAZAR",
+  nota?: string,
+): Promise<DiskTransferRequestRecord> {
+  const updated = await apiRequest<ApiDiskTransferRequest>(`/movimientos/traslados/${encodeURIComponent(id)}/decision`, {
+    method: "PATCH",
+    body: JSON.stringify({ decision, nota }),
+  });
+  return fromApiDiskTransferRequest(updated);
+}
+
 export interface ActiveUnitOption {
   id: string;
   clave: string;
@@ -1647,6 +1766,8 @@ export interface TerminalOption {
   id: string;
   nombre: string;
   activo: boolean;
+  regionId?: number | null;
+  regionNombre?: string | null;
 }
 
 export interface TerminalRecord extends TerminalOption {
@@ -1654,6 +1775,13 @@ export interface TerminalRecord extends TerminalOption {
   ubicacion: string | null;
   estado: string;
   logoUrl: string | null;
+}
+
+export interface RegionRecord {
+  id: number;
+  codigo: string;
+  nombre: string;
+  activa: boolean;
 }
 
 export interface TerminalRequestRecord {
@@ -1709,8 +1837,8 @@ export function createTerminalRequest(form: FormData): Promise<TerminalRequestRe
   return apiRequest<TerminalRequestRecord>("/terminales/solicitudes", { method: "POST", body: form });
 }
 
-export function approveTerminalRequest(id: number): Promise<TerminalRecord> {
-  return apiRequest<TerminalRecord>(`/terminales/solicitudes/${id}/aprobar`, { method: "POST" });
+export function approveTerminalRequest(id: number, regionId: number): Promise<TerminalRecord> {
+  return apiRequest<TerminalRecord>(`/terminales/solicitudes/${id}/aprobar?regionId=${regionId}`, { method: "POST" });
 }
 
 export function rejectTerminalRequest(id: number, motivo: string): Promise<TerminalRequestRecord> {
@@ -1756,8 +1884,35 @@ export async function updateUnit(id: string, request: {
 }
 
 export async function fetchTerminalOptions(): Promise<TerminalOption[]> {
-  const terminals = await apiRequest<Array<{ id: number | string; nombre: string; activo: boolean }>>("/terminales/opciones");
-  return terminals.map((terminal) => ({ id: String(terminal.id), nombre: terminal.nombre, activo: terminal.activo }));
+  const terminals = await apiRequest<Array<{
+    id: number | string;
+    nombre: string;
+    activo: boolean;
+    regionId?: number | null;
+    regionNombre?: string | null;
+  }>>("/terminales/opciones");
+  return terminals.map((terminal) => ({
+    id: String(terminal.id),
+    nombre: terminal.nombre,
+    activo: terminal.activo,
+    regionId: terminal.regionId ?? null,
+    regionNombre: terminal.regionNombre ?? null,
+  }));
+}
+
+export function fetchRegions(): Promise<RegionRecord[]> {
+  return apiRequest<RegionRecord[]>("/regiones");
+}
+
+export function createRegion(request: { codigo: string; nombre: string }): Promise<RegionRecord> {
+  return apiRequest<RegionRecord>("/regiones", { method: "POST", body: JSON.stringify(request) });
+}
+
+export function assignTerminalRegion(terminalId: string, regionId: number): Promise<TerminalRecord> {
+  return apiRequest<TerminalRecord>(`/terminales/${encodeURIComponent(terminalId)}/region`, {
+    method: "PATCH",
+    body: JSON.stringify({ regionId }),
+  });
 }
 
 export type DailyOperationObservation =
@@ -2330,6 +2485,10 @@ export interface UsuarioResponse {
   fechaCreacion: string;
   terminalId: number | null;
   terminalNombre: string | null;
+  jefeId?: number | null;
+  jefeNombre?: string | null;
+  regionId?: number | null;
+  regionNombre?: string | null;
 }
 
 export async function fetchUsers(): Promise<UsuarioResponse[]> {
@@ -2346,10 +2505,22 @@ export async function createUser(user: {
   password: string;
   rol: string;
   terminalId?: string;
+  jefeId?: string;
 }): Promise<UsuarioResponse> {
   return apiRequest<UsuarioResponse>("/usuarios", {
     method: "POST",
-    body: JSON.stringify({ ...user, terminalId: user.terminalId ? Number(user.terminalId) : null }),
+    body: JSON.stringify({
+      ...user,
+      terminalId: user.terminalId ? Number(user.terminalId) : null,
+      jefeId: user.jefeId ? Number(user.jefeId) : null,
+    }),
+  });
+}
+
+export async function assignUserJefe(id: number, jefeId: number | null): Promise<UsuarioResponse> {
+  return apiRequest<UsuarioResponse>(`/usuarios/${encodeURIComponent(id)}/jefe`, {
+    method: "PATCH",
+    body: JSON.stringify({ jefeId }),
   });
 }
 

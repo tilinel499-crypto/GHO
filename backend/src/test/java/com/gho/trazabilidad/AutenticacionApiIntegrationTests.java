@@ -41,13 +41,13 @@ class AutenticacionApiIntegrationTests {
     }
 
     @Test
-    void loginRequiresASelectedProfile() throws Exception {
+    void loginWithInvalidCredentialsAndNoSelectedProfileReturnsUnauthorized() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType("application/json")
                         .content("""
                                 {"username":"missing-auth-test-user","password":"invalid"}
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -70,7 +70,7 @@ class AutenticacionApiIntegrationTests {
         MvcResult login = mockMvc.perform(post("/api/auth/login")
                         .contentType("application/json")
                         .content("""
-                                {"username":"tech-auth-test","password":"PruebaSegura-2026!","rol":"Tecnico"}
+                                {"username":"tech-auth-test","password":"PruebaSegura-2026!"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("tech-auth-test"))

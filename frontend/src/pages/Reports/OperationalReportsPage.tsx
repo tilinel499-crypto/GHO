@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import type { DiskRecord } from "../../context/OperationsContext";
 import {
   fetchActiveUnits,
@@ -29,6 +30,8 @@ const activityTypes: OperationalActivityType[] = [
 ];
 
 function OperationalReportsPage() {
+  const { user } = useAuth();
+  const isManager = user?.rol === "Gerente";
   const [entries, setEntries] = useState<OperationalReportEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -130,7 +133,7 @@ function OperationalReportsPage() {
           <thead><tr>{["Fecha", "Actividad", "Terminal", "Estado", "Responsable", "Detalle"].map((label) => <th key={label} className="border-b border-slate-200 px-4 py-3 text-xs font-bold uppercase tracking-wide text-slate-500">{label}</th>)}</tr></thead>
           <tbody>{filtered.slice(0, 250).map((entry) => <tr key={entry.id} className="border-b border-slate-100 last:border-0">
             <td className="px-4 py-3 text-xs text-slate-600">{entry.fecha}</td>
-            <td className="px-4 py-3"><span className="block text-[10px] font-bold uppercase text-blue-700">{entry.tipo} · {entry.folio}</span><Link className="mt-1 inline-block text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2" to={entry.href}>{entry.titulo}</Link></td>
+            <td className="px-4 py-3"><span className="block text-[10px] font-bold uppercase text-blue-700">{entry.tipo} · {entry.folio}</span>{isManager ? <span className="mt-1 inline-block text-sm font-semibold text-slate-900">{entry.titulo}</span> : <Link className="mt-1 inline-block text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2" to={entry.href}>{entry.titulo}</Link>}</td>
             <td className="px-4 py-3 text-sm text-slate-700">{entry.terminal}</td>
             <td className="px-4 py-3 text-sm text-slate-700">{entry.estado}</td>
             <td className="px-4 py-3 text-sm text-slate-700">{entry.responsable}</td>

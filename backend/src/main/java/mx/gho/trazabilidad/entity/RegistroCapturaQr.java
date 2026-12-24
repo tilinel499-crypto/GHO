@@ -55,6 +55,9 @@ public class RegistroCapturaQr {
 	@Column(name = "capturado_por", nullable = false, length = 100)
 	private String capturadoPor;
 
+	@Column(name = "clave_sincronizacion", unique = true, length = 36)
+	private String claveSincronizacion;
+
 	@Column(name = "fecha_registro", nullable = false)
 	private LocalDateTime fechaRegistro;
 
@@ -84,6 +87,8 @@ public class RegistroCapturaQr {
 	public void setIncidencia(Incidencia incidencia) { this.incidencia = incidencia; }
 	public String getCapturadoPor() { return capturadoPor; }
 	public void setCapturadoPor(String capturadoPor) { this.capturadoPor = capturadoPor; }
+	public String getClaveSincronizacion() { return claveSincronizacion; }
+	public void setClaveSincronizacion(String claveSincronizacion) { this.claveSincronizacion = claveSincronizacion; }
 	public LocalDateTime getFechaRegistro() { return fechaRegistro; }
 	public void setFechaRegistro(LocalDateTime fechaRegistro) { this.fechaRegistro = fechaRegistro; }
 }

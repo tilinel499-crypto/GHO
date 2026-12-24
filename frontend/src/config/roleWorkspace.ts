@@ -38,7 +38,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { key: "incidents", label: "Incidencias abiertas", detail: "Pendientes de seguimiento", tone: "red" },
       { key: "orders", label: "Órdenes activas", detail: "Trabajos sin cerrar", tone: "violet" },
     ],
-    showWorkQueue: false,
+    showWorkQueue: true,
     shortcuts: [
       { label: "Terminales", to: "/terminales", icon: "⌖", description: "Consulta y administra los sitios de operación." },
       { label: "Usuarios", to: "/usuarios", icon: "♙", description: "Gestiona cuentas y perfiles de acceso." },
@@ -102,18 +102,18 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
   Jefe: {
     eyebrow: "Jefe · Gestión de terminales",
     title: "Conecta a tu equipo con la operación.",
-    description: "Administra tus terminales y trabajadores, y da seguimiento a lo que ocurre en cada una.",
+    description: "Supervisa el movimiento y las operaciones de las terminales que tienes asignadas.",
     dashboardTitle: "Tu terminal y tu equipo",
-    dashboardDescription: "Accede a las terminales, al personal y al seguimiento operativo desde un solo lugar.",
+    dashboardDescription: "Consulta el trabajo y los indicadores de tus terminales asignadas.",
     metrics: [
       { key: "disks", label: "Discos activos", detail: "Activos visibles en tu alcance", tone: "blue" },
       { key: "incidents", label: "Incidencias abiertas", detail: "Requieren seguimiento", tone: "red" },
       { key: "orders", label: "Órdenes activas", detail: "Trabajo sin cerrar", tone: "violet" },
     ],
-    showWorkQueue: false,
+    showWorkQueue: true,
     shortcuts: [
       { label: "Mis terminales", to: "/terminales", icon: "⌖", description: "Consulta los sitios vinculados a tu equipo." },
-      { label: "Mi equipo", to: "/usuarios", icon: "♙", description: "Administra las cuentas de trabajadores a tu cargo." },
+      { label: "Movimientos", to: "/movimientos", icon: "⇄", description: "Da seguimiento al movimiento de activos." },
       { label: "Trabajo pendiente", to: "/campo", icon: "⌕", description: "Consulta pendientes e intervenciones operativas." },
     ],
   },
@@ -131,7 +131,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     showWorkQueue: false,
     shortcuts: [
       { label: "Resumen ejecutivo", to: "/reportes/ejecutivos", icon: "▥", description: "Consulta los indicadores de la operación." },
-      { label: "Control corporativo", to: "/control-corporativo", icon: "◫", description: "Compara actividad y estado por terminal." },
+      { label: "Corte operativo", to: "/reportes/operativos", icon: "◫", description: "Compara actividad y estado por terminal." },
       { label: "Inteligencia", to: "/inteligencia-operativa", icon: "✳", description: "Explora tendencias y señales de riesgo." },
     ],
   },

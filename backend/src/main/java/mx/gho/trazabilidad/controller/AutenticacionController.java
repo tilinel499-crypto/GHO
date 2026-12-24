@@ -87,7 +87,7 @@ public class AutenticacionController {
 		}
 		Usuario user = usuarioRepository.findByUsername(authentication.getName())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario, contraseña o perfil incorrectos."));
-		if (!request.rol().equals(user.getRol().getNombre())) {
+		if (request.rol() != null && !request.rol().equals(user.getRol().getNombre())) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario, contraseña o perfil incorrectos.");
 		}
 		HttpSession session = servletRequest.getSession(true);

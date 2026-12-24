@@ -35,6 +35,8 @@ class UsuarioUserDetailsServiceTest {
 
         assertTrue(authorities.contains("ROLE_Gerente"));
         assertTrue(authorities.contains("ROLE_Consulta"));
+        assertTrue(authorities.contains("ROLE_Supervisor"));
+        assertTrue(authorities.contains("ROLE_Tecnico"));
     }
 
     private Set<String> authoritiesFor(String roleName) {

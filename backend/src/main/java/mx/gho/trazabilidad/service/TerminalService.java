@@ -11,4 +11,5 @@ public interface TerminalService {
     void delete(Long id);
     List<Terminal> findByEstado(String estado);
     Terminal findByNombre(String nombre);
+    Terminal assignRegion(Long terminalId, Long regionId);
 }

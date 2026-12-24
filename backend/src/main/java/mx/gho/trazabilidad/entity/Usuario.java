@@ -47,6 +47,10 @@ public class Usuario {
             inverseJoinColumns = @JoinColumn(name = "terminal_id"))
     private Set<Terminal> terminalesACargo = new LinkedHashSet<>();
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "jefe_id")
+    private Usuario jefe;
+
     @Column(nullable = false)
     private boolean activo = true;
 
@@ -115,6 +119,10 @@ public class Usuario {
     public void setTerminalesACargo(Set<Terminal> terminalesACargo) {
         this.terminalesACargo = terminalesACargo;
     }
+
+    public Usuario getJefe() { return jefe; }
+
+    public void setJefe(Usuario jefe) { this.jefe = jefe; }
 
     public boolean isActivo() {
         return activo;

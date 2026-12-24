@@ -24,10 +24,13 @@ import java.util.Set;
 @Transactional
 public class UsuarioServiceImpl implements UsuarioService {
 	private static final List<String> ADMIN_CREATABLE_ROLES = List.of(
-			"Administrador", "Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta");
+			"Administrador", "Coordinador", "Tecnico", "Auxiliar", "Jefe", "Gerente");
 	private static final List<String> TERMINAL_MANAGER_CREATABLE_ROLES = List.of("Tecnico", "Auxiliar");
 	private static final Set<String> TERMINAL_SCOPED_ROLES = Set.of(
-			"Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta");
+			"Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Consulta");
+	private static final Set<String> TERMINAL_REQUIRED_ROLES = Set.of(
+			"Tecnico", "Auxiliar", "Coordinador", "Jefe");
+	private static final Set<String> STAFF_ROLES = Set.of("Tecnico", "Auxiliar");
 
 	private final UsuarioRepository usuarioRepository;
 	private final RolRepository rolRepository;
@@ -59,11 +62,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 			Terminal terminal = requireAssignedTerminal(requester);
 			return usuarioRepository.findAllByTerminal_IdOrderByNombreAsc(terminal.getId());
 		}
-		if ("Jefe".equals(role)) {
-			List<Long> terminalIds = requesterTerminals(requester).stream().map(Terminal::getId).toList();
-			if (terminalIds.isEmpty()) throw missingAssignedTerminal();
-			return usuarioRepository.findAllByTerminal_IdInOrderByNombreAsc(terminalIds);
-		}
+		if ("Jefe".equals(role)) return usuarioRepository.findAllByJefe_IdOrderByNombreAsc(requester.getId());
 		throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para consultar cuentas.");
 	}
 
@@ -107,11 +106,15 @@ public class UsuarioServiceImpl implements UsuarioService {
 
 	@Override
 	public Usuario create(UsuarioRequest request) {
+		if (!"Administrador".equals(request.rol().trim())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"El alta sin sesión administrativa solo está permitida para el administrador inicial.");
+		}
 		String username = request.username().trim();
 		if (usuarioRepository.findByUsername(username).isPresent()) throw new ResponseStatusException(HttpStatus.CONFLICT, "El nombre de usuario ya existe");
 		Rol role = rolRepository.findByNombre(request.rol().trim()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol no encontrado"));
 		Terminal terminal = resolveTerminalForRole(role.getNombre(), request.terminalId());
-		return saveNewUser(request, role, terminal);
+		return saveNewUser(request, role, terminal, null);
 	}
 
 	@Override
@@ -130,6 +133,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 		}
 
 		Terminal terminal;
+		Usuario jefe = null;
 		if ("Coordinador".equals(requesterRole)) {
 			terminal = requireAssignedTerminal(requester);
 			if (request.terminalId() != null && !terminal.getId().equals(request.terminalId())) {
@@ -137,17 +141,13 @@ public class UsuarioServiceImpl implements UsuarioService {
 						"Solo puedes crear cuentas para tu terminal asignada.");
 			}
 		} else if ("Jefe".equals(requesterRole)) {
-			List<Terminal> managedTerminals = requesterTerminals(requester);
-			if (managedTerminals.isEmpty()) throw missingAssignedTerminal();
-			terminal = request.terminalId() == null
-					? managedTerminals.get(0)
-					: managedTerminals.stream()
-							.filter(item -> item.getId().equals(request.terminalId()))
-							.findFirst()
-							.orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
-									"Solo puedes crear cuentas para terminales a tu cargo."));
+			terminal = resolveChiefTerminal(requester, request.terminalId());
+			jefe = requester;
 		} else {
 			terminal = resolveTerminalForRole(requestedRole, request.terminalId());
+			if (request.jefeId() != null) {
+				jefe = validateChiefAssignment(request.jefeId(), requestedRole, terminal);
+			}
 		}
 
 		String username = request.username().trim();
@@ -155,7 +155,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "El nombre de usuario ya existe");
 		}
 		Rol role = findOrCreateRole(requestedRole);
-		return saveNewUser(request, role, terminal);
+		return saveNewUser(request, role, terminal, jefe);
 	}
 
 	@Override
@@ -174,6 +174,9 @@ public class UsuarioServiceImpl implements UsuarioService {
 		}
 		Terminal previous = user.getTerminal();
 		Terminal next = resolveActiveTerminal(terminalId);
+		if (user.getJefe() != null) {
+			validateChiefAssignment(user.getJefe().getId(), user.getRol().getNombre(), next);
+		}
 		user.setTerminal(next);
 		Usuario saved = usuarioRepository.saveAndFlush(user);
 
@@ -190,6 +193,28 @@ public class UsuarioServiceImpl implements UsuarioService {
 		return saved;
 	}
 
+	@Override
+	public Usuario assignJefe(Long id, Long jefeId, String changedBy) {
+		Usuario user = findById(id);
+		Usuario previous = user.getJefe();
+		Usuario next = jefeId == null ? null : validateChiefAssignment(
+				jefeId, user.getRol().getNombre(), user.getTerminal());
+		user.setJefe(next);
+		Usuario saved = usuarioRepository.saveAndFlush(user);
+
+		EventoOperativo event = new EventoOperativo();
+		event.setEntidadTipo("USUARIO");
+		event.setEntidadId(String.valueOf(saved.getId()));
+		event.setAccion("JEFE_ASIGNADO");
+		event.setUsuario(changedBy);
+		event.setValorAnterior(previous == null ? null : previous.getUsername());
+		event.setValorNuevo(next == null ? null : next.getUsername());
+		event.setNota("Responsable regional de " + saved.getUsername() + " actualizado");
+		event.setFecha(LocalDateTime.now());
+		eventoRepository.save(event);
+		return saved;
+	}
+
 	private Terminal resolveActiveTerminal(Long terminalId) {
 		if (terminalId == null) return null;
 		Terminal terminal = terminalRepository.findById(terminalId)
@@ -200,8 +225,62 @@ public class UsuarioServiceImpl implements UsuarioService {
 		return terminal;
 	}
 
+	private Terminal resolveChiefTerminal(Usuario chief, Long terminalId) {
+		List<Terminal> assigned = new java.util.ArrayList<>();
+		if (chief.getTerminal() != null) assigned.add(chief.getTerminal());
+		chief.getTerminalesACargo().forEach(terminal -> {
+			if (assigned.stream().noneMatch(current -> current.getId().equals(terminal.getId()))) {
+				assigned.add(terminal);
+			}
+		});
+		assigned.removeIf(terminal -> !terminal.isActivo());
+		if (assigned.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"La cuenta Jefe no tiene terminales activas asignadas.");
+		}
+		Terminal chosen = terminalId == null
+				? assigned.size() == 1 ? assigned.get(0) : null
+				: assigned.stream().filter(terminal -> terminal.getId().equals(terminalId)).findFirst().orElse(null);
+		if (chosen == null) {
+			throw new ResponseStatusException(terminalId == null ? HttpStatus.BAD_REQUEST : HttpStatus.FORBIDDEN,
+					terminalId == null ? "Selecciona una de tus terminales asignadas."
+							: "Solo puedes crear cuentas para una terminal asignada a tu cargo.");
+		}
+		if (chosen.getRegion() == null || !chosen.getRegion().isActiva()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"Administración debe asignar una región activa a la terminal antes de crear personal.");
+		}
+		return chosen;
+	}
+
+	private Usuario validateChiefAssignment(Long jefeId, String staffRole, Terminal terminal) {
+		if (!STAFF_ROLES.contains(staffRole)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Solo Técnico y Auxiliar pueden vincularse a un Jefe.");
+		}
+		Usuario chief = usuarioRepository.findById(jefeId)
+				.filter(Usuario::isActivo)
+				.filter(user -> user.getRol() != null && "Jefe".equals(user.getRol().getNombre()))
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+						"Selecciona una cuenta Jefe activa."));
+		if (terminal == null || !hasAssignedTerminal(chief, terminal)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"El personal y su Jefe deben compartir una terminal asignada al Jefe.");
+		}
+		if (terminal.getRegion() == null || !terminal.getRegion().isActiva()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"La terminal debe tener una región activa asignada.");
+		}
+		return chief;
+	}
+
+	private boolean hasAssignedTerminal(Usuario chief, Terminal terminal) {
+		if (chief.getTerminal() != null && chief.getTerminal().getId().equals(terminal.getId())) return true;
+		return chief.getTerminalesACargo().stream().anyMatch(assigned -> assigned.getId().equals(terminal.getId()));
+	}
+
 	private Terminal resolveTerminalForRole(String role, Long terminalId) {
-		if (TERMINAL_SCOPED_ROLES.contains(role)) {
+		if (TERMINAL_REQUIRED_ROLES.contains(role)) {
 			if (terminalId == null) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
 						"Asigna una terminal a esta cuenta.");
@@ -215,13 +294,14 @@ public class UsuarioServiceImpl implements UsuarioService {
 		return null;
 	}
 
-	private Usuario saveNewUser(UsuarioRequest request, Rol role, Terminal terminal) {
+	private Usuario saveNewUser(UsuarioRequest request, Rol role, Terminal terminal, Usuario jefe) {
 		Usuario user = new Usuario();
 		user.setNombre(request.nombre().trim());
 		user.setUsername(request.username().trim());
 		user.setPassword(passwordEncoder.encode(request.password()));
 		user.setRol(role);
 		user.setTerminal(terminal);
+		user.setJefe(jefe);
 		user.setActivo(true);
 		user.setFechaCreacion(LocalDateTime.now());
 		return usuarioRepository.save(user);
@@ -250,15 +330,4 @@ public class UsuarioServiceImpl implements UsuarioService {
 		return user.getTerminal();
 	}
 
-	private List<Terminal> requesterTerminals(Usuario user) {
-		java.util.LinkedHashMap<Long, Terminal> terminals = new java.util.LinkedHashMap<>();
-		if (user.getTerminal() != null) terminals.put(user.getTerminal().getId(), user.getTerminal());
-		user.getTerminalesACargo().forEach(terminal -> terminals.put(terminal.getId(), terminal));
-		return List.copyOf(terminals.values());
-	}
-
-	private ResponseStatusException missingAssignedTerminal() {
-		return new ResponseStatusException(HttpStatus.FORBIDDEN,
-				"La cuenta no tiene terminales asignadas. Solicita una asignación a Administración.");
-	}
 }

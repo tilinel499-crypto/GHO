@@ -39,8 +39,10 @@ public class RevisionController {
 
 	@GetMapping
 	public List<RevisionResponse> findAll(@RequestParam(required = false) Long discoId, Authentication authentication) {
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
 		return revisionService.findAll(discoId).stream()
-				.filter(revision -> canAccess(revision, authentication))
+				.filter(revision -> canAccess(revision, authentication, jefe, teamAliases))
 				.toList();
 	}
 
@@ -62,7 +64,17 @@ public class RevisionController {
 	}
 
 	private boolean canAccess(RevisionResponse revision, Authentication authentication) {
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
+		return canAccess(revision, authentication, jefe, teamAliases);
+	}
+
+	private boolean canAccess(RevisionResponse revision, Authentication authentication, boolean jefe,
+			java.util.Set<String> teamAliases) {
 		if (isNationalAdministrator(authentication)) return true;
+		if (jefe && !terminalAccessService.isResponsibleForJefeTeam(teamAliases, revision.responsable())) {
+			return false;
+		}
 		List<mx.gho.trazabilidad.entity.Terminal> assignedTerminals =
 				terminalAccessService.requireUserTerminals(authentication.getName());
 		if (revision.terminalCaptura() != null && !revision.terminalCaptura().isBlank()) {

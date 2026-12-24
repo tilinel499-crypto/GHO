@@ -2,6 +2,7 @@ package mx.gho.trazabilidad.serviceImpl;
 
 import mx.gho.trazabilidad.dto.request.UsuarioRequest;
 import mx.gho.trazabilidad.entity.Rol;
+import mx.gho.trazabilidad.entity.Region;
 import mx.gho.trazabilidad.entity.Terminal;
 import mx.gho.trazabilidad.entity.Usuario;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -87,37 +89,12 @@ class UsuarioServiceImplTest {
         administrator.setActivo(true);
         when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
 
-        assertEquals(List.of("Administrador", "Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta"),
+        assertEquals(List.of("Administrador", "Coordinador", "Tecnico", "Auxiliar", "Jefe", "Gerente"),
                 service.availableRoles("admin"));
     }
 
     @Test
-    void supervisorAccountRequiresAndReceivesAnAssignedTerminal() {
-        Rol administratorRole = new Rol();
-        administratorRole.setNombre("Administrador");
-        Usuario administrator = new Usuario();
-        administrator.setUsername("admin");
-        administrator.setRol(administratorRole);
-        administrator.setActivo(true);
-        Rol supervisorRole = new Rol();
-        supervisorRole.setNombre("Supervisor");
-        when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
-        when(usuarioRepository.findByUsername("supervisor-norte")).thenReturn(Optional.empty());
-        when(rolRepository.findByNombre("Supervisor")).thenReturn(Optional.of(supervisorRole));
-        when(terminalRepository.findById(7L)).thenReturn(Optional.of(assignedTerminal));
-        when(passwordEncoder.encode("temporary-pass")).thenReturn("encoded");
-        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        Usuario created = service.create(
-                new UsuarioRequest("Supervisor Norte", "supervisor-norte", "temporary-pass", "Supervisor", 7L),
-                "admin");
-
-        assertEquals("Supervisor", created.getRol().getNombre());
-        assertEquals(assignedTerminal, created.getTerminal());
-    }
-
-    @Test
-    void nonAdministratorAccountCannotBeCreatedWithoutATerminal() {
+    void administratorCannotCreateRetiredSupervisorRole() {
         Rol administratorRole = new Rol();
         administratorRole.setNombre("Administrador");
         Usuario administrator = new Usuario();
@@ -127,7 +104,24 @@ class UsuarioServiceImplTest {
         when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(
-                new UsuarioRequest("Supervisor", "supervisor", "temporary-pass", "Supervisor", null), "admin"));
+                new UsuarioRequest("Supervisor Norte", "supervisor-norte", "temporary-pass", "Supervisor", 7L),
+                "admin"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void administratorMustAssignTerminalToChiefAccount() {
+        Rol administratorRole = new Rol();
+        administratorRole.setNombre("Administrador");
+        Usuario administrator = new Usuario();
+        administrator.setUsername("admin");
+        administrator.setRol(administratorRole);
+        administrator.setActivo(true);
+        when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(
+                new UsuarioRequest("Jefe", "jefe", "temporary-pass", "Jefe", null), "admin"));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
@@ -169,6 +163,13 @@ class UsuarioServiceImplTest {
     }
 
     @Test
+    void coordinatorCanOnlyAssignTechnicianAndAuxiliaryRoles() {
+        when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
+
+        assertEquals(List.of("Tecnico", "Auxiliar"), service.availableRoles("coordinacion"));
+    }
+
+    @Test
     void coordinatorCannotAssignCreatedUserToAnotherTerminal() {
         when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
 
@@ -180,7 +181,7 @@ class UsuarioServiceImplTest {
     }
 
     @Test
-    void chiefCanCreateWorkersForAnyManagedTerminal() {
+    void chiefCanCreateTechnicianAndLinkToSelfForAssignedRegionalTerminal() {
         Rol chiefRole = new Rol();
         chiefRole.setNombre("Jefe");
         Usuario chief = new Usuario();
@@ -188,6 +189,10 @@ class UsuarioServiceImplTest {
         chief.setRol(chiefRole);
         chief.setActivo(true);
         chief.getTerminalesACargo().add(assignedTerminal);
+        Region region = new Region();
+        region.setId(3L);
+        region.setNombre("Norte");
+        assignedTerminal.setRegion(region);
         Rol technicianRole = new Rol();
         technicianRole.setNombre("Tecnico");
         when(usuarioRepository.findByUsername("jefe-norte")).thenReturn(Optional.of(chief));
@@ -201,11 +206,12 @@ class UsuarioServiceImplTest {
                 "jefe-norte");
 
         assertEquals(assignedTerminal, created.getTerminal());
+        assertEquals(chief, created.getJefe());
         assertEquals("Tecnico", created.getRol().getNombre());
     }
 
     @Test
-    void chiefCannotCreateWorkersForAnUnmanagedTerminal() {
+    void chiefCannotCreateWorkersForTerminalOutsideTheirAssignment() {
         Rol chiefRole = new Rol();
         chiefRole.setNombre("Jefe");
         Usuario chief = new Usuario();
@@ -220,5 +226,116 @@ class UsuarioServiceImplTest {
                 "jefe-norte"));
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void chiefCannotCreateOtherRoles() {
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setUsername("jefe-norte");
+        chief.setRol(chiefRole);
+        chief.setActivo(true);
+        when(usuarioRepository.findByUsername("jefe-norte")).thenReturn(Optional.of(chief));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(
+                new UsuarioRequest("Otro Jefe", "jefe-sur", "temporary-pass", "Jefe", 7L),
+                "jefe-norte"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void chiefSeesOnlyUsersExplicitlyAssignedToTheirTeam() {
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setId(12L);
+        chief.setUsername("jefe-norte");
+        chief.setRol(chiefRole);
+        chief.setActivo(true);
+        Usuario report = new Usuario();
+        report.setId(13L);
+        report.setUsername("tecnico-norte");
+        report.setJefe(chief);
+        when(usuarioRepository.findByUsername("jefe-norte")).thenReturn(Optional.of(chief));
+        when(usuarioRepository.findAllByJefe_IdOrderByNombreAsc(12L)).thenReturn(List.of(report));
+
+        assertEquals(List.of(report), service.findAll("jefe-norte"));
+    }
+
+    @Test
+    void chiefCannotCreateStaffUntilTerminalHasAnAssignedRegion() {
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setUsername("jefe-norte");
+        chief.setRol(chiefRole);
+        chief.setActivo(true);
+        chief.setTerminal(assignedTerminal);
+        when(usuarioRepository.findByUsername("jefe-norte")).thenReturn(Optional.of(chief));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(
+                new UsuarioRequest("Técnico Norte", "tecnico-norte", "temporary-pass", "Tecnico", 7L),
+                "jefe-norte"));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void administratorCanExplicitlyAssignStaffToJefeForSharedRegionTerminal() {
+        Region region = new Region();
+        region.setId(3L);
+        region.setNombre("Norte");
+        assignedTerminal.setRegion(region);
+
+        Rol technicianRole = new Rol();
+        technicianRole.setNombre("Tecnico");
+        Usuario worker = new Usuario();
+        worker.setId(21L);
+        worker.setUsername("tecnico-norte");
+        worker.setRol(technicianRole);
+        worker.setTerminal(assignedTerminal);
+
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setId(22L);
+        chief.setUsername("jefe-norte");
+        chief.setRol(chiefRole);
+        chief.setActivo(true);
+        chief.setTerminal(assignedTerminal);
+
+        when(usuarioRepository.findById(21L)).thenReturn(Optional.of(worker));
+        when(usuarioRepository.findById(22L)).thenReturn(Optional.of(chief));
+        when(usuarioRepository.saveAndFlush(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario updated = service.assignJefe(21L, 22L, "admin");
+
+        assertEquals(chief, updated.getJefe());
+    }
+
+    @Test
+    void administratorCanCreateGlobalManagerWithoutTerminal() {
+        Rol administratorRole = new Rol();
+        administratorRole.setNombre("Administrador");
+        Usuario administrator = new Usuario();
+        administrator.setUsername("admin");
+        administrator.setRol(administratorRole);
+        administrator.setActivo(true);
+        Rol managerRole = new Rol();
+        managerRole.setNombre("Gerente");
+        when(usuarioRepository.findByUsername("admin")).thenReturn(Optional.of(administrator));
+        when(usuarioRepository.findByUsername("gerente")).thenReturn(Optional.empty());
+        when(rolRepository.findByNombre("Gerente")).thenReturn(Optional.of(managerRole));
+        when(passwordEncoder.encode("temporary-pass")).thenReturn("encoded");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario created = service.create(
+                new UsuarioRequest("Gerente", "gerente", "temporary-pass", "Gerente", null),
+                "admin");
+
+        assertEquals("Gerente", created.getRol().getNombre());
+        assertNull(created.getTerminal());
     }
 }

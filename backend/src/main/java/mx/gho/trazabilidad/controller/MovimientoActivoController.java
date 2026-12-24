@@ -61,7 +61,7 @@ public class MovimientoActivoController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador','Jefe')")
 	public MovimientoActivoResponse create(@Valid @RequestBody MovimientoActivoRequest request,
 			Authentication authentication) {
 		boolean globalAccess = hasGlobalAccess(authentication);

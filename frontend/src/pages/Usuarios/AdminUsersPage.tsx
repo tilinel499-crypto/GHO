@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { assignUserTerminal, createUser, fetchAvailableUserRoles, fetchTerminalOptions, fetchUsers, type TerminalOption, type UsuarioResponse } from "../../services/api";
+import { assignUserJefe, assignUserTerminal, createUser, fetchAvailableUserRoles, fetchTerminalOptions, fetchUsers, type TerminalOption, type UsuarioResponse } from "../../services/api";
 
-const TERMINAL_SCOPED_ROLES = new Set(["Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta"]);
+const TERMINAL_SCOPED_ROLES = new Set(["Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Consulta"]);
+const STAFF_ROLES = new Set(["Tecnico", "Auxiliar"]);
 
 const emptyForm = {
     nombre: "",
@@ -10,6 +11,7 @@ const emptyForm = {
     password: "",
     rol: "Tecnico",
     terminalId: "",
+    jefeId: "",
 };
 
 export default function AdminUsersPage() {
@@ -18,7 +20,9 @@ export default function AdminUsersPage() {
     const [terminals, setTerminals] = useState<TerminalOption[]>([]);
     const [availableRoles, setAvailableRoles] = useState<string[]>([]);
     const [terminalDrafts, setTerminalDrafts] = useState<Record<number, string>>({});
+    const [jefeDrafts, setJefeDrafts] = useState<Record<number, string>>({});
     const [savingTerminalId, setSavingTerminalId] = useState<number | null>(null);
+    const [savingJefeId, setSavingJefeId] = useState<number | null>(null);
     const [form, setForm] = useState(emptyForm);
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
@@ -42,6 +46,10 @@ export default function AdminUsersPage() {
                         item.id,
                         item.terminalId == null ? "" : String(item.terminalId),
                     ])));
+                    setJefeDrafts(Object.fromEntries(result.map((item) => [
+                        item.id,
+                        item.jefeId == null ? "" : String(item.jefeId),
+                    ])));
                 }
             })
             .catch((reason: unknown) => {
@@ -59,8 +67,8 @@ export default function AdminUsersPage() {
         return <p role="alert">Solo Administración, Jefatura o Coordinación puede gestionar cuentas.</p>;
     }
     const isAdministrator = user.rol === "Administrador";
-    const isManager = user.rol === "Jefe";
-    const canSelectTerminal = isAdministrator || isManager;
+    const isChief = user.rol === "Jefe";
+    const canSelectTerminal = isAdministrator || isChief;
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -75,10 +83,12 @@ export default function AdminUsersPage() {
                 nombre: form.nombre.trim(),
                 username,
                 terminalId: canSelectTerminal ? form.terminalId : undefined,
+                jefeId: isAdministrator && STAFF_ROLES.has(form.rol) ? form.jefeId : undefined,
             });
 
             setUsers((current) => [...current, created]);
             setTerminalDrafts((current) => ({ ...current, [created.id]: String(created.terminalId ?? "") }));
+            setJefeDrafts((current) => ({ ...current, [created.id]: String(created.jefeId ?? "") }));
             setForm(emptyForm);
             setMessage(`Cuenta ${username} creada con rol ${created.rol}.`);
         } catch (reason: unknown) {
@@ -105,6 +115,27 @@ export default function AdminUsersPage() {
         }
     }
 
+    async function saveJefe(userId: number) {
+        setError("");
+        setMessage("");
+        setSavingJefeId(userId);
+        try {
+            const updated = await assignUserJefe(
+                userId,
+                jefeDrafts[userId] ? Number(jefeDrafts[userId]) : null,
+            );
+            setUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
+            setJefeDrafts((current) => ({ ...current, [userId]: String(updated.jefeId ?? "") }));
+            setMessage(updated.jefeNombre
+                ? `${updated.username} quedó asignado a ${updated.jefeNombre}.`
+                : `${updated.username} quedó sin Jefe asignado.`);
+        } catch (reason: unknown) {
+            setError(reason instanceof Error ? reason.message : "No se pudo asignar el Jefe responsable.");
+        } finally {
+            setSavingJefeId(null);
+        }
+    }
+
     return (
         <main className="mx-auto max-w-3xl space-y-6">
             <header>
@@ -112,8 +143,8 @@ export default function AdminUsersPage() {
                 <p className="mt-2 text-sm text-slate-600">
                     {isAdministrator
                         ? "Crea perfiles para la operación y asígnalos a su terminal cuando corresponda."
-                        : isManager
-                            ? "Crea cuentas de Técnico o Auxiliar para cualquiera de las terminales a tu cargo."
+                        : isChief
+                            ? "Crea cuentas de Técnico y Auxiliar únicamente para tus terminales activas y regionalmente asignadas."
                             : `Puedes crear cuentas de Técnico y Auxiliar para ${user.terminalNombre ?? "tu terminal asignada"}.`}
                 </p>
             </header>
@@ -157,7 +188,7 @@ export default function AdminUsersPage() {
                         className="input mt-1"
                         required
                         value={form.rol}
-                        onChange={(event) => setForm({ ...form, rol: event.target.value, terminalId: "" })}
+                        onChange={(event) => setForm({ ...form, rol: event.target.value, terminalId: "", jefeId: "" })}
                     >
                         {availableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
                     </select>
@@ -171,8 +202,18 @@ export default function AdminUsersPage() {
                         onChange={(event) => setForm({ ...form, terminalId: event.target.value })}
                     >
                         <option value="">Selecciona una terminal</option>
-                        {terminals.filter((terminal) => terminal.activo).map((terminal) => (
+                        {terminals.filter((terminal) => terminal.activo && (isAdministrator || terminal.regionId != null)).map((terminal) => (
                             <option key={terminal.id} value={terminal.id}>{terminal.nombre}</option>
+                        ))}
+                    </select>
+                </label>}
+                {isAdministrator && STAFF_ROLES.has(form.rol) && <label>
+                    Jefe responsable (opcional)
+                    <select className="input mt-1" value={form.jefeId}
+                        onChange={(event) => setForm({ ...form, jefeId: event.target.value })}>
+                        <option value="">Sin asignar</option>
+                        {users.filter((item) => item.rol === "Jefe" && item.activo).map((item) => (
+                            <option key={item.id} value={item.id}>{item.nombre} · {item.username}</option>
                         ))}
                     </select>
                 </label>}
@@ -193,6 +234,8 @@ export default function AdminUsersPage() {
                             <span className="min-w-0 flex-1">
                                 {item.nombre} · {item.username} · {item.rol} · {item.activo ? "Activo" : "Inactivo"}
                                 {item.terminalNombre ? ` · ${item.terminalNombre}` : ""}
+                                {item.regionNombre ? ` · Región ${item.regionNombre}` : ""}
+                                {item.jefeNombre ? ` · Jefe ${item.jefeNombre}` : ""}
                             </span>
                             {isAdministrator && TERMINAL_SCOPED_ROLES.has(item.rol) && <>
                                 <select
@@ -219,6 +262,27 @@ export default function AdminUsersPage() {
                                     {savingTerminalId === item.id ? "Guardando..." : "Asignar"}
                                 </button>
                             </>}
+                            {isAdministrator && STAFF_ROLES.has(item.rol) && <div className="flex items-center gap-2">
+                                <select
+                                    aria-label={`Jefe de ${item.username}`}
+                                    className="input sm:max-w-64"
+                                    value={jefeDrafts[item.id] ?? ""}
+                                    onChange={(event) => setJefeDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
+                                >
+                                    <option value="">Sin Jefe asignado</option>
+                                    {users.filter((candidate) => candidate.rol === "Jefe" && candidate.activo).map((candidate) => (
+                                        <option key={candidate.id} value={candidate.id}>{candidate.nombre}</option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    className="border border-blue-700 px-3 py-2 text-sm font-semibold text-blue-800 disabled:opacity-50"
+                                    disabled={(jefeDrafts[item.id] ?? "") === String(item.jefeId ?? "") || savingJefeId === item.id}
+                                    onClick={() => void saveJefe(item.id)}
+                                >
+                                    {savingJefeId === item.id ? "Guardando..." : "Asignar Jefe"}
+                                </button>
+                            </div>}
                         </li>
                     ))}
                 </ul>

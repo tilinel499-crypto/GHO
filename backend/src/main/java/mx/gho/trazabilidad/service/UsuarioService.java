@@ -20,6 +20,7 @@ public interface UsuarioService {
     Usuario create(UsuarioRequest request, String requesterUsername);
     Usuario setActive(Long id, boolean active);
     Usuario assignTerminal(Long id, Long terminalId, String changedBy);
+    Usuario assignJefe(Long id, Long jefeId, String changedBy);
 
 
 

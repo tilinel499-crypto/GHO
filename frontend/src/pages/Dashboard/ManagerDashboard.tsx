@@ -336,10 +336,10 @@ function ManagerDashboard() {
     </section>
 
     <section className="bento-grid mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores globales">
-      <ExecutiveKpi title="Discos activos" value={dataReady ? String(scopedCount(activeDisks, diskTerminalById, terminalFilter, (disk) => disk.id)) : "—"} detail="No incluye retirados ni destruidos" tone="blue" />
-      <ExecutiveKpi title="Incidencias abiertas" value={dataReady ? String(scopedCount(openIncidents, diskTerminalById, terminalFilter, (incident) => incident.discoId)) : "—"} detail="Casos que no están solucionados" tone="red" />
-      <ExecutiveKpi title="Órdenes vencidas" value={dataReady ? String(openOrders.filter((order) => order.vencimiento && order.vencimiento < today && (!terminalFilter || order.terminal === terminalFilter)).length) : "—"} detail="Pendientes con fecha objetivo vencida" tone="amber" />
-      <ExecutiveKpi title="Revisiones vencidas" value={dataReady ? String(overdueReviews.filter((disk) => !terminalFilter || disk.terminal === terminalFilter).length) : "—"} detail="Según próxima revisión capturada" tone="violet" />
+      <ExecutiveKpi to="/reportes/ejecutivos" title="Discos activos" value={dataReady ? String(scopedCount(activeDisks, diskTerminalById, terminalFilter, (disk) => disk.id)) : "—"} detail="No incluye retirados ni destruidos" tone="blue" />
+      <ExecutiveKpi to="/reportes/operativos" title="Incidencias abiertas" value={dataReady ? String(scopedCount(openIncidents, diskTerminalById, terminalFilter, (incident) => incident.discoId)) : "—"} detail="Casos que no están solucionados" tone="red" />
+      <ExecutiveKpi to="/reportes/operativos" title="Órdenes vencidas" value={dataReady ? String(openOrders.filter((order) => order.vencimiento && order.vencimiento < today && (!terminalFilter || order.terminal === terminalFilter)).length) : "—"} detail="Pendientes con fecha objetivo vencida" tone="amber" />
+      <ExecutiveKpi to="/reportes/tecnicos" title="Revisiones vencidas" value={dataReady ? String(overdueReviews.filter((disk) => !terminalFilter || disk.terminal === terminalFilter).length) : "—"} detail="Según próxima revisión capturada" tone="violet" />
     </section>
 
     <section className="mb-5 grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
@@ -354,7 +354,7 @@ function ManagerDashboard() {
               <th key={heading} className="border-b border-slate-200 px-3 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">{heading}</th>)}</tr></thead>
             <tbody>{rows.map((row) => <tr key={row.terminal} className="border-b border-slate-100 last:border-0">
               <th scope="row" className="px-3 py-3 text-sm font-semibold text-slate-900">
-                <Link className="text-blue-800 underline decoration-blue-200 underline-offset-4" to="/reportes/ejecutivos">{row.terminal}</Link>
+                <button type="button" aria-pressed={terminalFilter === row.terminal} className="text-left text-blue-800 underline decoration-blue-200 underline-offset-4 hover:text-blue-950" onClick={() => setTerminalFilter((current) => current === row.terminal ? "" : row.terminal)}>{row.terminal}</button>
                 {row.criticalIncidents > 0 && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">{row.criticalIncidents} críticas</span>}
               </th>
               <td className="px-3 py-3 text-sm text-slate-700">{row.activeDisks}</td>
@@ -387,10 +387,10 @@ function ManagerDashboard() {
         {!dataReady ? <p className="p-5 text-sm text-slate-500">{loadingMessage}</p> : rows.some((row) => row.criticalIncidents || row.overdueOrders || row.overdueReviews)
           ? <ul className="divide-y divide-slate-100">{rows.filter((row) => row.criticalIncidents || row.overdueOrders || row.overdueReviews).slice(0, 6).map((row) =>
             <li key={row.terminal} className="flex flex-wrap items-center gap-2 px-5 py-3">
-              <Link to="/incidencias" className="min-w-0 flex-1 text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4">{row.terminal}</Link>
-              {row.criticalIncidents > 0 && <Link to="/incidencias" className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">{row.criticalIncidents} críticas</Link>}
-              {row.overdueOrders > 0 && <Link to="/ordenes" className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{row.overdueOrders} órdenes vencidas</Link>}
-              {row.overdueReviews > 0 && <Link to="/mantenimiento" className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">{row.overdueReviews} revisiones vencidas</Link>}
+              <Link to="/reportes/operativos" className="min-w-0 flex-1 text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4">{row.terminal}</Link>
+              {row.criticalIncidents > 0 && <Link to="/reportes/operativos" className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">{row.criticalIncidents} críticas</Link>}
+              {row.overdueOrders > 0 && <Link to="/reportes/operativos" className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{row.overdueOrders} órdenes vencidas</Link>}
+              {row.overdueReviews > 0 && <Link to="/reportes/tecnicos" className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">{row.overdueReviews} revisiones vencidas</Link>}
             </li>)}</ul>
           : <p className="p-5 text-sm text-slate-500">No hay incidencias críticas, órdenes vencidas ni revisiones vencidas en el alcance seleccionado.</p>}
         <p className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">Solo se destacan pendientes cuyo estado y fecha objetivo están registrados.</p>
@@ -441,7 +441,7 @@ function ManagerDashboard() {
         {!dataReady ? <p className="p-5 text-sm text-slate-500">Cargando recurrencias…</p>
           : recurrentIncidents.length ? <ul className="divide-y divide-slate-100">{recurrentIncidents.slice(0, 6).map((item) =>
             <li key={item.diskId} className="flex items-center gap-3 px-5 py-3">
-              <Link to={`/trazabilidad?disco=${encodeURIComponent(item.diskId)}`} className="min-w-0 flex-1">
+              <Link to="/reportes/operativos" className="min-w-0 flex-1">
                 <span className="block text-sm font-bold text-slate-900">{item.diskKey}</span>
                 <span className="mt-1 block text-xs text-slate-500">{item.terminal} · {item.types.join(" · ")}</span>
               </Link>
@@ -455,7 +455,7 @@ function ManagerDashboard() {
     <section className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-slate-200 bg-white px-5 py-4">
       <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Trazabilidad</p><p className="mt-1 text-sm font-semibold text-slate-900">Consultar un activo en su historial completo</p></div>
       <div className="flex flex-wrap gap-2">
-        <Link to="/trazabilidad" className="border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-blue-400">Abrir trazabilidad</Link>
+        <Link to="/reportes/operativos" className="border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-blue-400">Abrir reporte de actividad</Link>
         <button type="button" className="border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-blue-400" onClick={() => window.print()} disabled={!dataReady}>Imprimir / guardar PDF</button>
       </div>
     </section>
@@ -469,18 +469,19 @@ function ManagerDashboard() {
   </div>;
 }
 
-function ExecutiveKpi({ title, value, detail, tone }: { title: string; value: string; detail: string; tone: "blue" | "red" | "amber" | "violet" }) {
+function ExecutiveKpi({ to, title, value, detail, tone }: { to: string; title: string; value: string; detail: string; tone: "blue" | "red" | "amber" | "violet" }) {
   const tones = {
     blue: "border-l-blue-600",
     red: "border-l-red-600",
     amber: "border-l-amber-500",
     violet: "border-l-violet-600",
   };
-  return <article className={`border-y border-l-4 border-slate-200 bg-white p-4 ${tones[tone]}`}>
+  return <Link to={to} className={`block border-y border-l-4 border-slate-200 bg-white p-4 transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${tones[tone]}`}>
     <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{title}</p>
     <p className="mt-2 text-3xl font-black text-slate-950">{value}</p>
     <p className="mt-1 text-xs text-slate-500">{detail}</p>
-  </article>;
+    <span className="mt-3 block text-xs font-semibold text-blue-700">Abrir detalle →</span>
+  </Link>;
 }
 
 function ReportLink({ to, title, detail }: { to: string; title: string; detail: string }) {

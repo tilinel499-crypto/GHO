@@ -1,7 +1,9 @@
 package mx.gho.trazabilidad.serviceImpl;
 
 import mx.gho.trazabilidad.entity.Terminal;
+import mx.gho.trazabilidad.entity.Region;
 import mx.gho.trazabilidad.repository.BandejaRepository;
+import mx.gho.trazabilidad.repository.RegionRepository;
 import mx.gho.trazabilidad.repository.TerminalRepository;
 import mx.gho.trazabilidad.service.TerminalService;
 import org.springframework.http.HttpStatus;
@@ -17,10 +19,13 @@ public class TerminalServiceImpl implements TerminalService {
 
     private final TerminalRepository terminalRepository;
     private final BandejaRepository bandejaRepository;
+    private final RegionRepository regionRepository;
 
-    public TerminalServiceImpl(TerminalRepository terminalRepository, BandejaRepository bandejaRepository) {
+    public TerminalServiceImpl(TerminalRepository terminalRepository, BandejaRepository bandejaRepository,
+            RegionRepository regionRepository) {
         this.terminalRepository = terminalRepository;
         this.bandejaRepository = bandejaRepository;
+        this.regionRepository = regionRepository;
     }
 
     @Override
@@ -95,6 +100,18 @@ public class TerminalServiceImpl implements TerminalService {
     @Override
     public Terminal findByNombre(String nombre) {
         return terminalRepository.findByNombre(nombre).orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public Terminal assignRegion(Long terminalId, Long regionId) {
+        Terminal terminal = terminalRepository.findByIdForUpdate(terminalId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Terminal no encontrada."));
+        Region region = regionRepository.findById(regionId)
+                .filter(Region::isActiva)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Región activa no encontrada."));
+        terminal.setRegion(region);
+        return terminalRepository.save(terminal);
     }
 
     private String normalizeCode(String codigo) {

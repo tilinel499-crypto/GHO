@@ -61,15 +61,18 @@ public class ApiSecurityConfig {
                                 .contains(authority.getAuthority()));
                         boolean auxiliary = currentUser.getAuthorities().stream()
                                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_Auxiliar"));
-                        boolean manager = currentUser.getAuthorities().stream()
+                        boolean readOnlyProfile = currentUser.getAuthorities().stream()
                                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_Gerente"));
+                        boolean legacyConsultation = currentUser.getAuthorities().stream()
+                                .anyMatch(authority -> authority.getAuthority().equals("ROLE_Consulta"));
                         boolean coordinator = currentUser.getAuthorities().stream()
                                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_Coordinador"));
                         return new AuthorizationDecision(authenticated
                             && (!terminalScoped || isAllowedForTerminal(context.getRequest()))
                                 && (!auxiliary || isAllowedForAuxiliary(context.getRequest()))
                                 && (!coordinator || isAllowedForCoordinator(context.getRequest()))
-                                && (!manager || isReadOnlyForManager(context.getRequest())));
+                                && (!(readOnlyProfile || legacyConsultation)
+                                        || isReadOnlyForManager(context.getRequest())));
                     })
                     .anyRequest().permitAll())
                 .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
@@ -107,26 +110,16 @@ public class ApiSecurityConfig {
     private static boolean isAllowedForCoordinator(HttpServletRequest request) {
         String path = request.getServletPath();
         String method = request.getMethod();
-        if ("GET".equals(method) && path.startsWith("/api/catalogos/") && path.endsWith("/opciones")) {
-            return true;
-        }
-        if ("GET".equals(method) && Set.of("/api/auth/me", "/api/usuarios",
-                "/api/usuarios/roles-disponibles", "/api/discos", "/api/unidades",
-            "/api/discos/ubicaciones",
-                "/api/discos/identificadores/resolver", "/api/inspecciones-fisicas",
-                "/api/solicitudes-correccion", "/api/evidencias",
-                "/api/terminales/opciones", "/api/grabadores/opciones", "/api/bandejas",
-                "/api/operaciones-diarias").contains(path)) {
-            return true;
-        }
+        if ("GET".equals(method)) return isAllowedForTerminal(request);
         if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias",
-                "/api/inspecciones-fisicas", "/api/solicitudes-correccion").contains(path)) {
+                "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/movimientos/traslados").contains(path)) {
             return true;
         }
-        if ("PATCH".equals(method) && path.matches("/api/solicitudes-correccion/\\d+/decision")) {
+        if ("PATCH".equals(method) && (path.matches("/api/solicitudes-correccion/\\d+/decision")
+                || path.matches("/api/movimientos/traslados/\\d+/decision"))) {
             return true;
         }
-        return "GET".equals(method) && path.startsWith("/api/evidencias/") && path.endsWith("/contenido");
+        return false;
     }
 
     private static boolean isAllowedForTerminal(HttpServletRequest request) {
@@ -140,7 +133,11 @@ public class ApiSecurityConfig {
                     "/api/ordenes-trabajo", "/api/revisiones", "/api/intervenciones", "/api/movimientos",
                     "/api/entregas-turno",
                     "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias",
-                    "/api/notificaciones/operativas").contains(path)) {
+                    "/api/reemplazos",
+                    "/api/notificaciones/operativas", "/api/reportes/inventario-semanal",
+                    "/api/reportes/operaciones-semanales/contenido").contains(path)
+                    || Set.of("/api/movimientos/traslados", "/api/movimientos/traslados/terminales-destino").contains(path)
+                    || path.matches("/api/reportes/inventario-semanal/\\d+/contenido")) {
                 return true;
             }
             return (path.startsWith("/api/catalogos/") && path.endsWith("/opciones"))
@@ -158,14 +155,16 @@ public class ApiSecurityConfig {
             return Set.of("/api/auth/logout", "/api/operaciones-diarias", "/api/inspecciones-fisicas",
                     "/api/solicitudes-correccion", "/api/incidencias", "/api/ordenes-trabajo",
                     "/api/revisiones", "/api/intervenciones", "/api/movimientos", "/api/entregas-turno", "/api/evidencias",
-                    "/api/usuarios", "/api/terminales/solicitudes").contains(path)
+                    "/api/usuarios", "/api/terminales/solicitudes", "/api/movimientos/traslados").contains(path)
                     || path.matches("/api/terminales/solicitudes/\\d+/(aprobar|rechazar)");
         }
         if ("PATCH".equals(method)) {
             return path.matches("/api/notificaciones/operativas/\\d+/leida")
+                || path.matches("/api/terminales/\\d+/region")
                 || path.matches("/api/inventario/reservas/\\d+/liberar")
                 || path.matches("/api/discos/\\d+/(programacion|ciclo-vida)")
                 || path.matches("/api/solicitudes-correccion/\\d+/decision")
+                || path.matches("/api/movimientos/traslados/\\d+/decision")
                     || path.matches("/api/incidencias/\\d+/(estado|sla|analisis)")
                     || path.matches("/api/ordenes-trabajo/\\d+/(estado|detalle)")
                     || path.matches("/api/intervenciones/\\d+/estado");

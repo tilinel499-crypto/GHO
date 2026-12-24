@@ -1,6 +1,8 @@
 package mx.gho.trazabilidad.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import mx.gho.trazabilidad.dto.request.CambioEstadoRequest;
 import mx.gho.trazabilidad.dto.response.TerminalResponse;
 import mx.gho.trazabilidad.entity.Terminal;
@@ -100,6 +102,14 @@ public class TerminalController {
         terminal.setActivo(!"Inactiva".equalsIgnoreCase(request.estado()));
         return TerminalResponse.from(terminalService.save(terminal));
     }
+
+    @PatchMapping("/{id}/region")
+    @PreAuthorize("hasRole('Administrador')")
+    public TerminalResponse assignRegion(@PathVariable Long id, @Valid @RequestBody AsignarRegionRequest request) {
+        return TerminalResponse.from(terminalService.assignRegion(id, request.regionId()));
+    }
+
+    public record AsignarRegionRequest(@NotNull @Positive Long regionId) { }
 
     private List<Terminal> accessibleTerminals(List<Terminal> terminals, Authentication authentication) {
         if (hasGlobalReadAccess(authentication)) return terminals;

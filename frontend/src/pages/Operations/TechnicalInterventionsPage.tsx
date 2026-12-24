@@ -9,6 +9,7 @@ import {
   fetchInterventions,
   fetchRecordingMetadata,
   updateInterventionStatus,
+  ApiResponseError,
   type InterventionFilters,
   type InterventionRecord,
   type RecordingMetadataRecord,
@@ -20,6 +21,13 @@ import { useAuth } from "../../context/AuthContext";
 import AssetPhotoGallery from "../../components/common/AssetPhotoGallery";
 import CatalogSearchField from "../../components/common/CatalogSearchField";
 import SharedCatalogField from "../../components/common/SharedCatalogField";
+import {
+  deleteOfflineInterventionDraft,
+  getOfflineInterventionDrafts,
+  saveOfflineInterventionDraft,
+  updateOfflineInterventionDraft,
+  type OfflineInterventionDraft,
+} from "../../utils/offlineInterventionDrafts";
 
 const activities = ["Instalación de disco", "Retiro de disco", "Sustitución", "Inspección física", "Diagnóstico", "Revisión de grabaciones", "Reasignación de bandeja", "Atención de incidencia"];
 const recordingIncidentTypes = [
@@ -30,11 +38,15 @@ const recordingIncidentTypes = [
   "Observación operativa relacionada con el chofer",
   "Otro",
 ];
-const queueKey = "hdo.pending-interventions";
-
-interface QueuedIntervention {
-  request: Parameters<typeof createIntervention>[0];
-  queuedAt: string;
+function readLocalInterventionDrafts(owner?: string): { drafts: OfflineInterventionDraft[]; error: string } {
+  try {
+    return { drafts: getOfflineInterventionDrafts(undefined, owner), error: "" };
+  } catch (error: unknown) {
+    return {
+      drafts: [],
+      error: error instanceof Error ? error.message : "No se pudo leer la cola local de intervenciones.",
+    };
+  }
 }
 
 function TechnicalInterventionsPage() {
@@ -50,6 +62,9 @@ function TechnicalInterventionsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [initialOfflineDrafts] = useState(() => readLocalInterventionDrafts(user?.username));
+  const [offlineDrafts, setOfflineDrafts] = useState(initialOfflineDrafts.drafts);
+  const [offlineDraftError, setOfflineDraftError] = useState(initialOfflineDrafts.error);
   const [unitId, setUnitId] = useState("");
   const [trayId, setTrayId] = useState("");
   const [removedDiskId, setRemovedDiskId] = useState("");
@@ -96,39 +111,36 @@ function TechnicalInterventionsPage() {
   }, [activeFilters]);
 
   const syncQueuedAndRefresh = useCallback(async () => {
-    const queue = readQueue();
-    if (queue.length) {
-      const remaining: QueuedIntervention[] = [];
-      for (const queued of queue) {
-        try {
-          await createIntervention(queued.request);
-        } catch {
-          remaining.push(queued);
+    if (navigator.onLine && user?.username) {
+      try {
+        const queue = getOfflineInterventionDrafts(undefined, user.username).filter((draft) => draft.status === "queued");
+        for (const queued of queue) {
+          try {
+            await createIntervention(queued.request);
+            setOfflineDrafts(deleteOfflineInterventionDraft(queued.id, undefined, user.username));
+            setNotice("Intervención fuera de línea sincronizada.");
+          } catch (syncError: unknown) {
+            const message = syncError instanceof Error ? syncError.message : "No se pudo sincronizar la intervención.";
+            const conflict = syncError instanceof ApiResponseError && syncError.status < 500;
+            setOfflineDrafts(updateOfflineInterventionDraft(queued.id, {
+              status: conflict ? "conflict" : "queued",
+              message,
+            }, undefined, user.username));
+            if (!navigator.onLine || message.startsWith("No se pudo conectar con el backend.")) break;
+          }
         }
+      } catch (queueError: unknown) {
+        setOfflineDraftError(queueError instanceof Error ? queueError.message : "No se pudo leer la cola local.");
       }
-      writeQueue(remaining);
-      if (queue.length !== remaining.length) setNotice("Intervenciones fuera de línea sincronizadas.");
     }
     await refresh();
-  }, [refresh]);
+  }, [refresh, user?.username]);
 
   useEffect(() => {
     void syncQueuedAndRefresh();
     const interval = window.setInterval(() => void syncQueuedAndRefresh(), 10000);
     return () => window.clearInterval(interval);
   }, [syncQueuedAndRefresh]);
-
-  function readQueue(): QueuedIntervention[] {
-    try {
-      return JSON.parse(localStorage.getItem(queueKey) ?? "[]") as QueuedIntervention[];
-    } catch {
-      return [];
-    }
-  }
-
-  function writeQueue(queue: QueuedIntervention[]) {
-    localStorage.setItem(queueKey, JSON.stringify(queue));
-  }
 
   async function saveIntervention(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,19 +160,57 @@ function TechnicalInterventionsPage() {
       fechaFin: estado === "Finalizada" ? now : undefined,
       claveSincronizacion: `intervencion-${crypto.randomUUID()}`,
     };
+    if (!navigator.onLine) {
+      try {
+        saveOfflineInterventionDraft(request, undefined, user?.username);
+        setOfflineDrafts(getOfflineInterventionDrafts(undefined, user?.username));
+        setNotice("Sin conexión. La intervención quedó guardada como borrador local.");
+      } catch (queueError: unknown) {
+        setError(queueError instanceof Error ? queueError.message : "No se pudo guardar el borrador local.");
+      }
+      return;
+    }
+
     try {
       const created = await createIntervention(request);
       setInterventions((current) => [created, ...current]);
       setNotice("Intervención registrada.");
       setMotivo("");
       setObservaciones("");
-    } catch {
-      const queue = readQueue();
-      writeQueue([...queue, { request, queuedAt: now }]);
-      setNotice("Sin conexión. La intervención quedó en cola y se sincronizará automáticamente.");
+    } catch (saveError: unknown) {
+      const message = saveError instanceof Error ? saveError.message : "No se pudo registrar la intervención.";
+      if (message.startsWith("No se pudo conectar con el backend.")) {
+        try {
+          saveOfflineInterventionDraft(request, undefined, user?.username);
+          setOfflineDrafts(getOfflineInterventionDrafts(undefined, user?.username));
+          setNotice("No se pudo conectar. La intervención quedó guardada como borrador local.");
+        } catch (queueError: unknown) {
+          setError(queueError instanceof Error ? queueError.message : "No se pudo guardar el borrador local.");
+        }
+      } else {
+        setError(message);
+      }
     }
   }
 
+  function removeOfflineDraft(id: string) {
+    try {
+      setOfflineDrafts(deleteOfflineInterventionDraft(id, undefined, user?.username));
+      setOfflineDraftError("");
+    } catch (queueError: unknown) {
+      setOfflineDraftError(queueError instanceof Error ? queueError.message : "No se pudo retirar el borrador.");
+    }
+  }
+
+  function retryOfflineDraft(draft: OfflineInterventionDraft) {
+    if (!navigator.onLine || !user?.username) return;
+    try {
+      setOfflineDrafts(updateOfflineInterventionDraft(draft.id, { status: "queued", message: undefined }, undefined, user.username));
+      void syncQueuedAndRefresh();
+    } catch (queueError: unknown) {
+      setOfflineDraftError(queueError instanceof Error ? queueError.message : "No se pudo preparar el borrador para revisión.");
+    }
+  }
   async function changeStatus(record: InterventionRecord, estado: InterventionRecord["estado"]) {
     try {
       const updated = await updateInterventionStatus(String(record.id), {
@@ -247,6 +297,27 @@ function TechnicalInterventionsPage() {
       </header>
       {error && <p role="alert" className="border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="border-l-4 border-emerald-500 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+      {(offlineDrafts.length > 0 || offlineDraftError) && <section className="space-y-3 border border-amber-300 bg-amber-50 p-4" aria-label="Borradores locales de intervención">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-amber-950">Borradores de intervención ({offlineDrafts.length})</h2>
+            <p className="mt-1 text-xs text-amber-900">Se sincronizan al recuperar conexión. Los conflictos quedan detenidos hasta que una persona los revise.</p>
+          </div>
+          <span className="text-xs font-semibold text-amber-900">{navigator.onLine ? "Conectado" : "Sin conexión"}</span>
+        </div>
+        {offlineDrafts.map((draft) => <article key={draft.id} className="flex flex-wrap items-start justify-between gap-3 border-t border-amber-200 pt-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-slate-900">{draft.request.actividad} · Unidad {draft.request.unidadId}</p>
+            <p className="mt-1 text-xs text-slate-600">{draft.request.motivo} · {new Date(draft.queuedAt).toLocaleString("es-MX")} · {draft.status === "conflict" ? "Revisión manual requerida" : "Pendiente de sincronizar"}</p>
+            {draft.message && <p role={draft.status === "conflict" ? "alert" : "status"} className={`mt-1 text-xs ${draft.status === "conflict" ? "text-rose-800" : "text-amber-800"}`}>{draft.message}</p>}
+          </div>
+          <div className="flex shrink-0 gap-3">
+            {draft.status === "conflict" && <button type="button" className="text-xs font-semibold text-blue-800 underline disabled:opacity-50" disabled={!navigator.onLine} onClick={() => retryOfflineDraft(draft)}>Revisar y reintentar</button>}
+            <button type="button" className="text-xs font-semibold text-red-800 underline" onClick={() => removeOfflineDraft(draft.id)}>Retirar borrador</button>
+          </div>
+        </article>)}
+        {offlineDraftError && <p role="alert" className="text-sm text-red-800">{offlineDraftError}</p>}
+      </section>}
 
       {canCreate && <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
         <form onSubmit={saveIntervention} className="space-y-4 border-y border-slate-200 bg-white p-4 sm:p-5">

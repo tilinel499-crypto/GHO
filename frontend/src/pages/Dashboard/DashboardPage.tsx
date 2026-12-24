@@ -9,7 +9,7 @@ import { useAuth } from "../../context/AuthContext";
 import { defaultRoleWorkspace, roleWorkspaces, type DashboardMetricKey } from "../../config/roleWorkspace";
 import ManagerDashboard from "./ManagerDashboard";
 
-const filters = ["Todo", "Trabajo", "Alta prioridad"];
+const filters = ["Pendientes", "Todo", "Alta prioridad"];
 
 function DashboardPage() {
   const { user } = useAuth();
@@ -20,7 +20,7 @@ function OperationsDashboard() {
   const { user } = useAuth();
   const workspace = roleWorkspaces[user?.rol ?? ""] ?? defaultRoleWorkspace;
   const { data, setData } = useOperations();
-  const [activeFilter, setActiveFilter] = useState("Todo");
+  const [activeFilter, setActiveFilter] = useState("Pendientes");
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -67,10 +67,11 @@ function OperationsDashboard() {
   });
   const tallestBar = Math.max(1, ...monthlyIncidents.map((item) => item.count));
   const visibleOrders = ordenesTrabajo.filter((order) => {
-    if (activeFilter === "Alta prioridad") return order.prioridad === "Alta" || order.prioridad === "Critica";
-    if (activeFilter === "Trabajo") return order.estado !== "Finalizada";
+    if (activeFilter === "Pendientes") return order.estado !== "Finalizada";
+    if (activeFilter === "Alta prioridad") return order.estado !== "Finalizada" && (order.prioridad === "Alta" || order.prioridad === "Critica");
     return true;
   });
+  const displayedOrders = visibleOrders.slice(0, 5);
   const sevenDaysKey = new Date(nowTimestamp + 7 * 86_400_000).toISOString().slice(0, 10);
   const reminders = [
     ...discos.filter((item) => item.proximaRevision && item.proximaRevision <= sevenDaysKey && item.estado !== "Retirado" && item.estado !== "Destruido").map((item) => ({ id: `review-${item.id}`, title: `Revisar ${item.clave}`, detail: `${item.terminal} · ${item.proximaRevision}`, due: item.proximaRevision, to: `/revisiones/nueva?disk=${item.id}`, late: item.proximaRevision < todayKey })),
@@ -144,14 +145,17 @@ function OperationsDashboard() {
         {workspace.showWorkQueue && <section className="dashboard-panel min-w-0 p-4 sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div><p className="text-xs uppercase tracking-[0.16em] text-blue-300">Seguimiento</p><h2 className="mt-1 text-lg font-semibold text-white">Órdenes de trabajo</h2><p className="mt-1 text-xs text-slate-400">Consulta prioridades, responsables y fechas de atención.</p></div>
-            <Link to="/ordenes" className="text-xs font-semibold text-cyan-300">Ver tablero completo ↗</Link>
+            <div className="flex flex-wrap gap-3">
+              <Link to="/campo" className="text-xs font-semibold text-cyan-300">Abrir bandeja unificada ↗</Link>
+              <Link to="/ordenes" className="text-xs font-semibold text-cyan-300">Tablero de órdenes ↗</Link>
+            </div>
           </div>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             {filters.map((filter) => <button key={filter} aria-pressed={activeFilter === filter} onClick={() => setActiveFilter(filter)} className={`min-h-10 rounded-full border px-4 py-2 text-xs font-medium transition ${activeFilter === filter ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : "border-white/10 bg-slate-950/20 text-slate-300 hover:text-white"}`}>{filter === "Todo" && <span className="mr-1.5 text-emerald-400">●</span>}{filter}</button>)}
             <Link to="/revisiones/nueva" className="ml-auto rounded-full bg-blue-600 px-4 py-2 text-[11px] font-semibold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500">Nueva revisión</Link>
           </div>
           <div className="space-y-3">
-            {!isConnected ? <div className="rounded-xl border border-dashed border-white/15 px-4 py-9 text-center text-sm text-slate-400">{dataStatus === "loading" ? "Cargando órdenes desde PostgreSQL…" : "Inicia sesión y conecta el servidor para consultar órdenes."}</div> : visibleOrders.map((order, index) => <article key={order.id} className={`dashboard-task p-4 sm:p-5 ${index === 0 ? "dashboard-task-featured" : ""}`}>
+            {!isConnected ? <div className="rounded-xl border border-dashed border-white/15 px-4 py-9 text-center text-sm text-slate-400">{dataStatus === "loading" ? "Cargando órdenes desde PostgreSQL…" : "Inicia sesión y conecta el servidor para consultar órdenes."}</div> : displayedOrders.map((order, index) => <article key={order.id} className={`dashboard-task p-4 sm:p-5 ${index === 0 ? "dashboard-task-featured" : ""}`}>
               <div className="flex flex-wrap items-start gap-3">
                 <span className={`mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${order.estado === "Finalizada" ? "border-emerald-400 bg-emerald-400 text-slate-950" : "border-slate-500 text-transparent"}`}>✓</span>
                 <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200">{order.id}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${order.prioridad === "Critica" ? "bg-red-400/15 text-red-200" : order.prioridad === "Alta" ? "bg-orange-400/15 text-orange-200" : "bg-white/10 text-slate-300"}`}>{order.prioridad}</span></div><h3 className="mt-1 text-sm font-semibold text-white">{order.titulo}</h3><p className="mt-1 text-xs text-slate-400">{order.activo} · {order.terminal} · {order.responsable}</p><div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] text-slate-400"><span>◷ Vence {order.vencimiento}</span><span className="rounded-full border border-white/10 px-2 py-1">{order.estado}</span><Link to="/ordenes" className="ml-auto font-semibold text-cyan-300">Abrir tarea →</Link></div></div>
@@ -159,6 +163,7 @@ function OperationsDashboard() {
             </article>)}
             {isConnected && !visibleOrders.length && <div className="rounded-xl border border-dashed border-white/15 px-4 py-9 text-center text-sm text-slate-400">No hay tareas en este filtro.</div>}
           </div>
+          {visibleOrders.length > displayedOrders.length && <p className="mt-3 text-center text-xs text-slate-400">Mostrando {displayedOrders.length} de {visibleOrders.length}. Abre la bandeja para revisar el resto.</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4"><span className="mr-auto text-xs text-slate-400">Atajos técnicos</span><Link to="/asistente-tecnico" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5">Diagnóstico experto</Link><Link to="/incidencias?new=1" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5">Abrir incidencia</Link><Link to="/movimientos" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5">Registrar movimiento</Link></div>
         </section>}
 

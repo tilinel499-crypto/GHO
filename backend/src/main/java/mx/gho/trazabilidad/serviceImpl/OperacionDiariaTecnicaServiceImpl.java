@@ -63,12 +63,23 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
     @Override
     @Transactional(readOnly = true)
     public List<OperacionDiariaTecnicaResponse> findAll(String username, boolean globalAccess) {
-        List<OperacionDiariaTecnica> operations = globalAccess
-                ? operationRepository.findAllByOrderByFechaDescIdDesc()
-                : operationRepository.findByUnidadTerminalIdInOrderByFechaDescIdDesc(
-                        terminalAccessService.requireUserTerminals(username).stream()
-                                .map(terminal -> terminal.getId()).toList());
+        boolean jefe = terminalAccessService.isJefe(username);
+        List<Long> terminalIds = globalAccess ? List.of()
+                : terminalAccessService.requireUserTerminals(username).stream()
+                        .map(terminal -> terminal.getId()).toList();
+        List<OperacionDiariaTecnica> operations;
+        if (globalAccess) {
+            operations = operationRepository.findAllByOrderByFechaDescIdDesc();
+        } else if (jefe) {
+            operations = operationRepository.findByUnidadTerminalIdInAndResponsableInOrderByFechaDescIdDesc(
+                    terminalIds, terminalAccessService.jefeTeamResponsibleValues(username));
+        } else {
+            operations = operationRepository.findByUnidadTerminalIdInOrderByFechaDescIdDesc(terminalIds);
+        }
+        var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(username) : java.util.Set.<String>of();
         return operations.stream()
+                .filter(operation -> !jefe
+                        || terminalAccessService.isResponsibleForJefeTeam(teamAliases, operation.getResponsable()))
                 .map(OperacionDiariaTecnicaResponse::from)
                 .toList();
     }

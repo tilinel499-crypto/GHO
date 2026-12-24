@@ -2,6 +2,8 @@ package mx.gho.trazabilidad.controller;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import mx.gho.trazabilidad.dto.request.RechazarSolicitudTerminalRequest;
 import mx.gho.trazabilidad.dto.response.SolicitudTerminalResponse;
@@ -70,8 +72,11 @@ public class SolicitudTerminalController {
 
     @PostMapping("/solicitudes/{id}/aprobar")
     @PreAuthorize("hasRole('Administrador')")
-    public TerminalResponse approve(@PathVariable Long id, Authentication authentication) {
-        return service.approve(id, authentication.getName());
+    public TerminalResponse approve(
+            @PathVariable Long id,
+            @RequestParam @NotNull @Positive Long regionId,
+            Authentication authentication) {
+        return service.approve(id, regionId, authentication.getName());
     }
 
     @PostMapping("/solicitudes/{id}/rechazar")

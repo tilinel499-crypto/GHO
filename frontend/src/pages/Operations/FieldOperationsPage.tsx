@@ -5,10 +5,11 @@ import { useOperations, type IncidentRecord, type IncidentStatus, type WorkOrder
 import { changeIncidentStatus, changeWorkOrderStatus, fetchDisks, fetchIncidents, fetchReviews, fetchWorkOrders, updateWorkOrderDetails } from "../../services/api";
 import StatusReasonDialog from "../../components/common/StatusReasonDialog";
 import ShiftHandoffPanel, { type HandoffWorkItem } from "./ShiftHandoffPanel";
+import { isAssignedToUser, normalizeWorkResponsible } from "../../utils/workQueue";
 
 type WorkType = "Revisión" | "Incidencia" | "Orden";
 type TypeFilter = "Todas" | WorkType;
-type QuickFilter = "Todas" | "Vencidas" | "Sin responsable";
+type QuickFilter = "Todas" | "Mías" | "Vencidas" | "Sin responsable";
 
 interface WorkItem {
   id: string;
@@ -37,7 +38,7 @@ function FieldOperationsPage() {
   const { data, setData } = useOperations();
   const { user } = useAuth();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("Todas");
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>("Todas");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>(() => user?.rol === "Tecnico" ? "Mías" : "Todas");
   const [priorityFilter, setPriorityFilter] = useState("Todas");
   const [terminalFilter, setTerminalFilter] = useState("Todas");
   const [responsibleFilter, setResponsibleFilter] = useState("Todos");
@@ -80,7 +81,7 @@ function FieldOperationsPage() {
         type: "Revisión",
         title: `Revisar ${disk.clave}`,
         detail: `${disk.terminal || "Terminal sin registrar"} · ${disk.dvr || "Sin grabador"}`,
-        responsible: disk.responsableRevision || "Sin asignar",
+        responsible: normalizeWorkResponsible(disk.responsableRevision),
         terminal: disk.terminal || "Sin terminal",
         dueDate: disk.proximaRevision ?? "",
         status: disk.proximaRevision && disk.proximaRevision < today ? "Vencida" : "Programada",
@@ -96,12 +97,12 @@ function FieldOperationsPage() {
         type: "Incidencia",
         title: `${incident.id} · ${incident.tipo}`,
         detail: incident.descripcion,
-        responsible: incident.responsable,
+        responsible: normalizeWorkResponsible(incident.responsable),
         terminal: data.discos.find((disk) => disk.id === incident.discoId)?.terminal || "Sin terminal",
         dueDate: incidentDeadline(incident),
         status: incident.slaHoras ? incident.estado : `${incident.estado} · sin SLA`,
         priority: incident.prioridad ?? "Media",
-        href: "/incidencias",
+        href: `/incidencias?incidencia=${encodeURIComponent(incident.id)}`,
         recordId: incident.id,
         incident,
       }));
@@ -112,12 +113,12 @@ function FieldOperationsPage() {
         type: "Orden",
         title: `${order.id} · ${order.titulo}`,
         detail: `${order.activo} · ${order.terminal}`,
-        responsible: order.responsable,
+        responsible: normalizeWorkResponsible(order.responsable),
         terminal: order.terminal,
         dueDate: order.vencimiento,
         status: order.estado,
         priority: order.prioridad,
-        href: "/ordenes",
+        href: `/ordenes?orden=${encodeURIComponent(order.id)}`,
         recordId: order.id,
         order,
       }));
@@ -134,6 +135,7 @@ function FieldOperationsPage() {
   const responsibles = [...new Set(workItems.map((item) => item.responsible).filter((responsible) => responsible !== "Sin asignar"))].sort((first, second) => first.localeCompare(second, "es-MX"));
   const visibleItems = workItems.filter((item) => (typeFilter === "Todas" || item.type === typeFilter)
     && (quickFilter === "Todas"
+      || (quickFilter === "Mías" && user !== null && isAssignedToUser(item.responsible, user))
       || (quickFilter === "Vencidas" && item.dueDate !== undefined && item.dueDate < today)
       || (quickFilter === "Sin responsable" && item.responsible === "Sin asignar"))
     && (priorityFilter === "Todas" || item.priority === priorityFilter)
@@ -143,6 +145,7 @@ function FieldOperationsPage() {
     && `${item.title} ${item.detail} ${item.responsible} ${item.status}`.toLocaleLowerCase("es-MX").includes(query.trim().toLocaleLowerCase("es-MX")));
   const overdueCount = workItems.filter((item) => item.dueDate !== undefined && item.dueDate < today).length;
   const unassignedCount = workItems.filter((item) => item.responsible === "Sin asignar").length;
+  const assignedToMeCount = user ? workItems.filter((item) => isAssignedToUser(item.responsible, user)).length : 0;
   const reminderHorizon = addDays(today, 2);
   const dueSoonCount = workItems.filter((item) => item.dueDate !== undefined && item.dueDate >= today && item.dueDate <= reminderHorizon).length;
   const routeStops = useMemo(() => {
@@ -257,7 +260,7 @@ function FieldOperationsPage() {
 
   return <div className="mx-auto max-w-6xl">
     <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Operación en sitio</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Mi trabajo</h1><p className="mt-2 text-sm text-slate-500">Revisiones, incidencias y órdenes asignadas, ordenadas por vencimiento y prioridad.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Operación en sitio</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Mi trabajo</h1><p className="mt-2 text-sm text-slate-500">{user?.rol === "Tecnico" ? "Tus asignaciones aparecen primero; usa los filtros para encontrar urgencias y trabajo pendiente del equipo." : user?.rol === "Coordinador" ? "Prioriza vencimientos y localiza rápidamente el trabajo que requiere asignación." : user?.rol === "Jefe" ? "Supervisa pendientes, responsables y vencimientos de las terminales asignadas." : "Revisiones, incidencias y órdenes de tu alcance, ordenadas por vencimiento y prioridad."}</p></div>
       <Link className="inline-flex w-fit items-center gap-2 bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800" to="/revisiones/nueva">＋ Nueva revisión</Link>
     </header>
 
@@ -298,13 +301,13 @@ function FieldOperationsPage() {
     </section>}
 
     <div className="mb-3 flex flex-wrap gap-2" aria-label="Vistas rápidas del trabajo">
-      {(["Todas", "Vencidas", "Sin responsable"] as const).map((filter) => <button
+      {(["Todas", "Mías", "Vencidas", "Sin responsable"] as const).map((filter) => <button
         key={filter}
         type="button"
         aria-pressed={quickFilter === filter}
         onClick={() => setQuickFilter(filter)}
         className={`border px-3 py-2 text-xs font-semibold ${quickFilter === filter ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}
-      >{filter === "Todas" ? "Todo el trabajo" : filter}</button>)}
+      >{filter === "Todas" ? "Todo el trabajo" : filter === "Mías" ? `Asignadas a mí (${assignedToMeCount})` : filter === "Vencidas" ? `Vencidas (${overdueCount})` : `Sin responsable (${unassignedCount})`}</button>)}
     </div>
     <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_12rem_12rem_12rem_12rem_12rem]">
       <label className="sr-only" htmlFor="work-search">Buscar tareas</label>
@@ -354,7 +357,7 @@ function FieldOperationsPage() {
             <button type="submit" className="self-end bg-blue-700 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50" disabled={updatingId === item.id}>{updatingId === item.id ? "Guardando…" : "Guardar asignación"}</button>
           </form>}
         </article>)}</div>
-        : <p className="p-8 text-center text-sm text-slate-500">{apiError ? "No hay datos del servidor para mostrar." : emptyMessage}</p>}
+        : <p className="p-8 text-center text-sm text-slate-500">{apiError ? "No hay datos del servidor para mostrar." : quickFilter === "Mías" ? "No hay tareas asignadas a tu usuario con estos filtros." : emptyMessage}</p>}
     </section>
   </div>;
 }

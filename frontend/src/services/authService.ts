@@ -15,8 +15,8 @@ export function getCurrentUser() {
 	return apiRequest<AuthUser>("/auth/me");
 }
 
-export function login(username: string, password: string, role: string) {
-	return apiRequest<AuthUser>("/auth/login", { method: "POST", body: JSON.stringify({ username, password, rol: role }) });
+export function login(username: string, password: string) {
+	return apiRequest<AuthUser>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
 }
 
 export async function logout() {

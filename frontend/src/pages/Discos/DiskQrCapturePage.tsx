@@ -31,6 +31,7 @@ function DiskQrCaptureForm({ diskId }: { diskId: string }) {
   const [tipoIncidencia, setTipoIncidencia] = useState("");
   const [descripcionIncidencia, setDescripcionIncidencia] = useState("");
   const [attendedDecision, setAttendedDecision] = useState<"yes" | "no" | null>(null);
+  const [syncKey] = useState(() => globalThis.crypto.randomUUID());
 
   useEffect(() => {
     let active = true;
@@ -62,6 +63,7 @@ function DiskQrCaptureForm({ diskId }: { diskId: string }) {
     try {
       const saved = await createQrCapture({
         discoId: activeDisk.id,
+        claveSincronizacion: syncKey,
         numeroUnidad: numeroUnidad.trim(),
         destino: destino.trim(),
         nombreChofer: nombreChofer.trim(),

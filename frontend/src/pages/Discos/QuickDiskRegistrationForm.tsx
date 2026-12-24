@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import SharedCatalogField from "../../components/common/SharedCatalogField";
+import { useAuth } from "../../context/AuthContext";
 import { fetchTerminalOptions, registerDiskQuick, type DiskIdentifierType, type QuickDiskRegistrationResponse, type TerminalOption } from "../../services/api";
 import { createDiskCaptureQrUrl } from "../../utils/diskQr";
+import { saveOfflineDiskDraft, type OfflineDiskDraft } from "../../utils/offlineDiskDrafts";
 
 const DEFAULT_TERMINAL = "Atlacomulco";
 
@@ -15,6 +17,7 @@ interface QuickDiskRegistrationFormProps {
   brands: string[];
   modelsByBrand: Record<string, string[]>;
   onComplete: (result: QuickDiskRegistrationResponse) => void;
+  onOfflineDraftSaved?: (draft: OfflineDiskDraft) => void;
 }
 
 export default function QuickDiskRegistrationForm({
@@ -25,7 +28,9 @@ export default function QuickDiskRegistrationForm({
   brands,
   modelsByBrand,
   onComplete,
+  onOfflineDraftSaved,
 }: QuickDiskRegistrationFormProps) {
+  const { user } = useAuth();
   const [terminals, setTerminals] = useState<TerminalOption[]>([]);
   const [terminalError, setTerminalError] = useState("");
   const [identifierValue, setIdentifierValue] = useState(identifier);
@@ -37,6 +42,7 @@ export default function QuickDiskRegistrationForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<QuickDiskRegistrationResponse | null>(null);
+  const [queuedDraft, setQueuedDraft] = useState<OfflineDiskDraft | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -72,23 +78,49 @@ export default function QuickDiskRegistrationForm({
     event.preventDefault();
     setSaving(true);
     setError("");
+    const request = {
+      identificador: identifierValue.trim(),
+      tipoIdentificador: identifierType,
+      marca: marca.trim(),
+      modelo: modelo.trim(),
+      numeroSerie: numeroSerie.trim() || undefined,
+      terminal,
+      reportarDiscrepancia: reportConflicts,
+    };
     try {
-      const saved = await registerDiskQuick({
-        identificador: identifierValue.trim(),
-        tipoIdentificador: identifierType,
-        marca: marca.trim(),
-        modelo: modelo.trim(),
-        numeroSerie: numeroSerie.trim() || undefined,
-        terminal,
-        reportarDiscrepancia: reportConflicts,
-      });
+      if (!navigator.onLine) {
+        const draft = saveOfflineDiskDraft(request, undefined, user?.username);
+        setQueuedDraft(draft);
+        onOfflineDraftSaved?.(draft);
+        return;
+      }
+      const saved = await registerDiskQuick(request);
       setResult(saved);
       onComplete(saved);
     } catch (submitError: unknown) {
-      setError(submitError instanceof Error ? submitError.message : "No se pudo registrar el disco.");
+      const message = submitError instanceof Error ? submitError.message : "No se pudo registrar el disco.";
+      if (message.startsWith("No se pudo conectar con el backend.")) {
+        try {
+          const draft = saveOfflineDiskDraft(request, undefined, user?.username);
+          setQueuedDraft(draft);
+          onOfflineDraftSaved?.(draft);
+        } catch (storageError: unknown) {
+          setError(storageError instanceof Error ? storageError.message : "No se pudo guardar el borrador local.");
+        }
+      } else {
+        setError(message);
+      }
     } finally {
       setSaving(false);
     }
+  }
+
+  if (queuedDraft) {
+    return <div className="mt-4 border-t border-amber-200 pt-4" role="status">
+      <p className="font-semibold text-amber-950">Borrador guardado en este dispositivo.</p>
+      <p className="mt-1 text-sm text-slate-700">Se sincronizará cuando vuelva la conexión. No se guardó ninguna contraseña ni inventario.</p>
+      <p className="mt-1 text-xs text-slate-600">{queuedDraft.request.identificador} · {queuedDraft.request.marca} {queuedDraft.request.modelo} · {queuedDraft.request.terminal}</p>
+    </div>;
   }
 
   if (result) {
@@ -133,7 +165,7 @@ export default function QuickDiskRegistrationForm({
       </select>
       <span className="mt-1 block text-xs font-normal text-slate-600">El valor leído se conservará como identificador asociado; la clave interna HDO se genera por separado.</span>
     </label>
-    {terminalError && <p role="alert" className="text-sm text-red-800">{terminalError}</p>}
+    {terminalError && <p role={navigator.onLine ? "alert" : "status"} className={`text-sm ${navigator.onLine ? "text-red-800" : "text-amber-900"}`}>{terminalError}{!navigator.onLine ? " Puedes guardar este registro como borrador local." : ""}</p>}
     <div className="grid gap-3 sm:grid-cols-2">
       <SharedCatalogField id="quick-disk-brand" label="Fabricante" catalog="disco.marca" value={marca} suggestions={brands} onChange={setMarca} maxLength={100} required />
       <SharedCatalogField id="quick-disk-model" label="Modelo" catalog="disco.modelo" value={modelo} suggestions={modelOptions} onChange={setModelo} maxLength={100} required />
@@ -141,14 +173,14 @@ export default function QuickDiskRegistrationForm({
         <input className="input mt-1" value={numeroSerie} onChange={(event) => setNumeroSerie(event.target.value)} maxLength={150} />
       </label>
       <label className="text-sm font-semibold text-slate-700">Terminal de registro
-        <select className="input mt-1" value={terminal} onChange={(event) => setTerminal(event.target.value)} required disabled={Boolean(terminalError)}>
+        <select className="input mt-1" value={terminal} onChange={(event) => setTerminal(event.target.value)} required disabled={Boolean(terminalError && navigator.onLine)}>
           <option value="">Selecciona terminal</option>
           {terminalOptions.map((item) => <option key={item.id} value={item.nombre}>{item.nombre}</option>)}
         </select>
       </label>
     </div>
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-    <button className="bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled={saving || Boolean(terminalError)}>
+    <button className="bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled={saving || Boolean(terminalError && navigator.onLine)}>
       {saving ? "Procesando…" : "Registrar y generar QR"}
     </button>
   </form>;

@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  assignTerminalRegion,
   approveTerminalRequest,
+  createRegion,
   createTerminalRequest,
+  fetchRegions,
   fetchTerminalDirectory,
   fetchTerminalProfile,
   fetchTerminalRequests,
@@ -9,10 +12,12 @@ import {
   type TerminalProfileRecord,
   type TerminalRecord,
   type TerminalRequestRecord,
+  type RegionRecord,
 } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 
 const emptyRequest = { nombre: "", codigo: "", ubicacion: "" };
+const emptyRegion = { codigo: "", nombre: "" };
 
 export default function TerminalManagementPage() {
   const { user } = useAuth();
@@ -20,9 +25,13 @@ export default function TerminalManagementPage() {
   const isManager = user?.rol === "Jefe";
   const [terminals, setTerminals] = useState<TerminalRecord[]>([]);
   const [requests, setRequests] = useState<TerminalRequestRecord[]>([]);
+  const [regions, setRegions] = useState<RegionRecord[]>([]);
   const [profile, setProfile] = useState<TerminalProfileRecord | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [draft, setDraft] = useState(emptyRequest);
+  const [regionDraft, setRegionDraft] = useState(emptyRegion);
+  const [regionAssignments, setRegionAssignments] = useState<Record<string, string>>({});
+  const [approvalRegionDrafts, setApprovalRegionDrafts] = useState<Record<number, string>>({});
   const [logo, setLogo] = useState<File | null>(null);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
@@ -32,12 +41,21 @@ export default function TerminalManagementPage() {
   const [notice, setNotice] = useState("");
 
   async function loadDirectory() {
-    const [directory, terminalRequests] = await Promise.all([
+    const [directory, terminalRequests, availableRegions] = await Promise.all([
       fetchTerminalDirectory(),
       fetchTerminalRequests(),
+      isAdministrator ? fetchRegions() : Promise.resolve([]),
     ]);
     setTerminals(directory);
     setRequests(terminalRequests);
+    setRegions(availableRegions);
+    setRegionAssignments(Object.fromEntries(directory.map((terminal) => [
+      terminal.id,
+      terminal.regionId == null ? "" : String(terminal.regionId),
+    ])));
+    setApprovalRegionDrafts((current) => Object.fromEntries(terminalRequests
+      .filter((request) => request.estado === "PENDIENTE")
+      .map((request) => [request.id, current[request.id] ?? String(availableRegions[0]?.id ?? "")])));
     setSelectedId((current) => current && directory.some((terminal) => String(terminal.id) === current)
       ? current
       : directory[0] ? String(directory[0].id) : "");
@@ -45,11 +63,23 @@ export default function TerminalManagementPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchTerminalDirectory(), fetchTerminalRequests()])
-      .then(([directory, terminalRequests]) => {
+    Promise.all([
+      fetchTerminalDirectory(),
+      fetchTerminalRequests(),
+      isAdministrator ? fetchRegions() : Promise.resolve([]),
+    ])
+      .then(([directory, terminalRequests, availableRegions]) => {
         if (!active) return;
         setTerminals(directory);
         setRequests(terminalRequests);
+        setRegions(availableRegions);
+        setRegionAssignments(Object.fromEntries(directory.map((terminal) => [
+          terminal.id,
+          terminal.regionId == null ? "" : String(terminal.regionId),
+        ])));
+        setApprovalRegionDrafts(Object.fromEntries(terminalRequests
+          .filter((request) => request.estado === "PENDIENTE")
+          .map((request) => [request.id, String(availableRegions[0]?.id ?? "")])));
         setSelectedId(directory[0] ? String(directory[0].id) : "");
       })
       .catch((reason: unknown) => {
@@ -96,16 +126,63 @@ export default function TerminalManagementPage() {
   }
 
   async function approve(requestId: number) {
+    const regionId = approvalRegionDrafts[requestId];
+    if (!regionId) {
+      setError("Crea una región y selecciónala antes de aprobar la terminal.");
+      return;
+    }
     setError("");
     setNotice("");
     setSaving(true);
     try {
-      const terminal = await approveTerminalRequest(requestId);
+      const terminal = await approveTerminalRequest(requestId, Number(regionId));
       await loadDirectory();
       setSelectedId(String(terminal.id));
       setNotice(`Terminal ${terminal.nombre} aprobada y asignada al Jefe solicitante.`);
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : "No se pudo aprobar la solicitud.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitRegion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      const created = await createRegion({
+        codigo: regionDraft.codigo.trim().toUpperCase(),
+        nombre: regionDraft.nombre.trim(),
+      });
+      setRegions((current) => [...current, created].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")));
+      setRegionDraft(emptyRegion);
+      setApprovalRegionDrafts((current) => Object.fromEntries(Object.entries(current)
+        .map(([id, value]) => [id, value || String(created.id)])));
+      setNotice(`Región ${created.nombre} creada.`);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "No se pudo crear la región.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveRegion(terminalId: string) {
+    const regionId = regionAssignments[terminalId];
+    if (!regionId) {
+      setError("Selecciona una región para continuar.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      const terminal = await assignTerminalRegion(terminalId, Number(regionId));
+      setTerminals((current) => current.map((item) => item.id === terminal.id ? terminal : item));
+      setNotice(`La terminal ${terminal.nombre} quedó asignada a ${terminal.regionNombre}.`);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "No se pudo asignar la región.");
     } finally {
       setSaving(false);
     }
@@ -198,6 +275,28 @@ export default function TerminalManagementPage() {
       </section>}
 
       {isAdministrator && <section className="border-y border-slate-200 bg-white">
+        <form onSubmit={submitRegion} className="grid gap-3 border-b border-slate-200 p-5 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+          <label className="text-sm font-semibold">Código de región
+            <input className="input mt-1 uppercase" required maxLength={20} pattern="[A-Za-z0-9-]+"
+              value={regionDraft.codigo} onChange={(event) => setRegionDraft({ ...regionDraft, codigo: event.target.value.toUpperCase() })} />
+          </label>
+          <label className="text-sm font-semibold">Nombre de región
+            <input className="input mt-1" required maxLength={120} value={regionDraft.nombre}
+              onChange={(event) => setRegionDraft({ ...regionDraft, nombre: event.target.value })} />
+          </label>
+          <button disabled={saving} className="bg-blue-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+            Crear región
+          </button>
+        </form>
+        <div className="flex flex-wrap gap-2 p-5">
+          <span className="text-sm font-semibold">Regiones activas:</span>
+          {regions.length === 0
+            ? <span className="text-sm text-slate-500">Aún no hay regiones; crea una para continuar.</span>
+            : regions.map((region) => <span key={region.id} className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{region.codigo} · {region.nombre}</span>)}
+        </div>
+      </section>}
+
+      {isAdministrator && <section className="border-y border-slate-200 bg-white">
         <div className="flex flex-col justify-between gap-2 border-b border-slate-200 p-5 sm:flex-row sm:items-center">
           <div><h2 className="text-lg font-bold">Solicitudes de nuevas terminales</h2><p className="text-sm text-slate-500">{pendingRequests.length} pendientes de revisión</p></div>
         </div>
@@ -212,6 +311,13 @@ export default function TerminalManagementPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs font-semibold text-slate-600">Región
+                <select className="input mt-1 min-w-44" value={approvalRegionDrafts[request.id] ?? ""}
+                  onChange={(event) => setApprovalRegionDrafts((current) => ({ ...current, [request.id]: event.target.value }))}>
+                  <option value="">Selecciona región</option>
+                  {regions.map((region) => <option key={region.id} value={region.id}>{region.nombre}</option>)}
+                </select>
+              </label>
               <button type="button" disabled={saving} onClick={() => void approve(request.id)}
                 className="bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Aprobar</button>
               <button type="button" disabled={saving} onClick={() => { setRejectingId(request.id); setRejectionReason(""); }}
@@ -238,7 +344,7 @@ export default function TerminalManagementPage() {
                 {terminal.logoUrl
                   ? <img src={terminal.logoUrl} alt="" className="h-10 w-10 rounded object-cover" />
                   : <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded bg-slate-100 font-bold text-slate-500">{terminal.codigo?.slice(0, 2) ?? "T"}</span>}
-                <span className="min-w-0"><strong className="block truncate">{terminal.nombre}</strong><span className="text-xs text-slate-500">{terminal.codigo || "Sin código"} · {terminal.ubicacion || "Sin ubicación"}</span></span>
+                <span className="min-w-0"><strong className="block truncate">{terminal.nombre}</strong><span className="text-xs text-slate-500">{terminal.codigo || "Sin código"} · {terminal.regionNombre || "Sin región"} · {terminal.ubicacion || "Sin ubicación"}</span></span>
               </button>
             </li>)}
           </ul>
@@ -251,7 +357,19 @@ export default function TerminalManagementPage() {
               {selectedTerminal.logoUrl
                 ? <img src={selectedTerminal.logoUrl} alt="" className="h-16 w-16 rounded object-cover" />
                 : <span aria-hidden="true" className="grid h-16 w-16 place-items-center rounded bg-slate-100 text-xl font-bold text-slate-500">{selectedTerminal.codigo?.slice(0, 2) ?? "T"}</span>}
-              <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Perfil de terminal</p><h2 className="text-xl font-bold">{selectedTerminal.nombre}</h2><p className="text-sm text-slate-600">{selectedTerminal.codigo} · {selectedTerminal.ubicacion || "Ubicación pendiente"}</p></div>
+              <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Perfil de terminal</p><h2 className="text-xl font-bold">{selectedTerminal.nombre}</h2><p className="text-sm text-slate-600">{selectedTerminal.codigo} · Región {selectedTerminal.regionNombre || "pendiente"} · {selectedTerminal.ubicacion || "Ubicación pendiente"}</p></div>
+              {isAdministrator && <div className="ml-auto flex flex-wrap items-end gap-2">
+                <label className="text-xs font-semibold text-slate-600">Región de terminal
+                  <select className="input mt-1 min-w-44" value={regionAssignments[selectedTerminal.id] ?? ""}
+                    onChange={(event) => setRegionAssignments((current) => ({ ...current, [selectedTerminal.id]: event.target.value }))}>
+                    <option value="">Sin región</option>
+                    {regions.map((region) => <option key={region.id} value={region.id}>{region.nombre}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="border border-blue-700 px-3 py-2 text-sm font-semibold text-blue-800 disabled:opacity-50"
+                  disabled={!regionAssignments[selectedTerminal.id] || regionAssignments[selectedTerminal.id] === String(selectedTerminal.regionId ?? "") || saving}
+                  onClick={() => void saveRegion(selectedTerminal.id)}>Asignar región</button>
+              </div>}
             </div>
             {activeProfile && <div className="space-y-6 p-5">
               <section>

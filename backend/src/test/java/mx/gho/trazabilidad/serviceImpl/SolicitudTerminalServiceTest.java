@@ -4,11 +4,13 @@ import mx.gho.trazabilidad.entity.Rol;
 import mx.gho.trazabilidad.entity.SolicitudTerminal;
 import mx.gho.trazabilidad.entity.Terminal;
 import mx.gho.trazabilidad.entity.Usuario;
+import mx.gho.trazabilidad.entity.Region;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.OperacionDiariaTecnicaRepository;
 import mx.gho.trazabilidad.repository.SolicitudTerminalRepository;
 import mx.gho.trazabilidad.repository.TerminalRepository;
 import mx.gho.trazabilidad.repository.UsuarioRepository;
+import mx.gho.trazabilidad.repository.RegionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +37,7 @@ class SolicitudTerminalServiceTest {
     @Mock private EventoOperativoRepository eventRepository;
     @Mock private TerminalAccessService terminalAccessService;
     @Mock private TerminalLogoStorageService logoStorage;
+    @Mock private RegionRepository regionRepository;
 
     private SolicitudTerminalService service;
     private Usuario chief;
@@ -42,7 +45,7 @@ class SolicitudTerminalServiceTest {
     @BeforeEach
     void setUp() {
         service = new SolicitudTerminalService(requestRepository, userRepository, terminalRepository,
-                operationRepository, eventRepository, terminalAccessService, logoStorage);
+                operationRepository, eventRepository, terminalAccessService, logoStorage, regionRepository);
         Rol role = new Rol();
         role.setNombre("Jefe");
         chief = new Usuario();
@@ -95,8 +98,12 @@ class SolicitudTerminalServiceTest {
         request.setCodigoTerminal("NOR2");
         request.setUbicacion("Sonora");
         request.setEstado("PENDIENTE");
+        Region region = new Region();
+        region.setId(3L);
+        region.setNombre("Norte");
         when(requestRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(request));
         when(terminalRepository.existsByCodigoIgnoreCase("NOR2")).thenReturn(false);
+        when(regionRepository.findById(3L)).thenReturn(Optional.of(region));
         when(terminalRepository.saveAndFlush(any(Terminal.class))).thenAnswer(invocation -> {
             Terminal terminal = invocation.getArgument(0);
             terminal.setId(44L);
@@ -107,9 +114,10 @@ class SolicitudTerminalServiceTest {
         when(requestRepository.save(any(SolicitudTerminal.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(eventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        var approved = service.approve(4L, "admin");
+        var approved = service.approve(4L, 3L, "admin");
 
         assertEquals(44L, approved.id());
+        assertEquals("Norte", approved.regionNombre());
         assertEquals("APROBADA", request.getEstado());
         assertEquals("admin", request.getRevisadaPor());
         assertEquals(1, chief.getTerminalesACargo().size());

@@ -43,7 +43,9 @@ public class OrdenTrabajoController {
 
 	@GetMapping
 	public List<OrdenTrabajoResponse> findAll(Authentication authentication) {
-		return ordenService.findAll().stream().filter(order -> canAccess(order, authentication))
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
+		return ordenService.findAll().stream().filter(order -> canAccess(order, authentication, jefe, teamAliases))
 				.map(this::toResponse).toList();
 	}
 
@@ -58,6 +60,7 @@ public class OrdenTrabajoController {
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
 	public OrdenTrabajoResponse create(@Valid @RequestBody OrdenTrabajoRequest request, Authentication authentication) {
+		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
 		if (!isNationalAdministrator(authentication)) {
 			if (terminalAccessService.requireUserTerminals(authentication.getName()).stream()
 					.noneMatch(terminal -> terminal.getNombre().equalsIgnoreCase(request.terminal().trim()))) {
@@ -72,6 +75,7 @@ public class OrdenTrabajoController {
 	public OrdenTrabajoResponse changeStatus(@PathVariable Long id, @Valid @RequestBody CambioEstadoRequest request,
 			Authentication authentication) {
 		requireAccess(ordenService.findById(id), authentication);
+		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
 		return toResponse(ordenService.changeStatus(id, request.estado(), request.responsable(), request.nota(), request.resultado()));
 	}
 
@@ -80,13 +84,24 @@ public class OrdenTrabajoController {
 	public OrdenTrabajoResponse updateDetails(@PathVariable Long id, @Valid @RequestBody ActualizarDetalleOrdenRequest request,
 			Authentication authentication) {
 		requireAccess(ordenService.findById(id), authentication);
+		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
 		return toResponse(ordenService.updateDetails(id, request));
 	}
 
 	private boolean canAccess(OrdenTrabajo order, Authentication authentication) {
-		return isNationalAdministrator(authentication)
-				|| terminalAccessService.requireUserTerminals(authentication.getName()).stream()
-						.anyMatch(terminal -> terminal.getNombre().equalsIgnoreCase(order.getTerminal()));
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
+		return canAccess(order, authentication, jefe, teamAliases);
+	}
+
+	private boolean canAccess(OrdenTrabajo order, Authentication authentication, boolean jefe,
+			java.util.Set<String> teamAliases) {
+		if (isNationalAdministrator(authentication)) return true;
+		if (jefe && !terminalAccessService.isResponsibleForJefeTeam(teamAliases, order.getResponsable())) {
+			return false;
+		}
+		return terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+				.anyMatch(terminal -> terminal.getNombre().equalsIgnoreCase(order.getTerminal()));
 	}
 
 	private void requireAccess(OrdenTrabajo order, Authentication authentication) {

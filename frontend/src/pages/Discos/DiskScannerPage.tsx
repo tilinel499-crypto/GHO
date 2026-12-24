@@ -15,6 +15,7 @@ import {
   fetchPendingIdentifierValidations,
   fetchTerminalOptions,
   registerDiskQuick,
+  ApiResponseError,
   type BandejaRecord,
   type DailyTechnicalOperationRecord,
   type DiskIdentifierRecord,
@@ -31,6 +32,12 @@ import {
   saveOfflineDiskCapture,
   type OfflineDiskCapture,
 } from "../../utils/offlineDiskCaptures";
+import {
+  deleteOfflineDiskDraft,
+  getOfflineDiskDrafts,
+  updateOfflineDiskDraft,
+  type OfflineDiskDraft,
+} from "../../utils/offlineDiskDrafts";
 import QuickDiskRegistrationForm from "./QuickDiskRegistrationForm";
 
 interface BarcodeResult {
@@ -165,6 +172,17 @@ function readOfflineQueueOnLoad(owner?: string): { captures: OfflineDiskCapture[
   }
 }
 
+function readOfflineDraftsOnLoad(owner?: string): { drafts: OfflineDiskDraft[]; error: string } {
+  try {
+    return { drafts: getOfflineDiskDrafts(undefined, owner), error: "" };
+  } catch (error: unknown) {
+    return {
+      drafts: [],
+      error: error instanceof Error ? error.message : "No se pudo leer la cola local de borradores.",
+    };
+  }
+}
+
 function DiskScannerPage() {
   const { data, setData } = useOperations();
   const { user } = useAuth();
@@ -214,8 +232,14 @@ function DiskScannerPage() {
   const [offlineCaptures, setOfflineCaptures] = useState(initialOfflineQueue.captures);
   const [offlineQueueError, setOfflineQueueError] = useState(initialOfflineQueue.error);
   const [offlineQueueMessage, setOfflineQueueMessage] = useState("");
+  const [initialOfflineDrafts] = useState(() => readOfflineDraftsOnLoad(user?.username));
+  const [offlineDiskDrafts, setOfflineDiskDrafts] = useState(initialOfflineDrafts.drafts);
+  const [offlineDraftError, setOfflineDraftError] = useState(initialOfflineDrafts.error);
+  const [offlineDraftMessage, setOfflineDraftMessage] = useState("");
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [isSyncingOfflineDrafts, setIsSyncingOfflineDrafts] = useState(false);
   const [syncingOfflineCaptureId, setSyncingOfflineCaptureId] = useState("");
+  const syncingOfflineDraftsRef = useRef(false);
   const canManageIdentifiers = user?.rol === "Administrador" || user?.rol === "Supervisor";
   const isAuxiliary = user?.rol === "Auxiliar";
   const inputRef = useRef<HTMLInputElement>(null);
@@ -377,6 +401,52 @@ function DiskScannerPage() {
     setOfflineQueueMessage("El identificador quedó guardado en este dispositivo y requiere validación cuando el servidor esté disponible.");
   }, [user?.username]);
 
+  const syncOfflineDiskDrafts = useCallback(async () => {
+    if (!navigator.onLine || syncingOfflineDraftsRef.current) return;
+    syncingOfflineDraftsRef.current = true;
+    setIsSyncingOfflineDrafts(true);
+    try {
+      const queuedDrafts = getOfflineDiskDrafts(undefined, user?.username).filter((draft) => draft.status === "queued");
+      for (const draft of queuedDrafts) {
+        try {
+          const result = await registerDiskQuick(draft.request);
+          if (result.resultado === "EXISTENTE") {
+            const updated = updateOfflineDiskDraft(draft.id, {
+              status: "conflict",
+              message: result.mensaje,
+              existingDiskId: result.disk?.id,
+              existingDiskKey: result.disk?.clave,
+            }, undefined, user?.username);
+            setOfflineDiskDrafts(updated);
+          } else {
+            setOfflineDiskDrafts(deleteOfflineDiskDraft(draft.id, undefined, user?.username));
+            setOfflineDraftMessage(result.resultado === "CREADO"
+              ? `Borrador sincronizado: ${result.disk?.clave ?? draft.request.identificador}.`
+              : `Registro recibido para validación manual${result.validacionId ? ` · folio ${result.validacionId}` : ""}.`);
+          }
+        } catch (syncError: unknown) {
+          const message = syncError instanceof Error ? syncError.message : "No se pudo sincronizar el borrador.";
+          const isConflict = syncError instanceof ApiResponseError && syncError.status < 500;
+          const updated = updateOfflineDiskDraft(draft.id, {
+            status: isConflict ? "conflict" : "queued",
+            message,
+          }, undefined, user?.username);
+          setOfflineDiskDrafts(updated);
+          if (!navigator.onLine || message.startsWith("No se pudo conectar con el backend.")) break;
+        }
+      }
+    } catch (loadError: unknown) {
+      setOfflineDraftError(loadError instanceof Error ? loadError.message : "No se pudo leer la cola de borradores.");
+    } finally {
+      syncingOfflineDraftsRef.current = false;
+      setIsSyncingOfflineDrafts(false);
+    }
+  }, [user?.username]);
+
+  useEffect(() => {
+    if (isOnline) void syncOfflineDiskDrafts();
+  }, [isOnline, syncOfflineDiskDrafts]);
+
   const processScan = useCallback(async (
     rawValue: string,
     source: "camera" | "manual" | "ocr" | "image" = "manual",
@@ -443,7 +513,7 @@ function DiskScannerPage() {
             ? `No se encontró un disco para "${rawValue.trim()}". Confirma o corrige el identificador antes de registrarlo.`
           : `No se encontró un disco para "${rawValue.trim()}". Revisa el código o solicita vincularlo.`);
         if (source === "manual") inputRef.current?.focus();
-        return true;
+        return false;
       }
       setScanError("");
       setNotFoundValue("");
@@ -502,7 +572,10 @@ function DiskScannerPage() {
     setOfflineQueueError("");
     try {
       const validated = await processScan(capture.identificador, "manual", capture.tipoIdentificador);
-      if (!validated) return;
+      if (!validated) {
+        setOfflineQueueMessage("El identificador no está en el inventario; la captura se conserva para completar el registro manual.");
+        return;
+      }
       setOfflineCaptures(deleteOfflineDiskCapture(capture.id, undefined, user?.username));
       setOfflineQueueMessage("La captura se consultó con el servidor. Si no existe, puedes completar el registro manual desde el formulario.");
     } catch (error: unknown) {
@@ -518,6 +591,15 @@ function DiskScannerPage() {
       setOfflineQueueError("");
     } catch (error: unknown) {
       setOfflineQueueError(error instanceof Error ? error.message : "No se pudo descartar la captura pendiente.");
+    }
+  }
+
+  function discardOfflineDiskDraft(id: string) {
+    try {
+      setOfflineDiskDrafts(deleteOfflineDiskDraft(id, undefined, user?.username));
+      setOfflineDraftError("");
+    } catch (error: unknown) {
+      setOfflineDraftError(error instanceof Error ? error.message : "No se pudo descartar el borrador.");
     }
   }
 
@@ -933,6 +1015,26 @@ function DiskScannerPage() {
         {!inventoryLoading && !inventoryError && scanTarget === "disco" && data.discos.length === 0 && <p role="status" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">El catálogo local está vacío; aun así puedes buscar un identificador en el servidor.</p>}
         {!inventoryLoading && !inventoryError && !canScan && <p role="alert" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">No hay bandejas activas para identificar en esta unidad.</p>}
         {scanTarget === "disco" && !isOnline && <p role="status" className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">{isAuxiliary ? "Sin conexión: el escáner de consulta necesita conexión al inventario." : "Sin conexión: las capturas se guardarán localmente y deberán validarse al recuperar internet."}</p>}
+        {scanTarget === "disco" && !isAuxiliary && (offlineDiskDrafts.length > 0 || offlineDraftError || offlineDraftMessage) && <section className="space-y-2 border border-blue-300 bg-blue-50 p-3" aria-label="Borradores de discos sin conexión">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-blue-950">Borradores de registro ({offlineDiskDrafts.length})</h2>
+            <span className="text-xs font-medium text-blue-900">{!isOnline ? "Esperando conexión" : isSyncingOfflineDrafts ? "Sincronizando…" : "Sincronización automática activa"}</span>
+          </div>
+          <p className="text-xs text-blue-900">Solo se guardan los datos que capturaste para el nuevo disco; no se copia el inventario ni se guardan contraseñas. Los conflictos requieren revisión antes de retirar el borrador.</p>
+          {offlineDiskDrafts.map((draft) => <div key={draft.id} className="flex flex-wrap items-start justify-between gap-3 border-t border-blue-200 pt-2 text-sm">
+            <div className="min-w-0 flex-1">
+              <p className="break-all font-semibold text-slate-900">{draft.request.identificador} · {draft.request.marca} {draft.request.modelo}</p>
+              <p className="mt-1 text-xs text-slate-600">{draft.request.terminal} · {new Date(draft.createdAt).toLocaleString("es-MX")} · {draft.status === "conflict" ? "Revisión manual requerida" : "Pendiente de sincronizar"}</p>
+              {draft.message && <p className={`mt-1 text-xs ${draft.status === "conflict" ? "text-rose-800" : "text-amber-800"}`}>{draft.message}</p>}
+              {draft.existingDiskId && <Link className="mt-1 inline-block text-xs font-semibold text-blue-800 underline" to={`/discos?disk=${encodeURIComponent(draft.existingDiskId)}`}>Abrir disco existente {draft.existingDiskKey ? `(${draft.existingDiskKey})` : ""}</Link>}
+            </div>
+            <button type="button" className="shrink-0 font-semibold text-red-800 underline" onClick={() => discardOfflineDiskDraft(draft.id)}>
+              {draft.status === "conflict" ? "Revisé; quitar borrador" : "Quitar borrador"}
+            </button>
+          </div>)}
+          {offlineDraftError && <p role="alert" className="text-sm text-red-800">{offlineDraftError}</p>}
+          {offlineDraftMessage && <p role="status" className="text-sm text-emerald-900">{offlineDraftMessage}</p>}
+        </section>}
         {scanTarget === "disco" && !isAuxiliary && offlineCaptures.length > 0 && <section className="space-y-2 border border-amber-300 bg-amber-50 p-3" aria-label="Capturas pendientes sin conexión">
           <h2 className="font-bold text-amber-950">Capturas pendientes de validar ({offlineCaptures.length})</h2>
           <p className="text-xs text-amber-900">Solo se guarda el texto del identificador, no la imagen. Al recuperar conexión, valida cada captura para consultar el inventario o continuar con el registro manual.</p>
@@ -998,6 +1100,7 @@ function DiskScannerPage() {
             brands={manufacturers}
             modelsByBrand={modelsByBrand}
             onComplete={handleQuickRegistrationComplete}
+            onOfflineDraftSaved={(draft) => setOfflineDiskDrafts((current) => current.some((item) => item.id === draft.id) ? current : [...current, draft])}
           />
         </section>}
         {notFoundValue && !canManageIdentifiers && !mobileCapture && <p className="border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -1052,6 +1155,7 @@ function DiskScannerPage() {
                 brands={manufacturers}
                 modelsByBrand={modelsByBrand}
                 onComplete={handleQuickRegistrationComplete}
+                onOfflineDraftSaved={(draft) => setOfflineDiskDrafts((current) => current.some((item) => item.id === draft.id) ? current : [...current, draft])}
               />}
           </div>}
         </article>}
@@ -1269,6 +1373,7 @@ function DiskScannerPage() {
             brands={manufacturers}
             modelsByBrand={modelsByBrand}
             onComplete={handleQuickRegistrationComplete}
+            onOfflineDraftSaved={(draft) => setOfflineDiskDrafts((current) => current.some((item) => item.id === draft.id) ? current : [...current, draft])}
           />
           {mobileRegistrationComplete && <button type="button" className="mt-4 w-full bg-blue-700 px-4 py-3 text-sm font-bold text-white" onClick={retryMobileCapture}>Escanear el siguiente disco</button>}
         </section>}

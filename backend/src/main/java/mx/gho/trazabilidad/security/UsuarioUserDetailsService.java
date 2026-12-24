@@ -36,7 +36,11 @@ public class UsuarioUserDetailsService implements UserDetailsService {
                 authorities.add("ROLE_Supervisor");
                 authorities.add("ROLE_Tecnico");
             }
-            case "Gerente" -> authorities.add("ROLE_Consulta");
+            case "Gerente" -> {
+                authorities.add("ROLE_Supervisor");
+                authorities.add("ROLE_Tecnico");
+                authorities.add("ROLE_Consulta");
+            }
             default -> { }
         }
         return User.withUsername(usuario.getUsername())

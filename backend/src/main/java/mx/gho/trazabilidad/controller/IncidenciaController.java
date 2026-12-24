@@ -53,8 +53,10 @@ public class IncidenciaController {
 
 	@GetMapping
 	public List<IncidenciaResponse> findAll(Authentication authentication) {
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
 		return incidenciaService.findAll().stream()
-				.filter(incidence -> canAccess(incidence, authentication))
+				.filter(incidence -> canAccess(incidence, authentication, jefe, teamAliases))
 				.map(this::toResponse).toList();
 	}
 
@@ -68,8 +70,10 @@ public class IncidenciaController {
 	@GetMapping("/por-activo")
 	public List<IncidenciaResponse> findByAsset(@RequestParam String tipo, @RequestParam String id,
 			Authentication authentication) {
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
 		return incidenciaService.findAll().stream()
-				.filter(incidence -> canAccess(incidence, authentication))
+				.filter(incidence -> canAccess(incidence, authentication, jefe, teamAliases))
 				.filter(item -> tipo.equalsIgnoreCase(item.getActivoTipo()) && id.equals(item.getActivoId()))
 				.map(this::toResponse).toList();
 	}
@@ -78,6 +82,7 @@ public class IncidenciaController {
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
 	public IncidenciaResponse create(@Valid @RequestBody IncidenciaRequest request, Authentication authentication) {
+		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
 		if (!isNationalAdministrator(authentication)) {
 			if (request.discoId() != null) {
 				var disk = discoRepository.findById(request.discoId())
@@ -100,6 +105,7 @@ public class IncidenciaController {
 	public IncidenciaResponse changeStatus(@PathVariable Long id, @Valid @RequestBody CambioEstadoRequest request,
 			Authentication authentication) {
 		requireAccess(incidenciaService.findById(id), authentication);
+		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
 		return toResponse(incidenciaService.changeStatus(id, request.estado(), request.responsable(), request.nota()));
 	}
 
@@ -120,8 +126,18 @@ public class IncidenciaController {
 	}
 
 	private boolean canAccess(Incidencia incidence, Authentication authentication) {
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		var teamAliases = jefe ? terminalAccessService.jefeTeamAliases(authentication.getName()) : java.util.Set.<String>of();
+		return canAccess(incidence, authentication, jefe, teamAliases);
+	}
+
+	private boolean canAccess(Incidencia incidence, Authentication authentication, boolean jefe,
+			java.util.Set<String> teamAliases) {
 		if (isNationalAdministrator(authentication)) return true;
 		var terminals = terminalAccessService.requireUserTerminals(authentication.getName());
+		if (jefe && !terminalAccessService.isResponsibleForJefeTeam(teamAliases, incidence.getResponsable())) {
+			return false;
+		}
 		if (incidence.getDisco() != null) return terminals.stream()
 				.anyMatch(terminal -> terminalAccessService.canAccessDisk(incidence.getDisco(), terminal));
 		if (!"UNIDAD".equalsIgnoreCase(incidence.getActivoTipo())) return false;

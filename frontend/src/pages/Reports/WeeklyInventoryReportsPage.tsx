@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../../context/AuthContext";
 import {
   downloadWeeklyInventoryReport,
   downloadWeeklyOperationsReport,
@@ -8,6 +9,8 @@ import {
 } from "../../services/api";
 
 export default function WeeklyInventoryReportsPage() {
+  const { user } = useAuth();
+  const isManager = user?.rol === "Gerente";
   const [reports, setReports] = useState<WeeklyInventoryReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -91,7 +94,7 @@ export default function WeeklyInventoryReportsPage() {
         <p className="mt-2 max-w-3xl text-sm text-slate-500">Se genera automáticamente cada lunes a las 08:00, hora del centro de México. El reporte queda dentro de la aplicación y puede descargarse en CSV; no se envía por correo.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" disabled={busy} onClick={() => void generateReport()}>{busy ? "Procesando…" : "Generar semana actual"}</button>
+        {!isManager && <button type="button" className="bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" disabled={busy} onClick={() => void generateReport()}>{busy ? "Procesando…" : "Generar semana actual"}</button>}
         <button type="button" className="border border-orange-700 px-4 py-2.5 text-sm font-bold text-orange-900 disabled:opacity-50" disabled={busy} onClick={() => void downloadOperationsReport()}>Descargar operaciones de la semana</button>
       </div>
     </header>

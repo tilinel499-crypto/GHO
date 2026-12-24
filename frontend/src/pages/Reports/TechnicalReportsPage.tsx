@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import AssetPhotoGallery from "../../components/common/AssetPhotoGallery";
 import OperationalCommentsPanel from "../../components/common/OperationalCommentsPanel";
 import Button from "../../components/ui/Button";
@@ -8,6 +9,8 @@ import { fetchDisks, fetchReviews } from "../../services/api";
 import { downloadReportCsv } from "../../utils/reportCsv";
 
 function TechnicalReportsPage() {
+  const { user } = useAuth();
+  const isManager = user?.rol === "Gerente";
   const { data, setData } = useOperations();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -117,11 +120,11 @@ function TechnicalReportsPage() {
           <Measurement title="Mediciones registradas" values={selected.medicionesDespues} />
         </section>
         <section className="border-b border-slate-200 py-4"><h3 className="text-sm font-bold text-slate-900">Hallazgos y acciones</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selected.observaciones || "Sin observaciones registradas."}</p></section>
-        {(selected.incidenciaId || selected.ordenTrabajoId) && <section className="border-b border-slate-200 py-4"><h3 className="text-sm font-bold text-slate-900">Seguimiento generado</h3><div className="mt-2 flex flex-wrap gap-4 text-sm">{selected.incidenciaId && <Link className="font-semibold text-blue-700 underline" to="/incidencias">Incidencia #{selected.incidenciaId}</Link>}{selected.ordenTrabajoId && <Link className="font-semibold text-blue-700 underline" to="/ordenes">Orden de trabajo #{selected.ordenTrabajoId}</Link>}</div></section>}
+        {(selected.incidenciaId || selected.ordenTrabajoId) && <section className="border-b border-slate-200 py-4"><h3 className="text-sm font-bold text-slate-900">Seguimiento generado</h3><div className="mt-2 flex flex-wrap gap-4 text-sm">{selected.incidenciaId && (isManager ? <span>Incidencia #{selected.incidenciaId}</span> : <Link className="font-semibold text-blue-700 underline" to="/incidencias">Incidencia #{selected.incidenciaId}</Link>)}{selected.ordenTrabajoId && (isManager ? <span>Orden de trabajo #{selected.ordenTrabajoId}</span> : <Link className="font-semibold text-blue-700 underline" to="/ordenes">Orden de trabajo #{selected.ordenTrabajoId}</Link>)}</div></section>}
         <p className="border-b border-slate-200 py-3 text-xs leading-5 text-slate-500">Este reporte conserva los datos capturados durante la revisión. Las mediciones no sustituyen el diagnóstico del técnico.</p>
-        <div className="pt-4"><h3 className="mb-2 text-sm font-bold text-slate-900">Evidencia adjunta</h3><AssetPhotoGallery assetId={`review:${selected.id}`} assetLabel={`revisión ${selected.id}`} /></div>
-        <OperationalCommentsPanel key={`REVISION:${selected.id}`} tipo="REVISION" id={String(selected.id)} />
-      </article> : <div className="grid min-h-48 place-items-center border-y border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{loading ? "Cargando…" : "Selecciona un reporte para consultar sus detalles."}<Link className="ml-1 font-semibold text-blue-700 underline" to="/revisiones/nueva">Registrar revisión</Link></div>}
+        {!isManager && <div className="pt-4"><h3 className="mb-2 text-sm font-bold text-slate-900">Evidencia adjunta</h3><AssetPhotoGallery assetId={`review:${selected.id}`} assetLabel={`revisión ${selected.id}`} /></div>}
+        {!isManager && <OperationalCommentsPanel key={`REVISION:${selected.id}`} tipo="REVISION" id={String(selected.id)} />}
+      </article> : <div className="grid min-h-48 place-items-center border-y border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{loading ? "Cargando…" : "Selecciona un reporte para consultar sus detalles."}{!isManager && <Link className="ml-1 font-semibold text-blue-700 underline" to="/revisiones/nueva">Registrar revisión</Link>}</div>}
     </div>
   </div>;
 }

@@ -11,6 +11,10 @@ public interface OperacionDiariaTecnicaRepository extends JpaRepository<Operacio
     List<OperacionDiariaTecnica> findByUnidadTerminalIdOrderByFechaDescIdDesc(Long terminalId);
     List<OperacionDiariaTecnica> findByUnidadTerminalIdInOrderByFechaDescIdDesc(List<Long> terminalIds);
     List<OperacionDiariaTecnica> findTop50ByUnidadTerminalIdInOrderByFechaDescIdDesc(List<Long> terminalIds);
+    List<OperacionDiariaTecnica> findTop50ByUnidadTerminalIdInAndResponsableInOrderByFechaDescIdDesc(
+            List<Long> terminalIds, List<String> responsibles);
+    List<OperacionDiariaTecnica> findByUnidadTerminalIdInAndResponsableInOrderByFechaDescIdDesc(
+            List<Long> terminalIds, List<String> responsibles);
     List<OperacionDiariaTecnica> findByFechaGreaterThanEqualAndFechaLessThanOrderByFechaDesc(
             LocalDateTime from, LocalDateTime until);
 }

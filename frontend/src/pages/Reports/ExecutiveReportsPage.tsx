@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { getDiskRisk, type DiskRecord, type IncidentRecord, type ReplacementRecord, type WorkOrderRecord } from "../../context/OperationsContext";
 import { fetchDisks, fetchIncidents, fetchReplacements, fetchWorkOrders } from "../../services/api";
 import { downloadReportCsv } from "../../utils/reportCsv";
@@ -7,6 +8,8 @@ import { downloadReportCsv } from "../../utils/reportCsv";
 const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 function ExecutiveReportsPage() {
+  const { user } = useAuth();
+  const isManager = user?.rol === "Gerente";
   const [disks, setDisks] = useState<DiskRecord[]>([]);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [replacements, setReplacements] = useState<ReplacementRecord[]>([]);
@@ -132,10 +135,10 @@ function ExecutiveReportsPage() {
       <p className="text-xs text-slate-500 sm:col-span-3" aria-live="polite">{loading ? "Cargando información del servidor…" : invalidDateRange ? "La fecha inicial debe ser anterior o igual a la fecha final." : `${reportIncidents.length} incidencias · ${reportOrders.length} órdenes en el periodo; datos cargados del servidor.`}</p>
     </section>
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Metric title="Costo real cerrado" value={loading ? "…" : closedReplacementCost ? `$${closedReplacementCost.toLocaleString("es-MX")} MXN` : "Sin costos reales"} detail="Reemplazos cerrados en el periodo" href="/reemplazos" />
-      <Metric title="Estimado aprobado / en curso" value={approvedEstimate ? `$${approvedEstimate.toLocaleString("es-MX")} MXN` : "Sin estimado"} detail="No equivale a gasto ejercido" href="/reemplazos" />
-      <Metric title="Incidencias abiertas" value={loading ? "…" : String(reportIncidents.filter((incident) => incident.estado !== "Solucionado").length)} detail="Casos sin cierre dentro del periodo" href="/incidencias" />
-      <Metric title="Órdenes vencidas" value={loading ? "…" : String(overdueOrders.length)} detail="Pendientes con fecha objetivo vencida" href="/ordenes" />
+      <Metric title="Costo real cerrado" value={loading ? "…" : closedReplacementCost ? `$${closedReplacementCost.toLocaleString("es-MX")} MXN` : "Sin costos reales"} detail="Reemplazos cerrados en el periodo" href="/reemplazos" readOnly={isManager} />
+      <Metric title="Estimado aprobado / en curso" value={approvedEstimate ? `$${approvedEstimate.toLocaleString("es-MX")} MXN` : "Sin estimado"} detail="No equivale a gasto ejercido" href="/reemplazos" readOnly={isManager} />
+      <Metric title="Incidencias abiertas" value={loading ? "…" : String(reportIncidents.filter((incident) => incident.estado !== "Solucionado").length)} detail="Casos sin cierre dentro del periodo" href="/incidencias" readOnly={isManager} />
+      <Metric title="Órdenes vencidas" value={loading ? "…" : String(overdueOrders.length)} detail="Pendientes con fecha objetivo vencida" href="/ordenes" readOnly={isManager} />
     </section>
 
     <section className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -152,14 +155,17 @@ function ExecutiveReportsPage() {
     <section className="mt-6 border-y border-slate-200 bg-white p-5"><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Tendencia por terminal</p><h2 className="mt-1 text-lg font-bold">Comparativo mensual</h2>{terminalTrends.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{terminalTrends.map((item) => <article key={item.name} className="border border-slate-200 p-3"><p className="font-semibold">{item.name}</p><p className={`mt-1 text-sm font-bold ${item.trend === "Aumentando" ? "text-red-700" : item.trend === "Disminuyendo" ? "text-emerald-700" : "text-slate-600"}`}>{item.trend === "Aumentando" ? "↑" : item.trend === "Disminuyendo" ? "↓" : "→"} {item.trend}</p><p className="mt-1 text-xs text-slate-500">{item.current} este mes · {item.previous} el anterior</p></article>)}</div> : <p className="mt-3 text-sm text-slate-500">Aún no hay incidencias fechadas en los dos meses para comparar.</p>}<p className="mt-3 text-xs text-slate-400">Comparación calculada solo con los registros actuales; una muestra pequeña puede cambiar la dirección de la tendencia.</p></section>
 
     <section className="mt-6 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-      <article className="border-y border-slate-200 bg-white"><div className="border-b border-slate-200 px-5 py-4"><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Prioridad operativa</p><h2 className="mt-1 text-lg font-bold">Terminales con incidencias abiertas</h2></div><ol className="divide-y divide-slate-100">{terminalsWithIncidents.map((terminal, index) => <li key={terminal.id} className="flex items-center gap-3 px-5 py-4"><span className="w-6 text-sm font-bold text-slate-400">{index + 1}</span><span className="min-w-0 flex-1 truncate text-sm font-semibold">{terminal.nombre}</span><span className={`text-sm font-bold ${terminal.incidents ? "text-red-700" : "text-slate-500"}`}>{terminal.incidents} abiertas</span></li>)}</ol><Link to="/terminales" className="block border-t border-slate-200 px-5 py-3 text-sm font-semibold">Ver todas las terminales →</Link></article>
+      <article className="border-y border-slate-200 bg-white"><div className="border-b border-slate-200 px-5 py-4"><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Prioridad operativa</p><h2 className="mt-1 text-lg font-bold">Terminales con incidencias abiertas</h2></div><ol className="divide-y divide-slate-100">{terminalsWithIncidents.map((terminal, index) => <li key={terminal.id} className="flex items-center gap-3 px-5 py-4"><span className="w-6 text-sm font-bold text-slate-400">{index + 1}</span><span className="min-w-0 flex-1 truncate text-sm font-semibold">{terminal.nombre}</span><span className={`text-sm font-bold ${terminal.incidents ? "text-red-700" : "text-slate-500"}`}>{terminal.incidents} abiertas</span></li>)}</ol>{!isManager && <Link to="/terminales" className="block border-t border-slate-200 px-5 py-3 text-sm font-semibold">Ver todas las terminales →</Link>}</article>
       <article className="border-y border-slate-200 bg-white"><div className="border-b border-slate-200 px-5 py-4"><p className="text-xs font-bold uppercase tracking-wider text-orange-700">Decision de mantenimiento</p><h2 className="mt-1 text-lg font-bold">Candidatos a reemplazo preventivo</h2></div>{replacementCandidates.length ? <div className="divide-y divide-slate-100">{replacementCandidates.map(({ disk, risk }) => <div key={disk.id} className="flex flex-col justify-between gap-2 px-5 py-4 sm:flex-row sm:items-center"><div><p className="text-sm font-bold">{disk.clave} · {disk.terminal}</p><p className="mt-1 text-xs text-slate-500">{disk.horasUso.toLocaleString("es-MX")} h · {disk.temperaturaC} °C · {disk.sectoresDanados} sectores</p></div><span className="text-sm font-bold text-red-700">Riesgo {risk.score}/100</span></div>)}</div> : <p className="p-5 text-sm text-slate-500">No hay activos clasificados de alto riesgo con los datos actuales.</p>}<p className="border-t border-slate-200 px-5 py-3 text-xs text-slate-400">Reglas explicables: edad, horas, SMART, temperatura, sectores e incidencias previas. No es una probabilidad de falla.</p></article>
     </section>
   </div>;
 }
 
-function Metric({ title, value, detail, href }: { title: string; value: string; detail: string; href: string }) {
-  return <Link to={href} className="border-y border-slate-200 bg-white p-5 hover:bg-slate-50"><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p><p className="mt-3 break-words text-2xl font-bold text-slate-950">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></Link>;
+function Metric({ title, value, detail, href, readOnly }: { title: string; value: string; detail: string; href: string; readOnly: boolean }) {
+  const content = <><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p><p className="mt-3 break-words text-2xl font-bold text-slate-950">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></>;
+  return readOnly
+    ? <article className="border-y border-slate-200 bg-white p-5">{content}</article>
+    : <Link to={href} className="border-y border-slate-200 bg-white p-5 hover:bg-slate-50">{content}</Link>;
 }
 
 function dateKey(date: Date) {

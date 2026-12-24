@@ -80,6 +80,21 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 			destination = terminalRepository.findByNombre(request.terminal().trim())
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La terminal de destino no existe"));
 			if (!destination.isActivo()) throw new ResponseStatusException(HttpStatus.CONFLICT, "La terminal de destino está inactiva");
+			Terminal source = currentTerminal(disk);
+			if (source == null && hasText(disk.getTerminalNombre())) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT,
+						"Asigna una región a la terminal de origen antes de mover el disco.");
+			}
+			if (source != null && !source.getId().equals(destination.getId())) {
+				if (source.getRegion() == null || destination.getRegion() == null) {
+					throw new ResponseStatusException(HttpStatus.CONFLICT,
+							"Asigna una región a las terminales de origen y destino antes de mover el disco.");
+				}
+				if (!source.getRegion().getId().equals(destination.getRegion().getId())) {
+					throw new ResponseStatusException(HttpStatus.CONFLICT,
+							"Los traslados entre regiones requieren autorización del coordinador de la terminal destino.");
+				}
+			}
 			terminalAccessService.requireDestinationAccess(destination, username, globalAccess);
 			if (request.unidad() != null && !request.unidad().isBlank()) {
 				destinationUnit = unidadRepository.findByClave(request.unidad().trim())
@@ -177,6 +192,20 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 		if (disk.getEtapaCicloVida() != null) return disk.getEtapaCicloVida();
 		if ("Retirado".equalsIgnoreCase(disk.getEstado()) || "Destruido".equalsIgnoreCase(disk.getEstado())) return "Retirado";
 		return disk.getUnidadClave() != null || disk.getTerminalNombre() != null ? "Asignado" : "Disponible";
+	}
+
+	private Terminal currentTerminal(Disco disk) {
+		if (disk.getTerminalActual() != null) return disk.getTerminalActual();
+		if (disk.getUnidadActual() != null && disk.getUnidadActual().getTerminal() != null) {
+			return disk.getUnidadActual().getTerminal();
+		}
+		if (disk.getUnidadClave() != null && !disk.getUnidadClave().isBlank()) {
+			Unidad unit = unidadRepository.findByClave(disk.getUnidadClave().trim()).orElse(null);
+			if (unit != null && unit.getTerminal() != null) return unit.getTerminal();
+		}
+		return hasText(disk.getTerminalNombre())
+				? terminalRepository.findFirstByNombreIgnoreCaseOrderByIdAsc(disk.getTerminalNombre().trim()).orElse(null)
+				: null;
 	}
 
 	private void recordLifecycleEvent(Disco disk, String previous, String next, String user, String note) {

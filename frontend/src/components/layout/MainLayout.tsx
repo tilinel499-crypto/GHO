@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import { useAuth } from "../../context/AuthContext";
+import { isRouteAllowedForRole, roleHomePaths } from "../../config/roleAccess";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -21,6 +22,7 @@ function MainLayout({ children }: MainLayoutProps) {
     "/auxiliar/correcciones",
     "/operacion-diaria",
     "/captura-rapida",
+    "/ubicaciones-discos",
   ]);
 
   useEffect(() => {
@@ -71,6 +73,9 @@ function MainLayout({ children }: MainLayoutProps) {
   if (user.rol === "Auxiliar" && location.pathname === "/dashboard") return <Navigate to="/auxiliar" replace />;
   if (user.rol === "Auxiliar" && !auxiliaryRoutes.has(location.pathname)) return <Navigate to="/auxiliar" replace />;
   if (user.rol !== "Auxiliar" && location.pathname.startsWith("/auxiliar")) return <Navigate to="/dashboard" replace />;
+  if (!isRouteAllowedForRole(user.rol, location.pathname)) {
+    return <Navigate to={roleHomePaths[user.rol] ?? "/dashboard"} replace />;
+  }
   if (location.pathname === "/solicitudes-correccion"
       && !["Administrador", "Coordinador"].includes(user.rol)) return <Navigate to="/dashboard" replace />;
 

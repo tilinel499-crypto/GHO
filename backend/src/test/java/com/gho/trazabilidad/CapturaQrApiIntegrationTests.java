@@ -54,7 +54,8 @@ class CapturaQrApiIntegrationTests {
 								  "nombreChofer": "Chofer de prueba",
 								  "tieneIncidencia": true,
 								  "tipoIncidencia": "Conector inestable",
-								  "descripcionIncidencia": "La conexión requiere revisión al llegar a destino."
+								  "descripcionIncidencia": "La conexión requiere revisión al llegar a destino.",
+								  "claveSincronizacion": "11111111-1111-4111-8111-111111111111"
 								}
 								""".formatted(disk.getId())))
 				.andExpect(status().isCreated())
@@ -102,7 +103,8 @@ class CapturaQrApiIntegrationTests {
 								  "numeroUnidad": "AUT-2050",
 								  "destino": "Atlacomulco",
 								  "nombreChofer": "Operador de prueba",
-								  "tieneIncidencia": false
+								  "tieneIncidencia": false,
+								  "claveSincronizacion": "22222222-2222-4222-8222-222222222222"
 								}
 								""".formatted(disk.getId())))
 				.andExpect(status().isCreated())
@@ -128,7 +130,8 @@ class CapturaQrApiIntegrationTests {
 								  "destino": "Toluca",
 								  "nombreChofer": "Chofer de prueba",
 								  "tieneIncidencia": false,
-								  "atendioRevision": true
+								  "atendioRevision": true,
+								  "claveSincronizacion": "33333333-3333-4333-8333-333333333333"
 								}
 								""".formatted(disk.getId())))
 				.andExpect(status().isCreated())
@@ -154,12 +157,52 @@ class CapturaQrApiIntegrationTests {
 								  "numeroUnidad": "AUT-3099",
 								  "destino": "Toluca",
 								  "nombreChofer": "Chofer de prueba",
-								  "tieneIncidencia": true
+								  "tieneIncidencia": true,
+								  "claveSincronizacion": "44444444-4444-4444-8444-444444444444"
 								}
 								""".formatted(disk.getId())))
 				.andExpect(status().isBadRequest());
 
 		assertEquals(0, captureRepository.findByDisco_IdOrderByFechaRegistroDesc(disk.getId()).size());
+	}
+
+	@Test
+	void repeatedQrSubmissionWithSameSyncKeyDoesNotDuplicateCaptureIncidentOrEvent() throws Exception {
+		Disco disk = createDisk("QR-IDEMPOTENT-" + System.nanoTime());
+		String payload = """
+				{
+				  "discoId": %d,
+				  "numeroUnidad": "AUT-5555",
+				  "destino": "Toluca",
+				  "nombreChofer": "Chofer de prueba",
+				  "tieneIncidencia": true,
+				  "tipoIncidencia": "Conector inestable",
+				  "descripcionIncidencia": "Se requiere revisar el conector.",
+				  "claveSincronizacion": "55555555-5555-4555-8555-555555555555"
+				}
+				""".formatted(disk.getId());
+
+		String first = mockMvc.perform(post("/api/capturas-qr")
+						.header("X-Test-User", "captura-idempotente")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(payload))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		String retry = mockMvc.perform(post("/api/capturas-qr")
+						.header("X-Test-User", "captura-idempotente")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(payload))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+
+		Number firstId = com.jayway.jsonpath.JsonPath.read(first, "$.id");
+		Number retryId = com.jayway.jsonpath.JsonPath.read(retry, "$.id");
+		assertEquals(firstId.longValue(), retryId.longValue());
+		assertEquals(1, captureRepository.findByDisco_IdOrderByFechaRegistroDesc(disk.getId()).size());
+		assertEquals(1, incidentRepository.findByDiscoIdOrderByFechaReporteDesc(disk.getId()).size());
+		assertEquals(1, eventRepository.findByEntidadTipoAndEntidadIdOrderByFechaDesc(
+				"DISCO", String.valueOf(disk.getId())).stream()
+				.filter(event -> "CAPTURA_QR_REGISTRADA".equals(event.getAccion())).count());
 	}
 
 	private Disco createDisk(String key) {

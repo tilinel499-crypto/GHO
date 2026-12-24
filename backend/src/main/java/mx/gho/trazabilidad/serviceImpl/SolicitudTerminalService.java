@@ -9,10 +9,12 @@ import mx.gho.trazabilidad.entity.EventoOperativo;
 import mx.gho.trazabilidad.entity.SolicitudTerminal;
 import mx.gho.trazabilidad.entity.Terminal;
 import mx.gho.trazabilidad.entity.Usuario;
+import mx.gho.trazabilidad.entity.Region;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.OperacionDiariaTecnicaRepository;
 import mx.gho.trazabilidad.repository.SolicitudTerminalRepository;
 import mx.gho.trazabilidad.repository.TerminalRepository;
+import mx.gho.trazabilidad.repository.RegionRepository;
 import mx.gho.trazabilidad.repository.UsuarioRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.core.io.Resource;
@@ -36,6 +38,7 @@ public class SolicitudTerminalService {
     private final EventoOperativoRepository eventRepository;
     private final TerminalAccessService terminalAccessService;
     private final TerminalLogoStorageService logoStorage;
+    private final RegionRepository regionRepository;
 
     public SolicitudTerminalService(
             SolicitudTerminalRepository requestRepository,
@@ -44,7 +47,8 @@ public class SolicitudTerminalService {
             OperacionDiariaTecnicaRepository operationRepository,
             EventoOperativoRepository eventRepository,
             TerminalAccessService terminalAccessService,
-            TerminalLogoStorageService logoStorage) {
+            TerminalLogoStorageService logoStorage,
+            RegionRepository regionRepository) {
         this.requestRepository = requestRepository;
         this.userRepository = userRepository;
         this.terminalRepository = terminalRepository;
@@ -52,6 +56,7 @@ public class SolicitudTerminalService {
         this.eventRepository = eventRepository;
         this.terminalAccessService = terminalAccessService;
         this.logoStorage = logoStorage;
+        this.regionRepository = regionRepository;
     }
 
     @Transactional(readOnly = true)
@@ -99,7 +104,7 @@ public class SolicitudTerminalService {
         return SolicitudTerminalResponse.from(request);
     }
 
-    public TerminalResponse approve(Long requestId, String reviewer) {
+    public TerminalResponse approve(Long requestId, Long regionId, String reviewer) {
         SolicitudTerminal request = requestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "La solicitud de terminal no existe."));
@@ -108,11 +113,16 @@ public class SolicitudTerminalService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "El código ya fue utilizado por otra terminal; rechaza la solicitud o solicita un código nuevo.");
         }
+        Region region = regionRepository.findById(regionId)
+                .filter(Region::isActiva)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Selecciona una región activa para la terminal."));
 
         Terminal terminal = new Terminal();
         terminal.setNombre(request.getNombreTerminal());
         terminal.setCodigo(request.getCodigoTerminal());
         terminal.setUbicacion(request.getUbicacion());
+        terminal.setRegion(region);
         terminal.setLogoPath(request.getLogoPath());
         terminal.setEstado("Activa");
         terminal.setActivo(true);
@@ -131,7 +141,8 @@ public class SolicitudTerminalService {
         request.setFechaRevision(LocalDateTime.now());
         requestRepository.save(request);
         recordEvent("TERMINAL", terminal.getId(), "TERMINAL_APROBADA",
-                reviewer, null, terminal.getNombre() + " · Jefe: " + manager.getUsername());
+                reviewer, null, terminal.getNombre() + " · Región: " + region.getNombre()
+                        + " · Jefe: " + manager.getUsername());
         return TerminalResponse.from(terminal);
     }
 
@@ -160,13 +171,22 @@ public class SolicitudTerminalService {
         }
 
         LinkedHashMap<Long, Usuario> staff = new LinkedHashMap<>();
-        userRepository.findAllByTerminal_IdOrderByNombreAsc(terminalId)
-                .forEach(user -> staff.put(user.getId(), user));
-        userRepository.findAllByTerminalesACargo_IdOrderByNombreAsc(terminalId)
-                .forEach(user -> staff.put(user.getId(), user));
+        if (!administrator && terminalAccessService.isJefe(username)) {
+            terminalAccessService.requireJefeTeam(username).stream()
+                    .filter(user -> user.getTerminal() != null && terminalId.equals(user.getTerminal().getId()))
+                    .forEach(user -> staff.put(user.getId(), user));
+        } else {
+            userRepository.findAllByTerminal_IdOrderByNombreAsc(terminalId)
+                    .forEach(user -> staff.put(user.getId(), user));
+            userRepository.findAllByTerminalesACargo_IdOrderByNombreAsc(terminalId)
+                    .forEach(user -> staff.put(user.getId(), user));
+        }
 
-        List<OperacionDiariaTecnicaResponse> activities = operationRepository
-                .findTop50ByUnidadTerminalIdInOrderByFechaDescIdDesc(List.of(terminalId)).stream()
+        boolean chiefScope = !administrator && terminalAccessService.isJefe(username);
+        List<OperacionDiariaTecnicaResponse> activities = (chiefScope
+                ? operationRepository.findTop50ByUnidadTerminalIdInAndResponsableInOrderByFechaDescIdDesc(
+                        List.of(terminalId), terminalAccessService.jefeTeamResponsibleValues(username))
+                : operationRepository.findTop50ByUnidadTerminalIdInOrderByFechaDescIdDesc(List.of(terminalId))).stream()
                 .map(OperacionDiariaTecnicaResponse::from)
                 .toList();
         return new TerminalProfileResponse(

@@ -1,13 +1,19 @@
 package com.gho.trazabilidad;
 
 import mx.gho.trazabilidad.entity.Disco;
+import mx.gho.trazabilidad.entity.Region;
+import mx.gho.trazabilidad.entity.Rol;
 import mx.gho.trazabilidad.entity.Terminal;
 import mx.gho.trazabilidad.entity.Unidad;
+import mx.gho.trazabilidad.entity.Usuario;
 import mx.gho.trazabilidad.repository.DiscoRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.MovimientoActivoRepository;
+import mx.gho.trazabilidad.repository.RegionRepository;
+import mx.gho.trazabilidad.repository.RolRepository;
 import mx.gho.trazabilidad.repository.TerminalRepository;
 import mx.gho.trazabilidad.repository.UnidadRepository;
+import mx.gho.trazabilidad.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -45,13 +51,22 @@ class MovimientoActivoApiIntegrationTests {
 
 	@Autowired
 	private UnidadRepository unidadRepository;
+	@Autowired
+	private RegionRepository regionRepository;
+	@Autowired
+	private RolRepository rolRepository;
+	@Autowired
+	private UsuarioRepository usuarioRepository;
 
 	@Test
 	void transfersAndRetiresDiskWithoutDeletingHistory() throws Exception {
+		Region region = createRegion("MOV-" + System.nanoTime());
+		Terminal source = createTerminal("Terminal origen", region);
 		Terminal destination = new Terminal();
 		destination.setNombre("Terminal destino");
 		destination.setEstado("Activa");
 		destination.setActivo(true);
+		destination.setRegion(region);
 		destination.setFechaCreacion(LocalDateTime.now());
 		destination = terminalRepository.saveAndFlush(destination);
 		Unidad destinationUnit = new Unidad();
@@ -68,6 +83,7 @@ class MovimientoActivoApiIntegrationTests {
 		disk.setEstado("Operativo");
 		disk.setActivo(true);
 		disk.setTerminalNombre("Terminal origen");
+		disk.setTerminalActual(source);
 		disk.setUnidadClave("UNIDAD-01");
 		disk.setGrabador("DVR-01");
 		disk.setRack("RACK-01");
@@ -158,5 +174,129 @@ class MovimientoActivoApiIntegrationTests {
 		org.junit.jupiter.api.Assertions.assertTrue(eventoRepository.findByEntidadTipoAndEntidadIdOrderByFechaDesc("DISCO", String.valueOf(diskId)).stream()
 				.anyMatch(event -> "CICLO_VIDA_ACTUALIZADO".equals(event.getAccion())));
 		org.junit.jupiter.api.Assertions.assertTrue(discoRepository.existsById(diskId));
+	}
+
+	@Test
+	void interregionalTransferStaysPendingUntilDestinationCoordinatorAcceptsIt() throws Exception {
+		Region sourceRegion = createRegion("SRC-" + System.nanoTime());
+		Region destinationRegion = createRegion("DST-" + System.nanoTime());
+		Terminal source = createTerminal("Terminal origen " + System.nanoTime(), sourceRegion);
+		Terminal destination = createTerminal("Terminal destino " + System.nanoTime(), destinationRegion);
+
+		Disco disk = new Disco();
+		disk.setClave("MOV-CROSS-REGION-" + System.nanoTime());
+		disk.setEstado("Operativo");
+		disk.setActivo(true);
+		disk.setTerminalActual(source);
+		disk.setTerminalNombre(source.getNombre());
+		disk.setBahia("Bahía 1");
+		disk = discoRepository.saveAndFlush(disk);
+		Long diskId = disk.getId();
+
+		String directMove = """
+				{"discoId":%d,"tipo":"TRASLADO","terminal":"%s","motivo":"Cambio de región autorizado"}
+				""".formatted(diskId, destination.getNombre());
+		mockMvc.perform(post("/api/movimientos")
+						.header("X-Test-User", "transfer-requester")
+						.header("X-Test-Role", "Administrador")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(directMove))
+				.andExpect(status().isConflict());
+
+		String request = """
+				{"discoId":%d,"terminalDestinoId":%d,"motivo":"Traslado por reasignación de cobertura regional"}
+				""".formatted(diskId, destination.getId());
+		String created = mockMvc.perform(post("/api/movimientos/traslados")
+						.header("X-Test-User", "transfer-requester")
+						.header("X-Test-Role", "Administrador")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(request))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.estado").value("PENDIENTE"))
+				.andExpect(jsonPath("$.regionOrigen").value(sourceRegion.getNombre()))
+				.andExpect(jsonPath("$.regionDestino").value(destinationRegion.getNombre()))
+				.andReturn().getResponse().getContentAsString();
+		Long requestId = ((Number) com.jayway.jsonpath.JsonPath.read(created, "$.id")).longValue();
+		org.junit.jupiter.api.Assertions.assertEquals(source.getId(),
+				discoRepository.findById(diskId).orElseThrow().getTerminalActual().getId());
+
+		mockMvc.perform(post("/api/movimientos/traslados")
+						.header("X-Test-User", "transfer-requester")
+						.header("X-Test-Role", "Administrador")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(request))
+				.andExpect(status().isConflict());
+
+		Usuario wrongCoordinator = createCoordinator("coord-origen-" + System.nanoTime(), source);
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+						"/api/movimientos/traslados/{id}/decision", requestId)
+						.header("X-Test-User", wrongCoordinator.getUsername())
+						.header("X-Test-Role", "Coordinador")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"decision\":\"APROBAR\"}"))
+				.andExpect(status().isForbidden());
+
+		Usuario coordinator = createCoordinator("coord-destino-" + System.nanoTime(), destination);
+		mockMvc.perform(get("/api/movimientos/traslados/terminales-destino")
+						.header("X-Test-User", coordinator.getUsername())
+						.header("X-Test-Role", "Coordinador"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.id == " + destination.getId() + ")]").exists());
+		mockMvc.perform(get("/api/movimientos/traslados")
+						.header("X-Test-User", coordinator.getUsername())
+						.header("X-Test-Role", "Coordinador"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].id").value(requestId));
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+						"/api/movimientos/traslados/{id}/decision", requestId)
+						.header("X-Test-User", coordinator.getUsername())
+						.header("X-Test-Role", "Coordinador")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"decision\":\"APROBAR\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.estado").value("APROBADA"))
+				.andExpect(jsonPath("$.revisadoPor").value(coordinator.getUsername()))
+				.andExpect(jsonPath("$.movimientoId").isNumber());
+
+		org.junit.jupiter.api.Assertions.assertEquals(destination.getId(),
+				discoRepository.findById(diskId).orElseThrow().getTerminalActual().getId());
+		org.junit.jupiter.api.Assertions.assertEquals(1, movimientoRepository.findByDiscoIdOrderByFechaDesc(diskId).size());
+	}
+
+	private Region createRegion(String code) {
+		Region region = new Region();
+		region.setCodigo(code);
+		region.setNombre("Región " + code);
+		region.setActiva(true);
+		return regionRepository.saveAndFlush(region);
+	}
+
+	private Terminal createTerminal(String name, Region region) {
+		Terminal terminal = new Terminal();
+		terminal.setNombre(name);
+		terminal.setEstado("Activa");
+		terminal.setActivo(true);
+		terminal.setRegion(region);
+		terminal.setFechaCreacion(LocalDateTime.now());
+		return terminalRepository.saveAndFlush(terminal);
+	}
+
+	private Usuario createCoordinator(String username, Terminal terminal) {
+		Rol role = rolRepository.findByNombre("Coordinador").orElseGet(() -> {
+			Rol coordinatorRole = new Rol();
+			coordinatorRole.setNombre("Coordinador");
+			coordinatorRole.setDescripcion("Coordinador de terminal");
+			return rolRepository.saveAndFlush(coordinatorRole);
+		});
+		Usuario coordinator = new Usuario();
+		coordinator.setNombre("Coordinador de pruebas");
+		coordinator.setUsername(username);
+		coordinator.setPassword("test-password");
+		coordinator.setRol(role);
+		coordinator.setTerminal(terminal);
+		coordinator.setActivo(true);
+		coordinator.setFechaCreacion(LocalDateTime.now());
+		return usuarioRepository.saveAndFlush(coordinator);
 	}
 }

@@ -39,12 +39,12 @@ public class SolicitudCorreccionOperacionController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('Administrador','Coordinador','Auxiliar')")
+    @PreAuthorize("hasAnyRole('Administrador','Coordinador','Jefe','Auxiliar')")
     @Transactional(readOnly = true)
     public List<SolicitudCorreccionOperacionResponse> findAll(Authentication authentication) {
         var requests = hasRole(authentication, "Administrador")
                 ? requestRepository.findAllByOrderByFechaCreacionDesc()
-                : hasRole(authentication, "Coordinador")
+                : hasRole(authentication, "Coordinador") || hasRole(authentication, "Jefe")
                     ? requestRepository.findByOperacion_Unidad_Terminal_IdInOrderByFechaCreacionDesc(
                             terminalAccessService.requireUserTerminals(authentication.getName()).stream()
                                     .map(terminal -> terminal.getId()).toList())

@@ -52,7 +52,7 @@ public class GrabadorController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Jefe','Coordinador')")
     public List<Grabador> findAll(@RequestParam(required = false) Long terminalId, Authentication authentication) {
         if (hasGlobalReadAccess(authentication)) {
             if (terminalId != null) return grabadorService.findByTerminalId(terminalId);
@@ -72,7 +72,7 @@ public class GrabadorController {
 
     @GetMapping("/opciones")
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Jefe','Coordinador')")
     public List<GrabadorOpcionResponse> findOptions(Authentication authentication) {
         List<Grabador> recorders = hasGlobalReadAccess(authentication)
                 ? grabadorService.findAll()
@@ -85,7 +85,7 @@ public class GrabadorController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Jefe','Coordinador')")
     public Grabador findById(@PathVariable Long id, Authentication authentication) {
         Grabador grabador = grabadorService.findById(id);
         if (grabador == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Grabador no encontrado");

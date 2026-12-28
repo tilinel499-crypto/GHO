@@ -40,7 +40,7 @@ public class IntervencionTecnicaController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Consulta','Jefe','Coordinador')")
     public List<IntervencionTecnicaResponse> findAll(Authentication authentication,
             @RequestParam(required = false) String tecnico,
             @RequestParam(required = false) String terminal,

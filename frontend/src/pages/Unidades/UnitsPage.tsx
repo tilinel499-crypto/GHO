@@ -211,7 +211,7 @@ function UnitsPage() {
           </form>}
 
           <section className="border-y border-slate-200 bg-white">
-            <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-bold text-slate-900">{selectedUnit ? `Historial de ${selectedUnit.clave}` : "Historial por unidad"}</h2><p className="mt-1 text-xs text-slate-500">Cambios de catálogo y movimientos de discos con fecha del servidor, usuario autenticado y motivo.</p></div>
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-5 py-4"><div><h2 className="font-bold text-slate-900">{selectedUnit ? `Historial de ${selectedUnit.clave}` : "Historial por unidad"}</h2><p className="mt-1 text-xs text-slate-500">Cambios de catálogo y movimientos de discos con fecha del servidor, usuario autenticado y motivo.</p></div>{selectedUnit && <Link className="text-xs font-bold text-blue-700" to={`/expedientes/unidad/${selectedUnit.id}`}>Abrir expediente digital →</Link>}</div>
             {!selectedUnit ? <p className="p-5 text-sm text-slate-500">Selecciona “Historial” en una unidad para consultar sus cambios y movimientos.</p> : <>
               <h3 className="px-5 pt-4 text-xs font-bold uppercase tracking-wider text-slate-500">Cambios del catálogo</h3>
               {unitEvents.length ? <ol className="divide-y divide-slate-100">{unitEvents.map((event) => <li key={event.id} className="space-y-1 px-5 py-4">

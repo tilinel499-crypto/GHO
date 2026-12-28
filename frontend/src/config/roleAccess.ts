@@ -57,6 +57,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   ]),
   Coordinador: new Set([
     ...technicalRoutes,
+    "/autorizaciones",
     "/usuarios",
     "/solicitudes-correccion",
     "/inteligencia-operativa",
@@ -65,6 +66,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   ]),
   Jefe: new Set([
     ...technicalRoutes,
+    "/autorizaciones",
     "/usuarios",
     "/inteligencia-operativa",
     "/integridad",
@@ -75,6 +77,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   Gerente: new Set(managerRoutes),
   Supervisor: new Set([
     ...technicalRoutes,
+    "/autorizaciones",
     "/control-corporativo",
     "/inteligencia-operativa",
     "/integridad",
@@ -99,7 +102,13 @@ export const roleHomePaths: Record<string, string> = {
 
 export function isRouteAllowedForRole(role: string, pathname: string) {
   const allowedRoutes = roleRoutes[role];
-  return role === "Administrador" || allowedRoutes?.has(pathname) === true;
+  if (role === "Administrador") return true;
+  if (allowedRoutes?.has(pathname) === true) return true;
+  if (pathname.startsWith("/terminales/") && allowedRoutes?.has("/terminales") === true) return true;
+  if (pathname.startsWith("/expedientes/disco/") && allowedRoutes?.has("/discos") === true) return true;
+  if (pathname.startsWith("/expedientes/unidad/") && allowedRoutes?.has("/unidades") === true) return true;
+  if (pathname === "/autorizaciones" && allowedRoutes?.has("/autorizaciones") === true) return true;
+  return false;
 }
 
 export function canSearchAssetsForRole(role: string) {

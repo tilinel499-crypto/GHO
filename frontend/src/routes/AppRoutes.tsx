@@ -44,6 +44,9 @@ import AuxiliaryInspectionPage from "../pages/Operations/AuxiliaryInspectionPage
 import AuxiliaryCorrectionsPage from "../pages/Operations/AuxiliaryCorrectionsPage";
 import TerminalManagementPage from "../pages/Terminales/TerminalManagementPage";
 import OfflineSyncPage from "../pages/Operations/OfflineSyncPage";
+import ChiefTerminalDetailPage from "../pages/Terminales/ChiefTerminalDetailPage";
+import OperationalExpedientePage from "../pages/Expedientes/OperationalExpedientePage";
+import AuthorizationCenterPage from "../pages/Operations/AuthorizationCenterPage";
 
 function AppRoutes() {
   return (
@@ -92,6 +95,9 @@ function AppRoutes() {
         <Route element={<MainLayout><SectionPage title="Grabadores DVR y NVR" subtitle="Inventario de equipos y discos instalados" type="grabadores" /></MainLayout>} path="/grabadores" />
         <Route element={<MainLayout><AdminUsersPage /></MainLayout>} path="/usuarios" />
         <Route element={<MainLayout><TerminalManagementPage /></MainLayout>} path="/terminales" />
+        <Route element={<MainLayout><ChiefTerminalDetailPage /></MainLayout>} path="/terminales/:terminalId" />
+        <Route element={<MainLayout><OperationalExpedientePage /></MainLayout>} path="/expedientes/:type/:id" />
+        <Route element={<MainLayout><AuthorizationCenterPage /></MainLayout>} path="/autorizaciones" />
         <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Inventario, grabadores asociados y estado de conexion" type="camaras" /></MainLayout>} path="/camaras" />
         <Route element={<MainLayout><RefaccionesPage /></MainLayout>} path="/refacciones" />
         <Route element={<MainLayout><ReviewSchedulePage /></MainLayout>} path="/mantenimiento" />

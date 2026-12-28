@@ -106,11 +106,11 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     ],
   },
   Jefe: {
-    eyebrow: "Jefe · Gestión de terminales",
-    title: "Conecta a tu equipo con la operación.",
-    description: "Supervisa el movimiento y las operaciones de las terminales que tienes asignadas.",
-    dashboardTitle: "Tu terminal y tu equipo",
-    dashboardDescription: "Consulta el trabajo y los indicadores de tus terminales asignadas.",
+    eyebrow: "Jefe · Centro de mando departamental",
+    title: "Ve la operación y decide dónde intervenir.",
+    description: "Supervisa terminales, personal, activos y excepciones dentro de tu alcance departamental.",
+    dashboardTitle: "Tu departamento en una sola vista",
+    dashboardDescription: "Compara terminales, consulta actividad registrada y abre las alertas que requieren seguimiento.",
     metrics: [
       { key: "disks", label: "Discos activos", detail: "Activos visibles en tu alcance", tone: "blue" },
       { key: "incidents", label: "Incidencias abiertas", detail: "Requieren seguimiento", tone: "red" },
@@ -118,10 +118,11 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     ],
     showWorkQueue: true,
     shortcuts: [
-      { label: "Mis terminales", to: "/terminales", icon: "⌖", description: "Consulta los sitios vinculados a tu equipo." },
-      { label: "Movimientos", to: "/movimientos", icon: "⇄", description: "Da seguimiento al movimiento de activos." },
-      { label: "Trabajo pendiente", to: "/campo", icon: "⌕", description: "Consulta pendientes e intervenciones operativas." },
-      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Comprueba pendientes locales de tu equipo." },
+      { label: "Situación de terminales", to: "/terminales", icon: "⌖", description: "Compara terminales y entra a su supervisión." },
+      { label: "Personal y actividad", to: "/usuarios", icon: "♙", description: "Consulta el equipo y su actividad registrada." },
+      { label: "Control de discos", to: "/discos", icon: "▤", description: "Revisa inventario, trayectoria y trazabilidad." },
+      { label: "Incidencias", to: "/incidencias", icon: "!", description: "Atiende problemas, responsables y vencimientos." },
+      { label: "Intervenciones", to: "/intervenciones", icon: "◎", description: "Supervisa trabajos técnicos y pendientes." },
     ],
   },
   Gerente: {

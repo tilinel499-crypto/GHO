@@ -51,6 +51,7 @@ const menuGroups: Array<{
     title: "Control y gestión",
     icon: "admin",
     items: [
+      { label: "Autorizaciones", to: "/autorizaciones", icon: "✓" },
       { label: "Control corporativo", to: "/control-corporativo", icon: "◫" },
       { label: "Inteligencia operativa", to: "/inteligencia-operativa", icon: "✳" },
       { label: "Integridad de datos", to: "/integridad", icon: "✓" },

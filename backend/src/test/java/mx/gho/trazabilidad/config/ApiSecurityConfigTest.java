@@ -11,6 +11,11 @@ class ApiSecurityConfigTest {
     void terminalScopedRolesCanLoadAndCreateSupportRequests() {
         assertTrue(isAllowedForTerminal("GET", "/api/solicitudes"));
         assertTrue(isAllowedForTerminal("GET", "/api/solicitudes/42"));
+        assertTrue(isAllowedForTerminal("GET", "/api/proyectos"));
+        assertTrue(isAllowedForTerminal("GET", "/api/proyectos/42/tareas"));
+        assertTrue(isAllowedForTerminal("GET", "/api/comentarios"));
+        assertTrue(isAllowedForTerminal("GET", "/api/auditoria"));
+        assertTrue(isAllowedForTerminal("GET", "/api/mantenimiento-preventivo/analisis"));
         assertTrue(isAllowedForTerminal("POST", "/api/solicitudes"));
         assertTrue(isAllowedForTerminal("POST", "/api/ordenes-trabajo"));
     }

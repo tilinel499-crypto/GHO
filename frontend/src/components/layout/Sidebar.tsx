@@ -6,6 +6,27 @@ import { roleRoutes } from "../../config/roleAccess";
 
 type MenuGroupIcon = "home" | "work" | "assets" | "admin";
 
+function MenuIcon({ to }: { to: string }) {
+  let path = <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></>;
+  if (to.includes("jornada") || to === "/campo") path = <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M8 3v4M16 3v4M8 11h8M8 15h5" /></>;
+  if (to.includes("calendario") || to.includes("mantenimiento")) path = <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></>;
+  if (to.includes("disco") || to.includes("inventario") || to.includes("activo")) path = <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="12" cy="12" r="4" /><path d="M12 12h.01" /></>;
+  if (to.includes("operacion") || to.includes("movimiento") || to.includes("recepcion")) path = <><path d="M5 7h11l-3-3M19 17H8l3 3" /><path d="M16 7l3 3-3 3M8 17l-3-3 3-3" /></>;
+  if (to.includes("intervencion") || to.includes("revis") || to.includes("asistente")) path = <><path d="m14.7 6.3 3 3-8.4 8.4-4.3 1.3 1.3-4.3Z" /><path d="m12.8 8.2 3 3" /></>;
+  if (to.includes("incidencia") || to.includes("alerta") || to.includes("riesgo")) path = <><path d="M12 3 2.8 19h18.4Z" /><path d="M12 9v4M12 17h.01" /></>;
+  if (to.includes("usuario") || to.includes("personal")) path = <><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 7a3 3 0 0 1 0 6M17 14c2.5.5 4 2.5 4 5" /></>;
+  if (to.includes("terminal") || to.includes("ubicacion") || to.includes("siti")) path = <><path d="M12 21s7-5.1 7-12a7 7 0 1 0-14 0c0 6.9 7 12 7 12Z" /><circle cx="12" cy="9" r="2.5" /></>;
+  if (to.includes("autoriz") || to.includes("solicitud") || to.includes("aprob")) path = <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="m8 12 2.5 2.5L16 9" /></>;
+  if (to.includes("sincron")) path = <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6.1 8A7 7 0 0 1 18.4 6M17.9 16A7 7 0 0 1 5.6 18" /></>;
+  if (to.includes("config") || to.includes("integracion") || to.includes("sla")) path = <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>;
+
+  return (
+    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {path}
+    </svg>
+  );
+}
+
 const menuGroups: Array<{
   title: string;
   icon: MenuGroupIcon;
@@ -180,7 +201,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
         {!compact && <span>Inicio</span>}
       </NavLink>
 
-      <div className={`mb-3 grid gap-2 px-0.5 ${compact ? "grid-cols-1" : "grid-cols-3"}`}>
+      <div className={`mb-3 grid gap-2 px-0.5 ${compact ? "grid-cols-1" : "grid-cols-2"}`}>
         {quickActions.map((action) => (
           <NavLink
             key={action.to}
@@ -188,9 +209,9 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
             onClick={navigateFromSidebar}
             title={compact ? action.label : undefined}
             aria-label={compact ? action.label : undefined}
-            className={({ isActive }) => `flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-[10px] font-semibold transition ${compact ? "aspect-square" : ""} ${isActive ? "border-emerald-200/30 bg-emerald-500/20 text-emerald-100 shadow-lg shadow-emerald-950/20" : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-emerald-200/25 hover:bg-emerald-300/[0.08] hover:text-white"}`}
+            className={({ isActive }) => `flex min-h-11 items-center justify-center gap-2 rounded-xl border px-2 text-[10px] font-semibold transition ${compact ? "aspect-square" : "min-w-0"} ${isActive ? "border-sky-300/30 bg-sky-400/20 text-sky-100 shadow-lg shadow-sky-950/20" : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-sky-200/25 hover:bg-sky-300/[0.08] hover:text-white"}`}
           >
-            <span aria-hidden="true">{action.icon}</span>{!compact && <span className="truncate">{action.label}</span>}
+            <span className="grid h-7 w-7 shrink-0 place-items-center" aria-hidden="true"><MenuIcon to={action.to} /></span>{!compact && <span className="truncate">{action.label}</span>}
           </NavLink>
         ))}
       </div>
@@ -224,7 +245,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
                   className={({ isActive }) => `nav-item flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[11px] font-medium ${isActive ? "active" : ""}`}
                   onClick={navigateFromSidebar}
                 >
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[0.045] text-slate-300" aria-hidden="true">{item.icon}</span>
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/[0.045] text-slate-300" aria-hidden="true"><MenuIcon to={item.to} /></span>
                   <span className="truncate">{item.label}</span>
                 </NavLink>
               ))}
@@ -277,7 +298,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
                     }
                     onClick={navigateFromSidebar}
                   >
-                    <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[0.82rem] ${compact ? "" : "bg-white/[0.045] text-slate-300"}`} aria-hidden="true">{item.icon}</span>
+                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${compact ? "" : "bg-white/[0.045] text-slate-300"}`} aria-hidden="true"><MenuIcon to={item.to} /></span>
                     {!compact && <span className="truncate">{item.label}</span>}
                   </NavLink>
                 ))}

@@ -123,16 +123,19 @@ public class ApiSecurityConfig {
         String method = request.getMethod();
         if ("GET".equals(method)) return isAllowedForTerminal(request);
         if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/auth/change-password", "/api/usuarios", "/api/operaciones-diarias", "/api/solicitudes",
-                "/api/ordenes-trabajo", "/api/refacciones",
+                "/api/ordenes-trabajo", "/api/refacciones", "/api/comentarios", "/api/proyectos",
                 "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/movimientos/traslados").contains(path)) {
             return true;
         }
+        if ("POST".equals(method) && path.matches("/api/proyectos/\\d+/tareas")) return true;
         if ("POST".equals(method) && path.matches("/api/refacciones/\\d+/(movimientos|reservas)")) return true;
         if ("PATCH".equals(method) && (path.matches("/api/solicitudes-correccion/\\d+/decision")
                 || path.matches("/api/movimientos/traslados/\\d+/decision")
                 || path.matches("/api/ordenes-trabajo/\\d+/detalle"))) {
             return true;
         }
+        if ("PATCH".equals(method) && path.matches("/api/proyectos/tareas/\\d+")) return true;
+        if ("PUT".equals(method) && path.matches("/api/proyectos/tareas/\\d+/dependencias")) return true;
         if ("PUT".equals(method) && path.matches("/api/refacciones/\\d+/politica")) return true;
         if ("PATCH".equals(method) && path.matches("/api/refacciones/reservas/\\d+/(consumo|liberar)")) return true;
         return false;
@@ -148,6 +151,12 @@ public class ApiSecurityConfig {
                     "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/incidencias",
                     "/api/ordenes-trabajo", "/api/revisiones", "/api/intervenciones", "/api/movimientos",
                     "/api/entregas-turno",
+                    "/api/proyectos", "/api/comentarios", "/api/comentarios/notificaciones",
+                    "/api/auditoria", "/api/preferencias", "/api/inventario/resumen",
+                    "/api/mantenimiento-preventivo/analisis", "/api/mantenimiento-preventivo/politica",
+                    "/api/sla/politicas", "/api/sla/escalamientos",
+                    "/api/capturas-qr/atenciones", "/api/metadatos-grabacion",
+                    "/api/recepciones-discos",
                     "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias", "/api/solicitudes",
                     "/api/reemplazos",
                     "/api/notificaciones/operativas", "/api/reportes/inventario-semanal",
@@ -160,6 +169,7 @@ public class ApiSecurityConfig {
             }
             return (path.startsWith("/api/catalogos/") && path.endsWith("/opciones"))
                     || path.matches("/api/(discos|terminales|grabadores|bandejas)/\\d+")
+                    || path.matches("/api/proyectos/\\d+/(tareas|ordenes-trabajo)")
                     || path.matches("/api/solicitudes/\\d+")
                     || path.matches("/api/terminales/\\d+/(perfil|logo)")
                     || path.equals("/api/terminales/solicitudes")
@@ -174,13 +184,15 @@ public class ApiSecurityConfig {
             return Set.of("/api/auth/logout", "/api/auth/change-password", "/api/operaciones-diarias", "/api/solicitudes", "/api/inspecciones-fisicas",
                     "/api/solicitudes-correccion", "/api/incidencias", "/api/ordenes-trabajo",
                     "/api/revisiones", "/api/intervenciones", "/api/movimientos", "/api/entregas-turno", "/api/evidencias",
-                    "/api/refacciones",
+                    "/api/refacciones", "/api/comentarios", "/api/proyectos",
                     "/api/usuarios", "/api/terminales/solicitudes", "/api/movimientos/traslados").contains(path)
                     || path.matches("/api/refacciones/\\d+/(movimientos|reservas)")
+                    || path.matches("/api/proyectos/\\d+/tareas")
                     || path.matches("/api/terminales/solicitudes/\\d+/(aprobar|rechazar)");
         }
         if ("PATCH".equals(method)) {
             return path.matches("/api/notificaciones/operativas/\\d+/leida")
+                || path.matches("/api/proyectos/tareas/\\d+")
                 || path.matches("/api/terminales/\\d+/region")
                 || path.matches("/api/inventario/reservas/\\d+/liberar")
                 || path.matches("/api/refacciones/\\d+/(politica|movimientos)")
@@ -192,7 +204,8 @@ public class ApiSecurityConfig {
                     || path.matches("/api/ordenes-trabajo/\\d+/(estado|detalle)")
                     || path.matches("/api/intervenciones/\\d+/estado");
         }
-        if ("PUT".equals(method)) return path.matches("/api/discos/\\d+");
+        if ("PUT".equals(method)) return path.matches("/api/discos/\\d+")
+                || path.matches("/api/proyectos/tareas/\\d+/dependencias");
                 if ("POST".equals(method) && path.matches("/api/entregas-turno/\\d+/recibir")) return true;
         return false;
     }

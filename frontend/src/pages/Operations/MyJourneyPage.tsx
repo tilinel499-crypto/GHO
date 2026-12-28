@@ -133,10 +133,13 @@ export default function MyJourneyPage() {
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Accesos rápidos</p>
-            <div className="mt-3 grid gap-2">
-              <Link className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white" to="/captura-rapida">Escanear equipo</Link>
-              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/revisiones/nueva">Nueva revisión</Link>
-              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/proyectos">Tablero de proyectos</Link>
+            <p className="mt-1 text-xs text-slate-500">Empieza por el activo y continúa en el flujo correspondiente.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+              <Link className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white" to="/captura-rapida">Escanear disco o bandeja</Link>
+              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/revisiones/nueva">Registrar revisión</Link>
+              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/operacion-diaria">Registrar cambio D1/D2</Link>
+              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/incidencias?new=1">Reportar incidencia</Link>
+              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/movimientos?new=1">Registrar movimiento</Link>
             </div>
           </section>
         </aside>

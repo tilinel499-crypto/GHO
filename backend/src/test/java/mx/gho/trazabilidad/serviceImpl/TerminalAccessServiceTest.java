@@ -29,16 +29,20 @@ class TerminalAccessServiceTest {
     @Mock private TerminalRepository terminalRepository;
 
     @Test
-    void gerenteCanReadAllTerminalsWithoutAnAssignedTerminal() {
+    void gerenteCanReadTerminalsOfSupervisedPersonnel() {
         Terminal north = terminal(1L, "Norte");
-        Terminal south = terminal(2L, "Sur");
         Usuario manager = user("gerente", "Gerente");
+        manager.setId(1L);
+        Usuario jefe = user("jefe", "Jefe");
+        jefe.setId(2L);
+        jefe.setTerminal(north);
         when(usuarioRepository.findByUsername("gerente")).thenReturn(Optional.of(manager));
-        when(terminalRepository.findAll()).thenReturn(List.of(north, south));
+        when(usuarioRepository.findAllByJefe_IdOrderByNombreAsc(manager.getId())).thenReturn(List.of(jefe));
+        when(usuarioRepository.findAllByJefe_IdOrderByNombreAsc(jefe.getId())).thenReturn(List.of());
 
         List<Terminal> accessible = service().requireUserTerminals("gerente");
 
-        assertEquals(List.of(1L, 2L), accessible.stream().map(Terminal::getId).toList());
+        assertEquals(List.of(1L), accessible.stream().map(Terminal::getId).toList());
     }
 
     @Test

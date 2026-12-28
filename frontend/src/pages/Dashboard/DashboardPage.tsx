@@ -8,7 +8,7 @@ import { createDiskCaptureQrUrl } from "../../utils/diskQr";
 import { useAuth } from "../../context/AuthContext";
 import { defaultRoleWorkspace, roleWorkspaces, type DashboardMetricKey } from "../../config/roleWorkspace";
 import { isRouteAllowedForRole } from "../../config/roleAccess";
-import ManagerDashboard from "./ManagerDashboard";
+import ManagerActivitySummaryDashboard from "./ManagerActivitySummaryDashboard";
 import ChiefDashboard from "./ChiefDashboard";
 import RoleOperationsDashboard from "./RoleOperationsDashboard";
 
@@ -16,7 +16,7 @@ const filters = ["Pendientes", "Todo", "Alta prioridad"];
 
 function DashboardPage() {
   const { user } = useAuth();
-  if (user?.rol === "Gerente") return <ManagerDashboard />;
+  if (user?.rol === "Gerente") return <ManagerActivitySummaryDashboard />;
   if (user?.rol === "Jefe") return <ChiefDashboard />;
   if (["Coordinador", "Tecnico", "Auxiliar", "Supervisor", "Consulta"].includes(user?.rol ?? "")) {
     return <RoleOperationsDashboard role={user!.rol as "Coordinador" | "Tecnico" | "Auxiliar" | "Supervisor" | "Consulta"} />;

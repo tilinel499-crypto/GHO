@@ -17,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -63,7 +66,22 @@ public class UsuarioServiceImpl implements UsuarioService {
 			return usuarioRepository.findAllByTerminal_IdOrderByNombreAsc(terminal.getId());
 		}
 		if ("Jefe".equals(role)) return usuarioRepository.findAllByJefe_IdOrderByNombreAsc(requester.getId());
+		if ("Gerente".equals(role)) return supervisedUsers(requester);
 		throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para consultar cuentas.");
+	}
+
+	private List<Usuario> supervisedUsers(Usuario manager) {
+		ArrayDeque<Usuario> pending = new ArrayDeque<>(
+				usuarioRepository.findAllByJefe_IdOrderByNombreAsc(manager.getId()));
+		Set<Long> visited = new HashSet<>();
+		List<Usuario> supervised = new ArrayList<>();
+		while (!pending.isEmpty()) {
+			Usuario report = pending.removeFirst();
+			if (report.getId() != null && !visited.add(report.getId())) continue;
+			supervised.add(report);
+			usuarioRepository.findAllByJefe_IdOrderByNombreAsc(report.getId()).forEach(pending::add);
+		}
+		return supervised;
 	}
 
 	@Override

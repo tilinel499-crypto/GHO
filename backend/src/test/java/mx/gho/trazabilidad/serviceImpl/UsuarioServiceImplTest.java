@@ -336,6 +336,28 @@ class UsuarioServiceImplTest {
     }
 
     @Test
+    void managerSeesOnlyUsersInSupervisionHierarchy() {
+        Rol managerRole = new Rol();
+        managerRole.setNombre("Gerente");
+        Usuario manager = new Usuario();
+        manager.setId(20L);
+        manager.setUsername("gerente");
+        manager.setRol(managerRole);
+        manager.setActivo(true);
+        Usuario chief = new Usuario();
+        chief.setId(21L);
+        chief.setUsername("jefe");
+        Usuario technician = new Usuario();
+        technician.setId(22L);
+        technician.setUsername("tecnico");
+        when(usuarioRepository.findByUsername("gerente")).thenReturn(Optional.of(manager));
+        when(usuarioRepository.findAllByJefe_IdOrderByNombreAsc(20L)).thenReturn(List.of(chief));
+        when(usuarioRepository.findAllByJefe_IdOrderByNombreAsc(21L)).thenReturn(List.of(technician));
+
+        assertEquals(List.of(chief, technician), service.findAll("gerente"));
+    }
+
+    @Test
     void chiefCannotCreateStaffUntilTerminalHasAnAssignedRegion() {
         Rol chiefRole = new Rol();
         chiefRole.setNombre("Jefe");

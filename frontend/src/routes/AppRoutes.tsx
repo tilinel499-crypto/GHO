@@ -50,6 +50,7 @@ import AuthorizationCenterPage from "../pages/Operations/AuthorizationCenterPage
 import MyJourneyPage from "../pages/Operations/MyJourneyPage";
 import OperationalCalendarPage from "../pages/Operations/OperationalCalendarPage";
 import CentralAdministrationPage from "../pages/Enterprise/CentralAdministrationPage";
+import QuickOperationalHubPage from "../pages/Operations/QuickOperationalHubPage";
 
 function AppRoutes() {
   return (
@@ -104,6 +105,7 @@ function AppRoutes() {
         <Route element={<MainLayout><MyJourneyPage /></MainLayout>} path="/mi-jornada" />
         <Route element={<MainLayout><OperationalCalendarPage /></MainLayout>} path="/calendario" />
         <Route element={<MainLayout><CentralAdministrationPage /></MainLayout>} path="/administracion-central" />
+        <Route element={<MainLayout><QuickOperationalHubPage /></MainLayout>} path="/operacion-rapida" />
         <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Inventario, grabadores asociados y estado de conexion" type="camaras" /></MainLayout>} path="/camaras" />
         <Route element={<MainLayout><RefaccionesPage /></MainLayout>} path="/refacciones" />
         <Route element={<MainLayout><ReviewSchedulePage /></MainLayout>} path="/mantenimiento" />

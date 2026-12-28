@@ -47,7 +47,7 @@ public class TerminalAccessService {
         LinkedHashMap<Long, Terminal> terminals = new LinkedHashMap<>();
         String role = user.getRol() == null ? null : user.getRol().getNombre();
         if ("Gerente".equals(role)) {
-            terminalRepository.findAll().forEach(terminal -> terminals.put(terminal.getId(), terminal));
+            collectSupervisedTerminals(user, terminals);
         } else if (user.getTerminal() != null) {
             terminals.put(user.getTerminal().getId(), user.getTerminal());
         }
@@ -59,6 +59,19 @@ public class TerminalAccessService {
                     "La cuenta no tiene una terminal asignada. Solicita la asignación a Administración.");
         }
         return new ArrayList<>(terminals.values());
+    }
+
+    private void collectSupervisedTerminals(Usuario supervisor, LinkedHashMap<Long, Terminal> terminals) {
+        java.util.ArrayDeque<Usuario> pending = new java.util.ArrayDeque<>();
+        java.util.Set<Long> visited = new java.util.HashSet<>();
+        usuarioRepository.findAllByJefe_IdOrderByNombreAsc(supervisor.getId()).forEach(pending::add);
+        while (!pending.isEmpty()) {
+            Usuario report = pending.removeFirst();
+            if (report.getId() != null && !visited.add(report.getId())) continue;
+            if (report.getTerminal() != null) terminals.put(report.getTerminal().getId(), report.getTerminal());
+            report.getTerminalesACargo().forEach(terminal -> terminals.put(terminal.getId(), terminal));
+            usuarioRepository.findAllByJefe_IdOrderByNombreAsc(report.getId()).forEach(pending::add);
+        }
     }
 
     public boolean hasTerminalAccess(String username, Terminal terminal) {

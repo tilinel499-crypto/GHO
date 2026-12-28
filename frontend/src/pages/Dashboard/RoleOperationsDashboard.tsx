@@ -193,16 +193,16 @@ function roleActions(role: OperationalRole) {
   ];
   if (role === "Tecnico") return [
     { label: "Mi jornada", to: "/mi-jornada", description: "Consulta tus tareas y órdenes asignadas." },
-    { label: "Campo técnico", to: "/campo", description: "Revisa trabajo asignado y pendientes técnicos." },
-    { label: "Discos e inventario", to: "/discos", description: "Consulta fichas, expedientes y trazabilidad de discos." },
-    { label: "Escanear equipo", to: "/captura-rapida", description: "Busca un activo por QR, etiqueta o identificador." },
-    { label: "Operación diaria", to: "/operacion-diaria", description: "Registra cambios de discos D1/D2." },
-    { label: "Intervenciones", to: "/intervenciones", description: "Consulta e actualiza intervenciones autorizadas." },
-    { label: "Nueva revisión", to: "/revisiones/nueva", description: "Registra una revisión técnica." },
+    { label: "Operación rápida", to: "/operacion-rapida", description: "Busca el activo y elige la siguiente acción." },
+    { label: "Escanear equipo", to: "/captura-rapida", description: "Usa cámara o identificador físico." },
+    { label: "Nueva revisión", to: "/revisiones/nueva", description: "Escoge el disco y registra la lectura." },
+    { label: "Cambio D1/D2", to: "/operacion-diaria", description: "Registra instalación, retiro o cambio." },
+    { label: "Reportar incidencia", to: "/incidencias?new=1", description: "Documenta el problema desde el activo." },
+    { label: "Intervenciones", to: "/intervenciones", description: "Consulta o continúa trabajos técnicos." },
   ];
   if (role === "Auxiliar") return [
     { label: "Mi jornada", to: "/mi-jornada", description: "Consulta tus tareas asignadas." },
-    { label: "Mi trabajo", to: "/auxiliar", description: "Consulta tu espacio operativo." },
+    { label: "Escanear para consultar", to: "/captura-rapida", description: "Identifica un activo sin modificarlo." },
     { label: "Inspección física", to: "/auxiliar/inspecciones", description: "Completa la inspección asignada." },
     { label: "Mi actividad", to: "/auxiliar/actividad", description: "Revisa tu actividad registrada." },
     { label: "Solicitar corrección", to: "/auxiliar/correcciones", description: "Envía una solicitud de corrección." },

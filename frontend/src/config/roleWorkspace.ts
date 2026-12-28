@@ -128,11 +128,11 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     ],
   },
   Gerente: {
-    eyebrow: "Gerencia · Visión nacional",
-    title: "Decisiones con la operación a la vista.",
-    description: "Consulta resultados, tendencias e indicadores para anticipar necesidades de la red.",
-    dashboardTitle: "Visión de la operación",
-    dashboardDescription: "Revisa indicadores y tendencias para priorizar decisiones en la red.",
+    eyebrow: "Gerencia · Resumen ejecutivo",
+    title: "Actividad de las terminales de tu personal.",
+    description: "Consulta únicamente un resumen ejecutivo de actividad dentro de las terminales a las que pertenece el personal supervisado.",
+    dashboardTitle: "Resumen de actividad",
+    dashboardDescription: "Indicadores y actividad registrados; sin operaciones técnicas ni acciones de captura.",
     metrics: [
       { key: "disks", label: "Discos activos", detail: "Activos en la red", tone: "blue" },
       { key: "incidents", label: "Incidencias abiertas", detail: "Requieren seguimiento", tone: "red" },
@@ -140,10 +140,10 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     ],
     showWorkQueue: false,
     shortcuts: [
-      { label: "Resumen ejecutivo", to: "/reportes/ejecutivos", icon: "▥", description: "Consulta los indicadores de la operación." },
-      { label: "Corte operativo", to: "/reportes/operativos", icon: "◫", description: "Compara actividad y estado por terminal." },
-      { label: "Inteligencia", to: "/inteligencia-operativa", icon: "✳", description: "Explora tendencias y señales de riesgo." },
-      { label: "Resumen de costos", to: "/reportes/ejecutivos", icon: "$", description: "Consulta costos registrados y sustituciones estimadas." },
+      { label: "Resumen ejecutivo", to: "/reportes/ejecutivos", icon: "▥", description: "Consulta indicadores autorizados." },
+      { label: "Reportes técnicos", to: "/reportes/tecnicos", icon: "▧", description: "Consulta reportes técnicos autorizados." },
+      { label: "Reportes semanales", to: "/reportes/semanales", icon: "▤", description: "Consulta cortes semanales." },
+      { label: "Exportaciones", to: "/reportes/exportaciones", icon: "↓", description: "Consulta exportaciones autorizadas." },
     ],
   },
   Supervisor: {

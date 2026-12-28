@@ -30,7 +30,7 @@ public class UsuarioController {
 	public UsuarioController(UsuarioService usuarioService) { this.usuarioService = usuarioService; }
 
 	@GetMapping
-	@PreAuthorize("hasAnyRole('Administrador','Coordinador','Jefe')")
+	@PreAuthorize("hasAnyRole('Administrador','Coordinador','Jefe','Gerente')")
 	public List<UsuarioResponse> findAll(Authentication authentication) {
 		return usuarioService.findAll(authentication.getName()).stream().map(UsuarioResponse::from).toList();
 	}

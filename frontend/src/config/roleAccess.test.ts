@@ -41,8 +41,8 @@ describe("role route access", () => {
     expect(canUseWorkspaceSearchForRole("Unknown")).toBe(false);
   });
 
-  it("allows all recognized profiles to view their local synchronization queue", () => {
-    for (const role of ["Administrador", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Supervisor", "Consulta"]) {
+  it("allows operational profiles to view their local synchronization queue", () => {
+    for (const role of ["Administrador", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Supervisor", "Consulta"]) {
       expect(isRouteAllowedForRole(role, "/sincronizacion")).toBe(true);
     }
     expect(isRouteAllowedForRole("Unknown", "/sincronizacion")).toBe(false);

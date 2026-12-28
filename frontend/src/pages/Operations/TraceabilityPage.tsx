@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import {
   fetchActiveUnits,
   fetchBandejas,
@@ -9,11 +10,13 @@ import {
   fetchIncidents,
   fetchMovements,
   fetchRecordingMetadata,
+  fetchQrCaptures,
   type ActiveUnitOption,
   type BandejaRecord,
   type DailyTechnicalOperationRecord,
   type InterventionRecord,
   type RecordingMetadataRecord,
+  type QrCaptureRecord,
 } from "../../services/api";
 import type { DiskRecord, IncidentRecord, MovementRecord } from "../../context/OperationsContext";
 import AssetWorkspaceNav from "../../components/common/AssetWorkspaceNav";
@@ -33,12 +36,21 @@ interface TraceEvent {
   detail: string;
 }
 
+interface QrTraceState {
+  diskId: string;
+  events: TraceEvent[];
+  error: string;
+}
+
+const EMPTY_TRACE_EVENTS: TraceEvent[] = [];
+
 function TraceabilityPage() {
   const [searchParams] = useSearchParams();
   const [disks, setDisks] = useState<DiskRecord[]>([]);
   const [units, setUnits] = useState<ActiveUnitOption[]>([]);
   const [trays, setTrays] = useState<BandejaRecord[]>([]);
   const [events, setEvents] = useState<TraceEvent[]>([]);
+  const [qrTrace, setQrTrace] = useState<QrTraceState>({ diskId: "", events: [], error: "" });
   const [unitFilter, setUnitFilter] = useState("");
   const [diskFilter, setDiskFilter] = useState(() => searchParams.get("disco") ?? "");
   const [trayFilter, setTrayFilter] = useState("");
@@ -47,6 +59,8 @@ function TraceabilityPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { user } = useAuth();
+  const canReadQr = ["Administrador", "Supervisor", "Tecnico"].includes(user?.rol ?? "");
 
   useEffect(() => {
     let active = true;
@@ -74,9 +88,31 @@ function TraceabilityPage() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    if (loading) return () => { active = false; };
+    if (!diskFilter || !canReadQr) return () => { active = false; };
+
+    fetchQrCaptures(diskFilter).then((captures) => {
+      if (!active) return;
+      setQrTrace({ diskId: diskFilter, events: buildQrTraceEvents(captures, units), error: "" });
+    }).catch((loadError: unknown) => {
+      if (!active) return;
+      setQrTrace({
+        diskId: diskFilter,
+        events: [],
+        error: loadError instanceof Error ? loadError.message : "No se pudieron cargar las capturas QR del disco.",
+      });
+    });
+    return () => { active = false; };
+  }, [canReadQr, diskFilter, loading, units]);
+
+  const qrEvents = diskFilter && canReadQr && qrTrace.diskId === diskFilter ? qrTrace.events : EMPTY_TRACE_EVENTS;
+  const qrError = diskFilter && canReadQr && qrTrace.diskId === diskFilter ? qrTrace.error : "";
+  const timelineEvents = useMemo(() => [...events, ...qrEvents], [events, qrEvents]);
   const filteredEvents = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("es-MX");
-    return events.filter((event) => {
+    return timelineEvents.filter((event) => {
       const eventDay = event.date.slice(0, 10);
       return (!unitFilter || event.unitId === unitFilter)
         && (!diskFilter || event.diskIds.includes(diskFilter))
@@ -85,7 +121,7 @@ function TraceabilityPage() {
         && (!toFilter || eventDay <= toFilter)
         && (!term || `${event.source} ${event.unit} ${event.tray} ${event.disks} ${event.actor} ${event.title} ${event.detail}`.toLocaleLowerCase("es-MX").includes(term));
     }).sort((first, second) => second.date.localeCompare(first.date));
-  }, [diskFilter, events, fromFilter, search, toFilter, trayFilter, unitFilter]);
+  }, [diskFilter, fromFilter, search, timelineEvents, toFilter, trayFilter, unitFilter]);
 
   function downloadCsv() {
     const header = ["Fecha", "Tipo", "Autobus", "Bandeja", "Discos", "Responsable", "Actividad", "Detalle"];
@@ -107,7 +143,7 @@ function TraceabilityPage() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-800">Trazabilidad integral</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-950">Historial de autobuses, discos y bandejas</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">Consulta cambios, intervenciones y revisiones de grabación con su responsable y fecha.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-600">Consulta movimientos, intervenciones, revisiones de grabación y capturas QR con responsable y fecha.</p>
         </div>
         <button type="button" className="rounded-xl bg-orange-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" onClick={downloadCsv} disabled={loading || filteredEvents.length === 0}>Descargar CSV</button>
       </header>
@@ -115,6 +151,7 @@ function TraceabilityPage() {
       <AssetWorkspaceNav workspace="history" />
 
       {error && <p role="alert" className="mb-4 border-l-4 border-rose-500 bg-rose-50 px-4 py-3 text-sm text-rose-900">{error}</p>}
+      {qrError && <p role="alert" className="mb-4 border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-950">No se pudo completar el historial de capturas QR: {qrError}</p>}
 
       <section className="mb-5 grid gap-3 border-y border-stone-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs font-semibold text-slate-700">Autobús
@@ -260,6 +297,29 @@ function buildTraceEvents(
       };
     }),
   ];
+}
+
+function buildQrTraceEvents(captures: QrCaptureRecord[], units: ActiveUnitOption[]): TraceEvent[] {
+  return captures.map((capture) => {
+    const unit = units.find((candidate) => candidate.clave.toLocaleUpperCase("es-MX") === capture.numeroUnidad.toLocaleUpperCase("es-MX"));
+    const incidentDetail = capture.tieneIncidencia
+      ? `Incidencia${capture.tipoIncidencia ? ` ${capture.tipoIncidencia}` : ""}${capture.descripcionIncidencia ? `: ${capture.descripcionIncidencia}` : ""}`
+      : "Sin incidencia reportada";
+    return {
+      id: `qr-capture-${capture.id}`,
+      source: "Captura QR",
+      date: capture.fechaRegistro,
+      unitId: unit?.id ?? "",
+      unit: capture.numeroUnidad,
+      trayId: "",
+      tray: "",
+      diskIds: [String(capture.discoId)],
+      disks: capture.discoClave,
+      actor: capture.capturadoPor,
+      title: `Destino: ${capture.destino}`,
+      detail: `Chofer: ${capture.nombreChofer} · ${incidentDetail}${capture.atendioRevision ? " · Revisión atendida" : ""}`,
+    };
+  });
 }
 
 function csvValue(value: string) {

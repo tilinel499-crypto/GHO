@@ -6,6 +6,7 @@ interface AuthContextValue {
 	loading: boolean;
 	signIn: (username: string, password: string) => Promise<void>;
 	signOut: () => Promise<void>;
+	refreshCurrentUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -17,7 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		if (demoMode) {
-			setUser({ id: 0, nombre: "Demo local", username: "demo-local", rol: "Administrador", activo: true, autenticado: true });
+			setUser({ id: 0, nombre: "Demo local", username: "demo-local", rol: "Administrador", activo: true, autenticado: true, debeCambiarPassword: false });
 			setLoading(false);
 			return;
 		}
@@ -37,7 +38,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		try { await logoutRequest(); } finally { setUser(null); }
 	}
 
-	return <AuthContext.Provider value={{ user, loading, signIn, signOut }}>{children}</AuthContext.Provider>;
+	async function refreshCurrentUser() {
+		setUser(await getCurrentUser());
+	}
+
+	return <AuthContext.Provider value={{ user, loading, signIn, signOut, refreshCurrentUser }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

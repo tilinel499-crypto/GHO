@@ -10,9 +10,10 @@ import OperationalCommentsPanel from "../components/common/OperationalCommentsPa
 import StatusReasonDialog from "../components/common/StatusReasonDialog";
 import { useOperations, getDiskRisk, type CameraRecord, type DiskRecord, type IncidentPriority, type IncidentRecord, type IncidentStatus, type InfrastructureAssetRecord, type ReplacementRecord, type ReplacementStage, type ReviewRecord, type SmartStatus, type WorkOrderRecord } from "../context/OperationsContext";
 import { useAuth } from "../context/AuthContext";
-import { changeIncidentStatus, changeWorkOrderStatus, createDiskTransferRequest, createIncident, createMovement, createReplacement, createWorkOrder, decideDiskTransferRequest, fetchActiveUnits, fetchAuditEvents, fetchDiskTransferDestinationTerminals, fetchDiskTransferRequests, fetchDisks, fetchIncidents, fetchMovements, fetchReplacements, fetchReviews, fetchWorkOrders, updateIncidentAnalysis, updateIncidentSla, updateReplacementStage, updateWorkOrderDetails, type ActiveUnitOption, type DiskTransferRequestRecord, type TerminalOption } from "../services/api";
+import { changeIncidentStatus, changeWorkOrderStatus, createDiskTransferRequest, createIncident, createMovement, createReplacement, createWorkOrder, decideDiskTransferRequest, fetchActiveUnits, fetchAuditEvents, fetchDiskTransferDestinationTerminals, fetchDiskTransferRequests, fetchDisks, fetchIncidents, fetchMovements, fetchReplacements, fetchReviews, fetchUsers, fetchWorkOrders, updateIncidentAnalysis, updateIncidentSla, updateReplacementStage, updateWorkOrderDetails, type ActiveUnitOption, type DiskTransferRequestRecord, type TerminalOption, type UsuarioResponse } from "../services/api";
 import { useApiPolling } from "../hooks/useApiPolling";
 import { downloadAuditCsv } from "../utils/auditCsv";
+import { roleRoutes } from "../config/roleAccess";
 
 interface SectionPageProps {
   title: string;
@@ -27,6 +28,24 @@ const incidentTypes = ["Falla de disco", "Perdida de video", "DVR apagado", "Cam
 const incidentStatuses: IncidentStatus[] = ["Abierto", "En proceso", "Solucionado"];
 const replacementStages: ReplacementStage[] = ["Solicitud", "Aprobacion", "Asignacion", "Cambio", "Cierre"];
 type PendingStatusChange = { kind: "incident"; id: string; status: IncidentStatus } | { kind: "order"; id: string; status: WorkOrderRecord["estado"] };
+const roleModuleColumns = [
+  { label: "Trabajo", paths: ["/campo", "/operacion-diaria"] },
+  { label: "Activos", paths: ["/discos", "/inventario"] },
+  { label: "Reportes", paths: ["/reportes/operativos", "/reportes/ejecutivos"] },
+  { label: "Gestión", paths: ["/usuarios", "/integridad", "/auditoria"] },
+  { label: "Sincronización", paths: ["/sincronizacion"] },
+];
+const roleDescriptions: Record<string, string> = {
+  Administrador: "Gobierno nacional, cuentas, terminales y auditoría.",
+  Coordinador: "Operación local, equipo de la terminal y asignación de órdenes a personal activo.",
+  Tecnico: "Diagnóstico, revisiones, intervenciones y órdenes de campo.",
+  Auxiliar: "Operación diaria, inspecciones físicas y registro de observaciones.",
+  Jefe: "Supervisión de terminales asignadas y su equipo vinculado.",
+  Gerente: "Indicadores ejecutivos y costos registrados en modo de solo lectura.",
+  Supervisor: "Perfil heredado: coordinación de campo y aprobaciones según sus permisos vigentes.",
+  Consulta: "Perfil heredado: consulta de activos e historial en modo de solo lectura.",
+};
+const roleNames = Object.keys(roleDescriptions);
 
 function SectionPage({ title, subtitle, type }: SectionPageProps) {
   const { data, setData } = useOperations();
@@ -50,6 +69,7 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
   const [movementDraft, setMovementDraft] = useState({ discoId: data.discos[0]?.id ?? "", unidad: data.discos[0]?.unidad ?? "", terminal: data.discos[0]?.terminal ?? "", dvr: data.discos[0]?.dvr ?? "", rack: data.discos[0]?.rack ?? "", bahia: data.discos[0]?.bahia ?? "", motivo: "" });
   const [movementUnits, setMovementUnits] = useState<ActiveUnitOption[]>([]);
   const [terminals, setTerminals] = useState<TerminalOption[]>([]);
+  const [orderAssignees, setOrderAssignees] = useState<UsuarioResponse[]>([]);
   const [transferRequests, setTransferRequests] = useState<DiskTransferRequestRecord[]>([]);
   const [transferDecisionNotes, setTransferDecisionNotes] = useState<Record<string, string>>({});
   const [reviewDraft, setReviewDraft] = useState({ discoId: data.discos[0]?.id ?? "", fecha: new Date().toISOString().slice(0, 10), responsable: "Carlos Cruz", observaciones: "", nextDate: "", evidenceNames: "", temperaturaC: data.discos[0]?.temperaturaC ?? 0, sectoresDanados: data.discos[0]?.sectoresDanados ?? 0, horasUso: data.discos[0]?.horasUso ?? 0, smart: (data.discos[0]?.smart ?? "Bueno") as SmartStatus });
@@ -75,6 +95,7 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
   const isRoles = type === "roles";
   const isConfiguration = type === "configuracion";
   const isAssets = type === "activos";
+  const isCoordinator = user?.rol === "Coordinador";
   const requestedRecordId = isIncidents ? searchParams.get("incidencia") : isWorkOrders ? searchParams.get("orden") : null;
   const searchTerm = (requestedRecordId ?? tableQuery).trim().toLocaleLowerCase("es-MX");
   const assetWorkspace = isAssets || isTerminalList
@@ -137,6 +158,41 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
   const diskRecorderId = data.discos.find((disk) => disk.id === requestedDisk)?.dvr;
   const resolvedRecorderId = requestedRecorder ?? cameraRecorderId ?? diskRecorderId;
   const filteredRacks = data.racks.filter((rack) => (!requestedRack || rack.id === requestedRack) && (!resolvedRecorderId || rack.grabadores.includes(resolvedRecorderId)));
+  const availableOrderAssignees = orderAssignees.filter((assignee) =>
+    assignee.activo
+    && ["Tecnico", "Auxiliar"].includes(assignee.rol)
+    && assignee.terminalNombre?.toLocaleLowerCase("es-MX") === workDraft.terminal.trim().toLocaleLowerCase("es-MX"));
+
+  useEffect(() => {
+    if (!isWorkOrders || !isCoordinator) return;
+    let active = true;
+    fetchUsers().then((users) => {
+      if (!active) return;
+      const staff = users.filter((item) => item.activo && ["Tecnico", "Auxiliar"].includes(item.rol));
+      setOrderAssignees(staff);
+      setWorkDraft((current) => {
+        const terminalStaff = staff.filter((item) =>
+          item.terminalNombre?.toLocaleLowerCase("es-MX") === current.terminal.trim().toLocaleLowerCase("es-MX"));
+        return terminalStaff.some((item) => item.username === current.responsable)
+          ? current
+          : { ...current, responsable: terminalStaff[0]?.username ?? "" };
+      });
+    }).catch((loadError: unknown) => {
+      if (active) setApiError(loadError instanceof Error ? loadError.message : "No se pudo cargar el personal asignable de la terminal.");
+    });
+    return () => { active = false; };
+  }, [isCoordinator, isWorkOrders]);
+
+  useEffect(() => {
+    if (!isCoordinator || !orderAssignees.length) return;
+    setWorkDraft((current) => {
+      const terminalStaff = orderAssignees.filter((item) =>
+        item.terminalNombre?.toLocaleLowerCase("es-MX") === current.terminal.trim().toLocaleLowerCase("es-MX"));
+      return terminalStaff.some((item) => item.username === current.responsable)
+        ? current
+        : { ...current, responsable: terminalStaff[0]?.username ?? "" };
+    });
+  }, [isCoordinator, orderAssignees, workDraft.terminal]);
 
   const refreshSectionRecords = useCallback(async () => {
     const recordType = isAlerts ? "alertas" : isIncidents ? "incidencias" : isWorkOrders ? "ordenesTrabajo" : "revisiones";
@@ -595,7 +651,7 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
 
     {isMaintenance && <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]"><section className="border-y border-slate-200 bg-white p-4"><div className="flex items-center justify-between border-b border-slate-200 pb-3"><div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">{new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric" }).format(new Date())}</p><h2 className="mt-1 font-bold">Calendario preventivo</h2></div><span className="text-xs text-slate-500">Cada fecha usa la proxima revision de inventario</span></div><div className="mt-3 grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase text-slate-400">{["L", "M", "X", "J", "V", "S", "D"].map((day) => <span key={day} className="py-2">{day}</span>)}</div><div className="grid grid-cols-7 gap-1">{Array.from({ length: 35 }, (_, index) => { const now = new Date(); const first = new Date(now.getFullYear(), now.getMonth(), 1); const firstDay = (first.getDay() + 6) % 7; const day = index - firstDay + 1; const valid = day > 0 && day <= new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(); const date = valid ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` : ""; const count = date ? data.discos.filter((disk) => disk.proximaRevision === date).length : 0; return <div key={index} className={`min-h-14 border p-1 text-left text-xs ${valid ? "border-slate-200" : "border-transparent text-slate-300"}`}><span>{valid ? day : ""}</span>{count > 0 && <span className="mt-1 block bg-amber-100 px-1 py-0.5 font-semibold text-amber-800">{count} disco(s)</span>}</div>; })}</div></section><section className="border-y border-slate-200 bg-white"><h2 className="border-b border-slate-200 px-4 py-4 font-bold">Agenda proxima</h2>{data.discos.filter((disk) => disk.proximaRevision).sort((a, b) => a.proximaRevision.localeCompare(b.proximaRevision)).map((disk) => <div key={disk.id} className="flex justify-between gap-3 border-b border-slate-100 px-4 py-3"><div><p className="text-sm font-semibold">{disk.clave}</p><p className="text-xs text-slate-500">{disk.responsableRevision || "Responsable pendiente"}</p></div><time className="text-sm text-slate-600">{disk.proximaRevision}</time></div>)}</section></div>}
 
-    {isWorkOrders && <div className="space-y-3">{data.ordenesTrabajo.filter((order) => matchesTableSearch(order.id, order.fecha, order.titulo, order.activo, order.terminal, order.responsable, order.prioridad, order.estado, order.vencimiento)).map((order) => { const overdue = order.estado !== "Finalizada" && !!order.vencimiento && order.vencimiento < today; return <article key={order.id} className="border-y border-slate-200 bg-white p-4"><div className="flex flex-col gap-4 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wider text-blue-700">{order.id} · {order.fecha}</p><h2 className="mt-1 font-bold">{order.titulo}</h2><p className="mt-1 text-sm text-slate-500">{order.activo} · {order.terminal} · {order.responsable}</p></div><div><p className="text-xs text-slate-500">Prioridad</p><p className={`mt-1 text-sm font-bold ${order.prioridad === "Critica" ? "text-red-700" : order.prioridad === "Alta" ? "text-orange-700" : "text-slate-700"}`}>{order.prioridad}</p></div><div><p className="text-xs text-slate-500">Fecha objetivo</p><p className={`mt-1 text-sm font-bold ${overdue ? "text-red-700" : "text-slate-700"}`}>{order.vencimiento || "Sin objetivo registrado"}{overdue && " · Vencida"}</p></div><label className="text-xs font-semibold text-slate-500">Estado<select className="input mt-1 min-w-36" value={order.estado} onChange={(event) => updateWorkOrder(order.id, event.target.value as WorkOrderRecord["estado"])}>{["Pendiente", "En proceso", "Bloqueada", "Finalizada"].map((status) => <option key={status}>{status}</option>)}</select></label></div><div className="mt-4 grid gap-3 border-t border-slate-100 pt-3 text-xs sm:grid-cols-2"><p><strong>Actividades:</strong> {order.actividades || "Sin actividades registradas."}</p><p><strong>Materiales:</strong> {order.materiales || "Sin materiales registrados."}</p>{order.incidenciaId && <p><strong>Incidencia relacionada:</strong> {order.incidenciaId}</p>}{order.resultadoOperativo && <p><strong>Resultado final:</strong> {order.resultadoOperativo}</p>}{order.fechaInicio && <p><strong>Inicio:</strong> {new Date(order.fechaInicio).toLocaleString("es-MX")}</p>}{order.fechaCierre && <p><strong>Cierre:</strong> {new Date(order.fechaCierre).toLocaleString("es-MX")}</p>}</div><AssetPhotoGallery assetId={`orden_trabajo:${order.id}`} assetLabel={`orden ${order.id}`} /></article>; })}{!data.ordenesTrabajo.some((order) => matchesTableSearch(order.id, order.fecha, order.titulo, order.activo, order.terminal, order.responsable, order.prioridad, order.estado, order.vencimiento)) && <EmptyState title={searchTerm ? "Sin resultados" : "Sin ordenes activas"} detail={searchTerm ? "Prueba con otro término de búsqueda." : "Crea una orden para programar una intervencion."} />}</div>}
+    {isWorkOrders && <div className="space-y-3">{data.ordenesTrabajo.filter((order) => matchesTableSearch(order.id, order.fecha, order.titulo, order.activo, order.terminal, order.responsable, order.prioridad, order.estado, order.vencimiento)).map((order) => { const overdue = order.estado !== "Finalizada" && !!order.vencimiento && order.vencimiento < today; return <article key={order.id} className="border-y border-slate-200 bg-white p-4"><div className="flex flex-col gap-4 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wider text-blue-700">{order.id} · {order.fecha}</p><h2 className="mt-1 font-bold">{order.titulo}</h2><p className="mt-1 text-sm text-slate-500">{order.activo} · {order.terminal} · {order.responsable}</p></div><div><p className="text-xs text-slate-500">Prioridad</p><p className={`mt-1 text-sm font-bold ${order.prioridad === "Critica" ? "text-red-700" : order.prioridad === "Alta" ? "text-orange-700" : "text-slate-700"}`}>{order.prioridad}</p></div><div><p className="text-xs text-slate-500">Fecha objetivo</p><p className={`mt-1 text-sm font-bold ${overdue ? "text-red-700" : "text-slate-700"}`}>{order.vencimiento || "Sin objetivo registrado"}{overdue && " · Vencida"}</p></div>{user?.rol !== "Coordinador" && <label className="text-xs font-semibold text-slate-500">Estado<select className="input mt-1 min-w-36" value={order.estado} onChange={(event) => updateWorkOrder(order.id, event.target.value as WorkOrderRecord["estado"])}>{["Pendiente", "En proceso", "Bloqueada", "Finalizada"].map((status) => <option key={status}>{status}</option>)}</select></label>}</div><div className="mt-4 grid gap-3 border-t border-slate-100 pt-3 text-xs sm:grid-cols-2"><p><strong>Actividades:</strong> {order.actividades || "Sin actividades registradas."}</p><p><strong>Materiales:</strong> {order.materiales || "Sin materiales registrados."}</p>{order.incidenciaId && <p><strong>Incidencia relacionada:</strong> {order.incidenciaId}</p>}{order.resultadoOperativo && <p><strong>Resultado final:</strong> {order.resultadoOperativo}</p>}{order.fechaInicio && <p><strong>Inicio:</strong> {new Date(order.fechaInicio).toLocaleString("es-MX")}</p>}{order.fechaCierre && <p><strong>Cierre:</strong> {new Date(order.fechaCierre).toLocaleString("es-MX")}</p>}</div><AssetPhotoGallery assetId={`orden_trabajo:${order.id}`} assetLabel={`orden ${order.id}`} /></article>; })}{!data.ordenesTrabajo.some((order) => matchesTableSearch(order.id, order.fecha, order.titulo, order.activo, order.terminal, order.responsable, order.prioridad, order.estado, order.vencimiento)) && <EmptyState title={searchTerm ? "Sin resultados" : "Sin ordenes activas"} detail={searchTerm ? "Prueba con otro término de búsqueda." : "Crea una orden para programar una intervencion."} />}</div>}
 
     {isWorkOrders && <WorkOrderDetailsControls />}
 
@@ -623,7 +679,28 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
 
     {isRisk && <div className="space-y-5"><section className="grid gap-3 sm:grid-cols-3"><Info label="Discos con alto riesgo" value={String(data.discos.filter((disk) => getDiskRisk(disk, data.incidencias.filter((incident) => incident.discoId === disk.id).length).label === "Alto").length)} /><Info label="Garantias por vencer (30 dias)" value={String(data.discos.filter((disk) => disk.fechaGarantia && disk.fechaGarantia >= today && disk.fechaGarantia <= new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)).length)} /><Info label="Revisiones vencidas" value={String(data.discos.filter((disk) => disk.proximaRevision && disk.proximaRevision < today).length)} /></section><div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[900px] border-collapse text-left"><thead><tr><th className={thClass}>Disco</th><th className={thClass}>Edad / uso</th><th className={thClass}>Incidencias previas</th><th className={thClass}>Temperatura</th><th className={thClass}>Puntaje de riesgo</th><th className={thClass}>Recomendacion</th></tr></thead><tbody>{data.discos.filter((disk) => disk.estado !== "Retirado" && disk.estado !== "Destruido").map((disk) => { const count = data.incidencias.filter((incident) => incident.discoId === disk.id).length; const risk = getDiskRisk(disk, count); return <tr key={disk.id}><td className={`${tdClass} font-semibold`}>{disk.clave}</td><td className={tdClass}>{disk.horasUso.toLocaleString("es-MX")} h<span className="mt-1 block text-xs text-slate-500">Instalado: {disk.fechaInstalacion || "Sin fecha"}</span></td><td className={tdClass}>{count}</td><td className={tdClass}>{disk.temperaturaC} °C</td><td className={tdClass}><strong className={risk.label === "Alto" ? "text-red-700" : risk.label === "Medio" ? "text-amber-700" : "text-emerald-700"}>{risk.score}/100 · {risk.label}</strong><div className="mt-2 h-1.5 w-36 bg-slate-100"><div className={`h-full ${risk.label === "Alto" ? "bg-red-500" : risk.label === "Medio" ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${risk.score}%` }} /></div></td><td className={tdClass}>{risk.label === "Alto" ? "Programar evaluacion de reemplazo" : risk.label === "Medio" ? "Aumentar frecuencia de revision" : "Continuar mantenimiento preventivo"}</td></tr>; })}</tbody></table></div><p className="text-xs text-slate-500">El puntaje es una regla preventiva transparente (edad, horas, sectores, temperatura y antecedentes); no representa una probabilidad estadistica de falla.</p></div>}
 
-    {isRoles && <div className="overflow-x-auto border-y border-slate-200 bg-white"><table className="w-full min-w-[700px] border-collapse text-left"><thead><tr><th className={thClass}>Rol</th><th className={thClass}>Alcance principal</th><th className={thClass}>Usuarios</th></tr></thead><tbody>{[{ role: "Administrador", access: "Gobernanza, cuentas, terminales, configuración y auditoría global" }, { role: "Coordinador", access: "Consulta su terminal; crea cuentas de Técnico y Auxiliar; atiende correcciones" }, { role: "Tecnico", access: "Diagnóstico, revisiones, intervenciones y operación técnica en su terminal" }, { role: "Auxiliar", access: "Inspección física, operación básica y cambios de disco en su terminal" }, { role: "Jefe", access: "Supervisión de movimientos y operaciones en sus terminales asignadas" }, { role: "Gerente", access: "Dashboard e informes globales en modo de solo lectura" }].map((item) => <tr key={item.role}><td className={`${tdClass} font-semibold`}>{item.role}</td><td className={tdClass}>{item.access}</td><td className={tdClass}>{data.usuarios.filter((user) => user.rol === item.role).length}</td></tr>)}</tbody></table><p className="p-4 text-xs text-slate-400">Solo estos seis perfiles se ofrecen para cuentas nuevas. Supervisor y Consulta se conservan únicamente para inicio de sesión de cuentas heredadas.</p></div>}
+    {isRoles && <section className="border-y border-slate-200 bg-white">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[900px] border-collapse text-left">
+          <thead><tr><th className={thClass}>Perfil</th><th className={thClass}>Alcance</th>{roleModuleColumns.map((column) => <th key={column.label} className={thClass}>{column.label}</th>)}<th className={thClass}>Usuarios</th></tr></thead>
+          <tbody>{roleNames.map((role) => {
+            const allowed = roleRoutes[role];
+            return <tr key={role}>
+              <td className={`${tdClass} font-semibold`}>{role}</td>
+              <td className={tdClass}>{roleDescriptions[role]}</td>
+              {roleModuleColumns.map((column) => {
+                const hasAccess = role === "Administrador" || column.paths.some((path) => allowed?.has(path));
+                return <td key={column.label} className={`${tdClass} text-center`} aria-label={`${role}: ${column.label} ${hasAccess ? "disponible" : "no disponible"}`}>
+                  <span className={hasAccess ? "font-bold text-emerald-700" : "text-slate-300"} aria-hidden="true">{hasAccess ? "Sí" : "—"}</span>
+                </td>;
+              })}
+              <td className={tdClass}>{data.usuarios.filter((account) => account.rol === role).length}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+      <p className="p-4 text-xs text-slate-500">La matriz refleja módulos de navegación del frontend. El backend vuelve a validar cada acción y el alcance por terminal; el acceso a un módulo no implica permiso para modificar todos sus registros. Supervisor y Consulta son perfiles heredados y no se ofrecen para cuentas nuevas.</p>
+    </section>}
 
     {isConfiguration && <div className="grid gap-5 md:grid-cols-2">    <section className="border-y border-slate-200 bg-white p-5"><h2 className="font-bold">Reglas de alertas</h2><dl className="mt-4 divide-y divide-slate-100">{[["Umbrales de mantenimiento", "Se administran en Mantenimiento preventivo y requieren activación explícita"], ["Garantía próxima", "30 días"], ["Revisión vencida", "Después de la fecha programada"], ["SMART crítico", "SMART crítico"]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3 text-sm"><dt className="text-slate-600">{label}</dt><dd className="font-semibold text-slate-900">{value}</dd></div>)}</dl><Link to="/riesgos" className="mt-4 inline-block text-sm font-semibold text-blue-700">Configurar mantenimiento preventivo →</Link></section><section className="border-y border-slate-200 bg-white p-5"><h2 className="font-bold">Catalogos operativos</h2><dl className="mt-4 space-y-4 text-sm"><div><dt className="font-semibold">Estado de disco</dt><dd className="mt-1 text-slate-500">Nuevo · Operativo · En observacion · Proximo a reemplazo · Retirado · Destruido</dd></div><div><dt className="font-semibold">Prioridad</dt><dd className="mt-1 text-slate-500">Baja · Media · Alta · Critica</dd></div><div><dt className="font-semibold">Políticas SLA</dt><dd className="mt-1 text-slate-500">Sin tiempos predeterminados. Administración configura y activa los objetivos aprobados desde SLA y escalamientos.</dd></div></dl></section></div>}
 
@@ -649,10 +726,10 @@ function SectionPage({ title, subtitle, type }: SectionPageProps) {
         <label className="block text-sm font-semibold">Activo<select className="input mt-1" value={workDraft.activo} onChange={(event) => { const value = event.target.value; const disk = data.discos.find((item) => item.clave === value); const camera = data.camaras.find((item) => item.id === value); setWorkDraft({ ...workDraft, activo: value, terminal: disk?.terminal ?? camera?.terminal ?? workDraft.terminal }); }}><optgroup label="Discos">{data.discos.map((disk) => <option key={disk.id}>{disk.clave}</option>)}</optgroup><optgroup label="Camaras">{data.camaras.map((camera) => <option key={camera.id}>{camera.id}</option>)}</optgroup></select></label>
         {workOrderDisk && <DiskContextPanel disk={workOrderDisk} />}
         <label className="block text-sm font-semibold">Incidencia relacionada<select className="input mt-1" value={workDraft.incidenciaId} onChange={(event) => setWorkDraft({ ...workDraft, incidenciaId: event.target.value })}><option value="">Sin incidencia</option>{data.incidencias.filter((incident) => !incident.discoId || data.discos.find((disk) => disk.id === incident.discoId)?.clave === workDraft.activo).map((incident) => <option key={incident.id} value={incident.id}>{incident.id} · {incident.tipo}</option>)}</select></label>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Terminal<input className="input mt-1" required value={workDraft.terminal} onChange={(event) => setWorkDraft({ ...workDraft, terminal: event.target.value })} /></label><label className="block text-sm font-semibold">Responsable<input className="input mt-1" required value={workDraft.responsable} onChange={(event) => setWorkDraft({ ...workDraft, responsable: event.target.value })} /></label><label className="block text-sm font-semibold">Prioridad<select className="input mt-1" value={workDraft.prioridad} onChange={(event) => setWorkDraft({ ...workDraft, prioridad: event.target.value as WorkOrderRecord["prioridad"] })}>{["Baja", "Media", "Alta", "Critica"].map((priority) => <option key={priority}>{priority}</option>)}</select></label><label className="block text-sm font-semibold">Fecha objetivo opcional<input className="input mt-1" type="date" value={workDraft.vencimiento} onChange={(event) => setWorkDraft({ ...workDraft, vencimiento: event.target.value })} /><span className="mt-1 block text-xs font-normal text-slate-500">Sin fecha límite automática; establece una cuando haya sido acordada.</span></label></div>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Terminal<input className="input mt-1" required value={workDraft.terminal} onChange={(event) => setWorkDraft({ ...workDraft, terminal: event.target.value })} /></label>{isCoordinator ? <label className="block text-sm font-semibold">Personal asignable<select className="input mt-1" required value={workDraft.responsable} onChange={(event) => setWorkDraft({ ...workDraft, responsable: event.target.value })} disabled={!availableOrderAssignees.length}><option value="">Selecciona personal activo de esta terminal</option>{availableOrderAssignees.map((assignee) => <option key={assignee.id} value={assignee.username}>{assignee.nombre} · {assignee.rol}</option>)}</select>{availableOrderAssignees.length === 0 && <span className="mt-1 block text-xs font-normal text-amber-800">No hay personal Técnico o Auxiliar activo disponible para la terminal elegida.</span>}</label> : <label className="block text-sm font-semibold">Responsable<input className="input mt-1" required value={workDraft.responsable} onChange={(event) => setWorkDraft({ ...workDraft, responsable: event.target.value })} /></label>}<label className="block text-sm font-semibold">Prioridad<select className="input mt-1" value={workDraft.prioridad} onChange={(event) => setWorkDraft({ ...workDraft, prioridad: event.target.value as WorkOrderRecord["prioridad"] })}>{["Baja", "Media", "Alta", "Critica"].map((priority) => <option key={priority}>{priority}</option>)}</select></label><label className="block text-sm font-semibold">Fecha objetivo opcional<input className="input mt-1" type="date" value={workDraft.vencimiento} onChange={(event) => setWorkDraft({ ...workDraft, vencimiento: event.target.value })} /><span className="mt-1 block text-xs font-normal text-slate-500">Sin fecha límite automática; establece una cuando haya sido acordada.</span></label></div>
         <label className="block text-sm font-semibold">Actividades previstas<textarea className="input mt-1" rows={3} maxLength={5000} value={workDraft.actividades} onChange={(event) => setWorkDraft({ ...workDraft, actividades: event.target.value })} /></label>
         <label className="block text-sm font-semibold">Materiales utilizados (descripción y cantidad)<textarea className="input mt-1" rows={2} maxLength={5000} value={workDraft.materiales} onChange={(event) => setWorkDraft({ ...workDraft, materiales: event.target.value })} placeholder="Ej. Cable SATA × 1; tornillos × 4" /></label>
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4"><Button type="button" variant="secondary" onClick={() => setWorkOrderForm(false)}>Cancelar</Button><Button type="submit">Crear orden</Button></div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4"><Button type="button" variant="secondary" onClick={() => setWorkOrderForm(false)}>Cancelar</Button><Button type="submit" disabled={isCoordinator && !availableOrderAssignees.some((assignee) => assignee.username === workDraft.responsable)}>Crear orden</Button></div>
       </form>
     </div>}
 

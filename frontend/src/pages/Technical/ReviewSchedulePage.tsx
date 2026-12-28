@@ -12,6 +12,7 @@ import {
   toLocalDateKey,
   type ReviewCalendarView,
 } from "../../utils/reviewCalendar";
+import { findResponsibleWorkloadConflicts } from "../../utils/workloadConflicts";
 
 type DueTone = "overdue" | "soon" | "scheduled";
 
@@ -101,6 +102,29 @@ function ReviewSchedulePage() {
   const visibleAgenda = useMemo(() => disksWithSchedule.filter(matchesFilters), [disksWithSchedule, matchesFilters]);
   const visibleUnscheduled = useMemo(() => unscheduledDisks.filter(matchesFilters), [matchesFilters, unscheduledDisks]);
   const dates = useMemo(() => getCalendarDates(view, viewDate), [view, viewDate]);
+  const activeOrdersByDate = useMemo(() => {
+    const grouped = new Map<string, WorkOrderRecord[]>();
+    for (const order of data.ordenesTrabajo) {
+      if (order.estado === "Finalizada" || !order.vencimiento) continue;
+      const current = grouped.get(order.vencimiento) ?? [];
+      current.push(order);
+      grouped.set(order.vencimiento, current);
+    }
+    return grouped;
+  }, [data.ordenesTrabajo]);
+  const visibleOrdersByDate = useMemo(() => {
+    const grouped = new Map<string, WorkOrderRecord[]>();
+    for (const [date, orders] of activeOrdersByDate) {
+      const visibleOrders = orders.filter((order) => {
+        const text = `${order.id} ${order.titulo} ${order.responsable} ${order.terminal}`.toLocaleLowerCase("es-MX");
+        const matchesText = !normalizedSearch || text.includes(normalizedSearch);
+        const matchesTerminal = terminalFilter === "Todas" || (order.terminal || "Sin terminal") === terminalFilter;
+        return matchesText && matchesTerminal;
+      });
+      if (visibleOrders.length > 0) grouped.set(date, visibleOrders);
+    }
+    return grouped;
+  }, [activeOrdersByDate, normalizedSearch, terminalFilter]);
   const calendarDays = useMemo(() => {
     const byDate = new Map<string, DiskRecord[]>();
     for (const disk of visibleAgenda) {
@@ -110,9 +134,9 @@ function ReviewSchedulePage() {
     }
     return dates.map((date) => {
       const key = toLocalDateKey(date);
-      return { date, key, disks: byDate.get(key) ?? [] };
+      return { date, key, disks: byDate.get(key) ?? [], orders: visibleOrdersByDate.get(key) ?? [] };
     });
-  }, [dates, visibleAgenda]);
+  }, [dates, visibleOrdersByDate, visibleAgenda]);
   const selectedDateDisks = visibleAgenda.filter((disk) => disk.proximaRevision === selectedDate);
   const scheduleTarget = activeDisks.find((disk) => disk.id === selectedDiskId);
   const selectedDisk = selectedDateDisks.find((disk) => disk.id === selectedDiskId) ?? selectedDateDisks[0];
@@ -152,6 +176,17 @@ function ReviewSchedulePage() {
   ].sort((first, second) => first.type.localeCompare(second.type, "es-MX")
     || first.title.localeCompare(second.title, "es-MX")),
   [data.incidencias, data.ordenesTrabajo, data.revisiones, selectedDate]);
+  const workloadConflicts = useMemo(() => findResponsibleWorkloadConflicts([
+      ...selectedDateDisks.map((disk) => ({
+        responsible: disk.responsableRevision.trim(),
+        item: `Revisión ${disk.clave}`,
+      })),
+      ...(visibleOrdersByDate.get(selectedDate) ?? []).map((order) => ({
+        responsible: order.responsable.trim(),
+        item: `Orden ${order.id}: ${order.titulo}`,
+      })),
+    ]),
+  [selectedDate, selectedDateDisks, visibleOrdersByDate]);
 
   const overdueCount = disksWithSchedule.filter((disk) => disk.proximaRevision < todayKey).length;
   const nextWeekKey = toLocalDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7, 12));
@@ -320,14 +355,14 @@ function ReviewSchedulePage() {
                   {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((day) => <span key={day} className="py-3">{day}</span>)}
                 </div>
                 <div className="grid grid-cols-7">
-                  {calendarDays.map(({ date, key, disks }) => {
+                  {calendarDays.map(({ date, key, disks, orders }) => {
                     const isOutsideMonth = date.getMonth() !== viewDate.getMonth();
                     const isSelected = selectedDate === key;
                     const isToday = todayKey === key;
                     return <button
                       type="button"
                       key={key}
-                      aria-label={`${key}: ${disks.length} disco(s) programado(s)`}
+                      aria-label={`${key}: ${disks.length} revisión(es) y ${orders.length} orden(es) pendientes`}
                       aria-pressed={isSelected}
                       onClick={() => selectCalendarDate(date, disks)}
                       className={`min-h-[6.6rem] border-b border-r border-white/[0.06] p-1.5 text-left transition hover:bg-white/[0.045] sm:min-h-[7.5rem] sm:p-2 ${isSelected ? "bg-indigo-500/[0.13] ring-1 ring-inset ring-indigo-400/35" : ""} ${isOutsideMonth ? "opacity-45" : ""}`}
@@ -338,13 +373,17 @@ function ReviewSchedulePage() {
                           {disk.clave}
                         </span>)}
                         {disks.length > 2 && <span className="block px-1 text-[9px] font-semibold text-slate-400">+{disks.length - 2} más</span>}
+                        {orders.slice(0, 1).map((order) => <span key={order.id} className="block truncate rounded-md bg-amber-500/15 px-1.5 py-1 text-[9px] font-semibold text-amber-200 sm:text-[10px]" title={`${order.id} · ${order.titulo}`}>
+                          Orden {order.id}
+                        </span>)}
+                        {orders.length > 1 && <span className="block px-1 text-[9px] font-semibold text-amber-200">+{orders.length - 1} orden(es)</span>}
                       </span>
                     </button>;
                   })}
                 </div>
               </div>
               : <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7">
-                {calendarDays.map(({ date, key, disks }) => <button
+                {calendarDays.map(({ date, key, disks, orders }) => <button
                   type="button"
                   key={key}
                   aria-pressed={selectedDate === key}
@@ -358,8 +397,12 @@ function ReviewSchedulePage() {
                   <span className="mt-3 block space-y-1.5">
                     {disks.length ? disks.slice(0, 3).map((disk) => <span key={disk.id} className={`block truncate rounded-lg px-2 py-1.5 text-[10px] font-semibold ${dueChipTone(disk, todayKey)}`}>
                       {disk.clave} · {disk.terminal || "Sin terminal"}
-                    </span>) : <span className="block pt-2 text-[11px] text-slate-600">Sin revisiones</span>}
+                    </span>) : orders.length === 0 ? <span className="block pt-2 text-[11px] text-slate-600">Sin actividades</span> : null}
                     {disks.length > 3 && <span className="block text-[10px] text-slate-500">+{disks.length - 3} más</span>}
+                    {orders.slice(0, 2).map((order) => <span key={order.id} className="block truncate rounded-lg bg-amber-500/15 px-2 py-1.5 text-[10px] font-semibold text-amber-200">
+                      Orden {order.id} · {order.responsable || "Sin asignar"}
+                    </span>)}
+                    {orders.length > 2 && <span className="block text-[10px] text-amber-200">+{orders.length - 2} orden(es)</span>}
                   </span>
                 </button>)}
               </div>}
@@ -370,7 +413,7 @@ function ReviewSchedulePage() {
         <div className="border-b border-white/[0.08] px-4 py-4 sm:px-5">
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-300">Seguimiento diario</p>
           <h2 className="mt-1 text-lg font-bold capitalize text-white">{selectedDateLabel}</h2>
-          <p className="mt-1 text-xs text-slate-400">{selectedDateDisks.length} disco(s) con revisión objetivo en esta fecha</p>
+          <p className="mt-1 text-xs text-slate-400">{selectedDateDisks.length} revisión(es) · {(visibleOrdersByDate.get(selectedDate) ?? []).length} orden(es) con fecha objetivo</p>
         </div>
 
         {!lastUpdatedAt
@@ -394,6 +437,17 @@ function ReviewSchedulePage() {
                 </button>)}
               </div>
               : <p className="rounded-xl border border-dashed border-white/10 px-4 py-5 text-sm text-slate-500">No hay revisiones programadas para esta fecha. Selecciona otra fecha o usa la lista de discos sin programar.</p>}
+
+            {workloadConflicts.length > 0 && <section className="rounded-xl border border-amber-400/25 bg-amber-500/[0.08] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-200">Carga coincidente · revisar asignación</p>
+              <p className="mt-1 text-[10px] text-amber-100/70">Se detectan varios compromisos el mismo día para una persona. Es una sugerencia de coordinación; no implica horarios ni capacidad estimada.</p>
+              <div className="mt-3 space-y-3">
+                {workloadConflicts.map(([responsibleName, items]) => <div key={responsibleName} className="text-xs text-amber-50">
+                  <p className="font-bold">{responsibleName} · {items.length} actividades</p>
+                  <ul className="mt-1 list-inside list-disc text-[10px] text-amber-100/80">{items.map((item) => <li key={item}>{item}</li>)}</ul>
+                </div>)}
+              </div>
+            </section>}
 
             {linkedTeamActivity.length > 0 && <section className="rounded-xl border border-white/[0.08] bg-black/15 p-4">
               <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Actividad vinculada del equipo</p>

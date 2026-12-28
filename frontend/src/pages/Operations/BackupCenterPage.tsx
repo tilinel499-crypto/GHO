@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { getRestoreTestSchedule } from "../../utils/restoreTestSchedule";
 import {
   createDatabaseBackup,
   documentRestoreTest,
@@ -22,6 +23,11 @@ function BackupCenterPage() {
   const [notice, setNotice] = useState("");
   const canAdminister = user?.rol === "Administrador";
   const canVerify = canAdminister || user?.rol === "Supervisor";
+  const latestRestoreTest = backups.flatMap((backup) => backup.pruebasRestauracion)
+    .sort((first, second) => second.fechaPrueba.localeCompare(first.fechaPrueba))[0];
+  const restoreTestSchedule = getRestoreTestSchedule(latestRestoreTest, new Date().toISOString().slice(0, 10));
+  const nextRestoreTestDate = restoreTestSchedule.nextDate;
+  const restoreTestDue = restoreTestSchedule.due;
 
   const loadData = useCallback(async () => {
     try {
@@ -106,6 +112,15 @@ function BackupCenterPage() {
         <strong>{status.configurado ? "Configuración lista" : "Respaldos desactivados"}</strong>
         <p className="mt-1">{status.mensaje}</p>
       </div>}
+      <section className={`border-l-4 px-4 py-3 text-sm ${restoreTestDue ? "border-amber-500 bg-amber-50 text-amber-950" : "border-emerald-500 bg-emerald-50 text-emerald-900"}`} aria-live="polite">
+        <strong>{!latestRestoreTest ? "Primera prueba de restauración pendiente" : latestRestoreTest.resultado !== "EXITOSA" ? "Repetir la prueba de restauración fallida" : restoreTestDue ? "Prueba periódica vencida" : "Prueba periódica vigente"}</strong>
+        <p className="mt-1">{!latestRestoreTest
+          ? "No hay pruebas de restauración documentadas. Registra una validación en un entorno aislado."
+          : latestRestoreTest.resultado !== "EXITOSA"
+            ? `La última prueba registrada fue ${latestRestoreTest.resultado.toLowerCase()} el ${formatDate(latestRestoreTest.fechaPrueba)}. Documenta una nueva prueba exitosa.`
+            : `Última prueba exitosa: ${formatDate(latestRestoreTest.fechaPrueba)} · siguiente fecha objetivo: ${nextRestoreTestDate}. Cadencia de referencia: 90 días.`}</p>
+        <p className="mt-1 text-xs">Este recordatorio no ejecuta restauraciones; la prueba debe realizarse manualmente en una base aislada.</p>
+      </section>
       {error && <p role="alert" className="border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="border-l-4 border-emerald-500 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
 
@@ -161,6 +176,10 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("es-MX");
 }
 
 export default BackupCenterPage;

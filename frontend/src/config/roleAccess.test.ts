@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canSearchAssetsForRole, canUseWorkspaceSearchForRole, isRouteAllowedForRole } from "./roleAccess";
+import { canSearchAssetsForRole, canUseWorkspaceSearchForRole, isRouteAllowedForRole, roleRoutes } from "./roleAccess";
+import { roleWorkspaces } from "./roleWorkspace";
 
 describe("role route access", () => {
   it("limits the chief to operational pages and excludes account management", () => {
@@ -37,5 +38,20 @@ describe("role route access", () => {
     expect(canUseWorkspaceSearchForRole("Auxiliar")).toBe(true);
     expect(canUseWorkspaceSearchForRole("Gerente")).toBe(true);
     expect(canUseWorkspaceSearchForRole("Unknown")).toBe(false);
+  });
+
+  it("allows all recognized profiles to view their local synchronization queue", () => {
+    for (const role of ["Administrador", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Supervisor", "Consulta"]) {
+      expect(isRouteAllowedForRole(role, "/sincronizacion")).toBe(true);
+    }
+    expect(isRouteAllowedForRole("Unknown", "/sincronizacion")).toBe(false);
+  });
+
+  it("only exposes dashboard shortcuts allowed for each profile", () => {
+    for (const [role, workspace] of Object.entries(roleWorkspaces)) {
+      for (const shortcut of workspace.shortcuts) {
+        expect(role === "Administrador" || roleRoutes[role]?.has(shortcut.to)).toBe(true);
+      }
+    }
   });
 });

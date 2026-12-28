@@ -170,7 +170,7 @@ function IntegrityCenterPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-bold text-slate-900">Casos detectados</h2>
-            <p className="mt-1 text-xs text-slate-500">Las reglas disponibles comparan seriales, estados, ubicaciones, bandejas y cierres de órdenes.</p>
+            <p className="mt-1 text-xs text-slate-500">Las reglas comparan seriales, estados, ubicaciones, bandejas, cierres de órdenes y consistencia entre discos, unidades y terminales.</p>
           </div>
           <label className="text-xs font-semibold text-slate-600">Estado
             <select className="input ml-2 min-w-40" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,8 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -65,6 +68,30 @@ class TerminalAccessServiceTest {
         assertTrue(service().isResponsibleForJefeTeam("jefe", "Jose Perez"));
         assertTrue(service().isResponsibleForJefeTeam("jefe", "tecnico-1"));
         assertFalse(service().isResponsibleForJefeTeam("jefe", "Otra persona"));
+    }
+
+    @Test
+    void coordinatorCanAssignOnlyActiveTechnicianOrAuxiliaryInTheirTerminal() {
+        Terminal terminal = terminal(3L, "Occidente");
+        Usuario coordinator = user("coord", "Coordinador");
+        coordinator.setTerminal(terminal);
+        Usuario technician = user("tec-occ", "Tecnico");
+        technician.setNombre("José Técnico");
+        technician.setTerminal(terminal);
+        Usuario auxiliary = user("aux-occ", "Auxiliar");
+        auxiliary.setTerminal(terminal);
+        when(usuarioRepository.findByUsername("coord")).thenReturn(Optional.of(coordinator));
+        when(usuarioRepository.findByActivoTrueAndRol_NombreAndTerminal_IdOrderByNombreAsc("Tecnico", 3L))
+                .thenReturn(List.of(technician));
+        when(usuarioRepository.findByActivoTrueAndRol_NombreAndTerminal_IdOrderByNombreAsc("Auxiliar", 3L))
+                .thenReturn(List.of(auxiliary));
+
+        assertDoesNotThrow(() -> service().requireCoordinatorResponsible("coord", "Occidente", "Jose Tecnico"));
+        assertDoesNotThrow(() -> service().requireCoordinatorResponsible("coord", "Occidente", "aux-occ"));
+        assertThrows(ResponseStatusException.class,
+                () -> service().requireCoordinatorResponsible("coord", "Occidente", "persona-otra-terminal"));
+        assertThrows(ResponseStatusException.class,
+                () -> service().requireCoordinatorResponsible("coord", "Norte", "tec-occ"));
     }
 
     private TerminalAccessService service() {

@@ -110,4 +110,41 @@ class AutenticacionApiIntegrationTests {
 
         org.junit.jupiter.api.Assertions.assertNull(result.getRequest().getSession(false));
     }
+
+    @Test
+    void temporaryPasswordRequiresChangeBeforeContinuing() throws Exception {
+        Rol role = rolRepository.findByNombre("Tecnico").orElseGet(() -> {
+            Rol created = new Rol();
+            created.setNombre("Tecnico");
+            created.setDescripcion("Personal técnico");
+            return rolRepository.save(created);
+        });
+        Usuario user = new Usuario();
+        user.setNombre("Técnico temporal");
+        user.setUsername("tech-password-reset");
+        user.setPassword(passwordEncoder.encode("Temp-Password-2026!"));
+        user.setRol(role);
+        user.setActivo(true);
+        user.setDebeCambiarPassword(true);
+        user.setFechaCreacion(LocalDateTime.now());
+        usuarioRepository.save(user);
+
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"username":"tech-password-reset","password":"Temp-Password-2026!"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debeCambiarPassword").value(true))
+                .andReturn();
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .session((org.springframework.mock.web.MockHttpSession) login.getRequest().getSession(false))
+                        .contentType("application/json")
+                        .content("""
+                                {"currentPassword":"Temp-Password-2026!","newPassword":"New-Password-2026!!"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debeCambiarPassword").value(false));
+    }
 }

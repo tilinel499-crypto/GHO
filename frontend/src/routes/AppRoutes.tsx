@@ -15,11 +15,13 @@ import OperationalInsightsPage from "../pages/Operations/OperationalInsightsPage
 import FieldOperationsPage from "../pages/Operations/FieldOperationsPage";
 import IntegrationsPage from "../pages/Integrations/IntegrationsPage";
 import LoginPage from "../pages/Login/LoginPage";
+import ChangePasswordPage from "../pages/Login/ChangePasswordPage";
 import LoginTransition from "../components/common/LoginTransition";
 import FormScrollBehavior from "../components/common/FormScrollBehavior";
 import DiskReceptionPage from "../pages/Operations/DiskReceptionPage";
 import TechnicalReportsPage from "../pages/Reports/TechnicalReportsPage";
 import InventoryPage from "../pages/Inventory/InventoryPage";
+import RefaccionesPage from "../pages/Inventory/RefaccionesPage";
 import PapeleraPage from "../pages/Discos/PapeleraPage";
 import WeeklyInventoryReportsPage from "../pages/Reports/WeeklyInventoryReportsPage";
 import FavoritesPage from "../pages/Discos/FavoritesPage";
@@ -41,6 +43,7 @@ import AuxiliaryActivityPage from "../pages/Operations/AuxiliaryActivityPage";
 import AuxiliaryInspectionPage from "../pages/Operations/AuxiliaryInspectionPage";
 import AuxiliaryCorrectionsPage from "../pages/Operations/AuxiliaryCorrectionsPage";
 import TerminalManagementPage from "../pages/Terminales/TerminalManagementPage";
+import OfflineSyncPage from "../pages/Operations/OfflineSyncPage";
 
 function AppRoutes() {
   return (
@@ -51,6 +54,7 @@ function AppRoutes() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/bienvenida" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/cambiar-contrasena" element={<ChangePasswordPage />} />
         <Route element={<MainLayout><DashboardPage /></MainLayout>} path="/dashboard" />
         <Route element={<MainLayout><EnterpriseOverviewPage /></MainLayout>} path="/control-corporativo" />
         <Route element={<MainLayout><OperationalInsightsPage /></MainLayout>} path="/inteligencia-operativa" />
@@ -59,6 +63,7 @@ function AppRoutes() {
         <Route element={<MainLayout><SlaManagementPage /></MainLayout>} path="/sla" />
         <Route element={<MainLayout><TechnicalInterventionsPage /></MainLayout>} path="/intervenciones" />
         <Route element={<MainLayout><FieldOperationsPage /></MainLayout>} path="/campo" />
+        <Route element={<MainLayout><OfflineSyncPage /></MainLayout>} path="/sincronizacion" />
         <Route element={<MainLayout><DiskReceptionPage /></MainLayout>} path="/recepciones" />
         <Route element={<MainLayout><DailyTechnicalOperationsPage /></MainLayout>} path="/operacion-diaria" />
         <Route element={<MainLayout><AuxiliaryDashboardPage /></MainLayout>} path="/auxiliar" />
@@ -88,7 +93,7 @@ function AppRoutes() {
         <Route element={<MainLayout><AdminUsersPage /></MainLayout>} path="/usuarios" />
         <Route element={<MainLayout><TerminalManagementPage /></MainLayout>} path="/terminales" />
         <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Inventario, grabadores asociados y estado de conexion" type="camaras" /></MainLayout>} path="/camaras" />
-        <Route element={<MainLayout><SectionPage title="Refacciones" subtitle="Existencias, niveles minimos y disponibilidad por terminal" type="refacciones" /></MainLayout>} path="/refacciones" />
+        <Route element={<MainLayout><RefaccionesPage /></MainLayout>} path="/refacciones" />
         <Route element={<MainLayout><ReviewSchedulePage /></MainLayout>} path="/mantenimiento" />
         <Route element={<MainLayout><SectionPage title="Ordenes de trabajo" subtitle="Asignacion, prioridad y seguimiento de trabajos" type="ordenes" /></MainLayout>} path="/ordenes" />
         <Route element={<MainLayout><SectionPage title="Movimientos de inventario" subtitle="Cambios de ubicacion con responsable y fecha" type="movimientos" /></MainLayout>} path="/movimientos" />

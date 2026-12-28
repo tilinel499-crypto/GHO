@@ -3,6 +3,7 @@ package mx.gho.trazabilidad.serviceImpl;
 import mx.gho.trazabilidad.dto.request.UsuarioRequest;
 import mx.gho.trazabilidad.entity.Rol;
 import mx.gho.trazabilidad.entity.Region;
+import mx.gho.trazabilidad.entity.EventoOperativo;
 import mx.gho.trazabilidad.entity.Terminal;
 import mx.gho.trazabilidad.entity.Usuario;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
@@ -77,6 +78,76 @@ class UsuarioServiceImplTest {
         assertEquals("Auxiliar", created.getRol().getNombre());
         assertEquals(assignedTerminal, created.getTerminal());
         assertEquals("encoded", created.getPassword());
+        assertEquals(true, created.isDebeCambiarPassword());
+    }
+
+    @Test
+    void updatesDisplayNameAndAuditsOnlyTheChangedName() {
+        Usuario target = user(31L, "jcruz", "Juan Cruz", "Tecnico");
+        when(usuarioRepository.findById(31L)).thenReturn(Optional.of(target));
+        when(usuarioRepository.saveAndFlush(target)).thenReturn(target);
+
+        Usuario updated = service.updateName(31L, "Juan Pérez", "admin");
+
+        assertEquals("Juan Pérez", updated.getNombre());
+        assertEquals("jcruz", updated.getUsername());
+        verify(eventoRepository).save(argThat(event -> event instanceof EventoOperativo recorded
+                && "NOMBRE_ACTUALIZADO".equals(recorded.getAccion())
+                && "Juan Cruz".equals(recorded.getValorAnterior())
+                && "Juan Pérez".equals(recorded.getValorNuevo())
+                && "admin".equals(recorded.getUsuario())));
+    }
+
+    @Test
+    void resetsPasswordToAnEncodedTemporaryValueAndNeverAuditsTheSecret() {
+        Usuario target = user(32L, "tecnico", "Técnico", "Tecnico");
+        when(usuarioRepository.findById(32L)).thenReturn(Optional.of(target));
+        when(passwordEncoder.encode("Temp-Password-2026!")).thenReturn("bcrypt-temp");
+        when(usuarioRepository.saveAndFlush(target)).thenReturn(target);
+
+        Usuario updated = service.resetPassword(32L, "Temp-Password-2026!", "admin");
+
+        assertEquals("bcrypt-temp", updated.getPassword());
+        assertEquals(true, updated.isDebeCambiarPassword());
+        verify(eventoRepository).save(argThat(event -> event instanceof EventoOperativo recorded
+                && "PASSWORD_RESTABLECIDA".equals(recorded.getAccion())
+                && recorded.getValorAnterior() == null
+                && recorded.getValorNuevo() == null
+                && !recorded.getNota().contains("Temp-Password-2026!")));
+    }
+
+    @Test
+    void userCanReplaceTemporaryPasswordAndClearTheRequiredChangeFlag() {
+        Usuario target = user(33L, "tecnico-temp", "Técnico", "Tecnico");
+        target.setPassword("bcrypt-temp");
+        target.setDebeCambiarPassword(true);
+        when(usuarioRepository.findByUsername("tecnico-temp")).thenReturn(Optional.of(target));
+        when(passwordEncoder.matches("Temp-Password-2026!", "bcrypt-temp")).thenReturn(true);
+        when(passwordEncoder.matches("New-Password-2026!!", "bcrypt-temp")).thenReturn(false);
+        when(passwordEncoder.encode("New-Password-2026!!")).thenReturn("bcrypt-new");
+        when(usuarioRepository.saveAndFlush(target)).thenReturn(target);
+
+        Usuario updated = service.changeOwnPassword(
+                "tecnico-temp", "Temp-Password-2026!", "New-Password-2026!!");
+
+        assertEquals("bcrypt-new", updated.getPassword());
+        assertEquals(false, updated.isDebeCambiarPassword());
+        verify(eventoRepository).save(argThat(event -> event instanceof EventoOperativo recorded
+                && "PASSWORD_CAMBIADA".equals(recorded.getAccion())
+                && recorded.getValorAnterior() == null
+                && recorded.getValorNuevo() == null));
+    }
+
+    private Usuario user(Long id, String username, String nombre, String roleName) {
+        Rol role = new Rol();
+        role.setNombre(roleName);
+        Usuario user = new Usuario();
+        user.setId(id);
+        user.setUsername(username);
+        user.setNombre(nombre);
+        user.setRol(role);
+        user.setActivo(true);
+        return user;
     }
 
     @Test

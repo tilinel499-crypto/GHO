@@ -64,7 +64,7 @@ describe("apiRequest CSRF recovery", () => {
     await expect(apiRequest("/unidades/captura", {
       method: "POST",
       body: JSON.stringify({ clave: "45664" }),
-    })).rejects.toThrow("No tienes permiso para realizar esta acción.");
+    })).rejects.toThrow("Acceso denegado (403). Tu perfil no tiene permiso para esta acción.");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -3,6 +3,8 @@ package mx.gho.trazabilidad.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import mx.gho.trazabilidad.dto.request.ActualizarNombreUsuarioRequest;
+import mx.gho.trazabilidad.dto.request.RestablecerPasswordRequest;
 import mx.gho.trazabilidad.dto.request.UsuarioRequest;
 import mx.gho.trazabilidad.dto.response.UsuarioResponse;
 import mx.gho.trazabilidad.service.UsuarioService;
@@ -61,6 +63,20 @@ public class UsuarioController {
 	public UsuarioResponse assignJefe(@PathVariable Long id, @Valid @RequestBody AsignarJefeRequest request,
 			Authentication authentication) {
 		return UsuarioResponse.from(usuarioService.assignJefe(id, request.jefeId(), authentication.getName()));
+	}
+
+	@PatchMapping("/{id}/nombre")
+	@PreAuthorize("hasRole('Administrador')")
+	public UsuarioResponse updateName(@PathVariable Long id, @Valid @RequestBody ActualizarNombreUsuarioRequest request,
+			Authentication authentication) {
+		return UsuarioResponse.from(usuarioService.updateName(id, request.nombre(), authentication.getName()));
+	}
+
+	@PatchMapping("/{id}/password")
+	@PreAuthorize("hasRole('Administrador')")
+	public UsuarioResponse resetPassword(@PathVariable Long id, @Valid @RequestBody RestablecerPasswordRequest request,
+			Authentication authentication) {
+		return UsuarioResponse.from(usuarioService.resetPassword(id, request.temporaryPassword(), authentication.getName()));
 	}
 
 	public record AsignarTerminalRequest(@NotNull @Positive Long terminalId) {}

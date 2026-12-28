@@ -58,7 +58,7 @@ public class OrdenTrabajoController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador')")
 	public OrdenTrabajoResponse create(@Valid @RequestBody OrdenTrabajoRequest request, Authentication authentication) {
 		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
 		if (!isNationalAdministrator(authentication)) {
@@ -67,6 +67,8 @@ public class OrdenTrabajoController {
 				throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puedes crear órdenes para tu terminal.");
 			}
 		}
+		terminalAccessService.requireCoordinatorResponsible(
+				authentication.getName(), request.terminal(), request.responsable());
 		return toResponse(ordenService.create(request));
 	}
 
@@ -80,11 +82,14 @@ public class OrdenTrabajoController {
 	}
 
 	@PatchMapping("/{id}/detalle")
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador')")
 	public OrdenTrabajoResponse updateDetails(@PathVariable Long id, @Valid @RequestBody ActualizarDetalleOrdenRequest request,
 			Authentication authentication) {
-		requireAccess(ordenService.findById(id), authentication);
+		OrdenTrabajo order = ordenService.findById(id);
+		requireAccess(order, authentication);
 		terminalAccessService.requireJefeTeamResponsible(authentication.getName(), request.responsable());
+		terminalAccessService.requireCoordinatorResponsible(
+				authentication.getName(), order.getTerminal(), request.responsable());
 		return toResponse(ordenService.updateDetails(id, request));
 	}
 

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import mx.gho.trazabilidad.dto.request.BootstrapAdminRequest;
+import mx.gho.trazabilidad.dto.request.CambiarPasswordRequest;
 import mx.gho.trazabilidad.dto.request.AutenticacionRequest;
 import mx.gho.trazabilidad.dto.request.UsuarioRequest;
 import mx.gho.trazabilidad.dto.response.AutenticacionResponse;
@@ -105,6 +106,16 @@ public class AutenticacionController {
 		Usuario user = usuarioRepository.findByUsername(authentication.getName())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 		return AutenticacionResponse.from(user);
+	}
+
+	@PostMapping("/change-password")
+	public AutenticacionResponse changePassword(@Valid @RequestBody CambiarPasswordRequest request,
+			Authentication authentication) {
+		if (authentication == null || !authentication.isAuthenticated()) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+		}
+		return AutenticacionResponse.from(usuarioService.changeOwnPassword(
+				authentication.getName(), request.currentPassword(), request.newPassword()));
 	}
 
 	@PostMapping("/logout")

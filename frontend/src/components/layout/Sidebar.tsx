@@ -16,6 +16,7 @@ const menuGroups: Array<{
     icon: "work",
     items: [
       { label: "Mi trabajo", to: "/campo", icon: "⌖" },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻" },
       { label: "Espacio Auxiliar", to: "/auxiliar", icon: "⌖" },
       { label: "Inspección física", to: "/auxiliar/inspecciones", icon: "✓" },
       { label: "Mi actividad", to: "/auxiliar/actividad", icon: "≡" },

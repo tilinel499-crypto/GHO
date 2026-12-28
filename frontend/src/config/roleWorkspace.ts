@@ -43,6 +43,8 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Terminales", to: "/terminales", icon: "⌖", description: "Consulta y administra los sitios de operación." },
       { label: "Usuarios", to: "/usuarios", icon: "♙", description: "Gestiona cuentas y perfiles de acceso." },
       { label: "Integridad", to: "/integridad", icon: "✓", description: "Detecta y revisa inconsistencias de datos." },
+      { label: "Auditoría", to: "/auditoria", icon: "≡", description: "Rastrea cambios administrativos y operativos." },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Consulta colas locales del dispositivo actual." },
     ],
   },
   Coordinador: {
@@ -61,6 +63,8 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Operación diaria", to: "/operacion-diaria", icon: "⇄", description: "Revisa cambios de disco y movimientos D1/D2." },
       { label: "Correcciones", to: "/solicitudes-correccion", icon: "☷", description: "Resuelve solicitudes de corrección pendientes." },
       { label: "Ubicaciones", to: "/ubicaciones-discos", icon: "⌖", description: "Localiza discos y consulta su resguardo." },
+      { label: "Asignar trabajo", to: "/campo", icon: "⌕", description: "Programa órdenes para personal activo de tu terminal." },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Revisa borradores locales antes de cerrar el turno." },
     ],
   },
   Tecnico: {
@@ -79,6 +83,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Escanear equipo", to: "/captura-rapida", icon: "⌗", description: "Busca un equipo por QR, etiqueta o serie." },
       { label: "Operación diaria", to: "/operacion-diaria", icon: "⇄", description: "Registra el intercambio de discos D1/D2." },
       { label: "Nueva revisión", to: "/revisiones/nueva", icon: "✓", description: "Captura lecturas y resultado de la revisión." },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Revisa el estado de capturas y borradores locales." },
     ],
   },
   Auxiliar: {
@@ -97,6 +102,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Operación diaria", to: "/operacion-diaria", icon: "⇄", description: "Registra los cambios de discos de tu turno." },
       { label: "Inspección", to: "/auxiliar/inspecciones", icon: "✓", description: "Completa la revisión física del equipo." },
       { label: "Escanear equipo", to: "/captura-rapida", icon: "⌗", description: "Consulta un disco sin modificar el inventario." },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Verifica los registros guardados en este dispositivo." },
     ],
   },
   Jefe: {
@@ -115,6 +121,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Mis terminales", to: "/terminales", icon: "⌖", description: "Consulta los sitios vinculados a tu equipo." },
       { label: "Movimientos", to: "/movimientos", icon: "⇄", description: "Da seguimiento al movimiento de activos." },
       { label: "Trabajo pendiente", to: "/campo", icon: "⌕", description: "Consulta pendientes e intervenciones operativas." },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Comprueba pendientes locales de tu equipo." },
     ],
   },
   Gerente: {
@@ -133,6 +140,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Resumen ejecutivo", to: "/reportes/ejecutivos", icon: "▥", description: "Consulta los indicadores de la operación." },
       { label: "Corte operativo", to: "/reportes/operativos", icon: "◫", description: "Compara actividad y estado por terminal." },
       { label: "Inteligencia", to: "/inteligencia-operativa", icon: "✳", description: "Explora tendencias y señales de riesgo." },
+      { label: "Resumen de costos", to: "/reportes/ejecutivos", icon: "$", description: "Consulta costos registrados y sustituciones estimadas." },
     ],
   },
   Supervisor: {
@@ -151,6 +159,8 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
       { label: "Pendientes", to: "/campo", icon: "⌕", description: "Revisa los trabajos que requieren atención." },
       { label: "Intervenciones", to: "/intervenciones", icon: "◎", description: "Consulta y coordina intervenciones técnicas." },
       { label: "Solicitudes", to: "/solicitudes", icon: "☷", description: "Da seguimiento a las solicitudes del equipo." },
+      { label: "Historial", to: "/trazabilidad", icon: "↻", description: "Consulta el historial de movimientos de los activos." },
+      { label: "Integridad", to: "/integridad", icon: "✓", description: "Prioriza inconsistencias que requieren revisión." },
     ],
   },
   Consulta: {
@@ -167,8 +177,9 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     showWorkQueue: false,
     shortcuts: [
       { label: "Inventario", to: "/inventario", icon: "▤", description: "Busca equipos y existencias." },
-      { label: "Escanear equipo", to: "/captura-rapida", icon: "⌗", description: "Encuentra un disco por QR o etiqueta." },
+      { label: "Ubicación de discos", to: "/ubicaciones-discos", icon: "⌖", description: "Confirma ubicación física e historial de resguardo." },
       { label: "Trazabilidad", to: "/trazabilidad", icon: "⇄", description: "Consulta movimientos y ubicación histórica." },
+      { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Consulta el estado de las colas locales de esta sesión." },
     ],
   },
 };

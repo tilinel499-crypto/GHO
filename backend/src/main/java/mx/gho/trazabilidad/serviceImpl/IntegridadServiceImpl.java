@@ -322,12 +322,27 @@ public class IntegridadServiceImpl implements IntegridadService {
                     "unidadId=" + disk.getUnidadActual().getId() + "; claveRelacion="
                             + disk.getUnidadActual().getClave() + "; unidadClave=" + disk.getUnidadClave());
         }
+        if (disk.getUnidadActual() != null && disk.getTerminalActual() != null
+                && disk.getUnidadActual().getTerminal() != null
+                && !Objects.equals(disk.getTerminalActual().getId(), disk.getUnidadActual().getTerminal().getId())) {
+            addFinding(findings, "UNIDAD_DISCO_TERMINAL_DESALINEADA", "ALTA", "DISCO",
+                    String.valueOf(disk.getId()), "El disco y la unidad asociada pertenecen a terminales distintas",
+                    "discoTerminalId=" + disk.getTerminalActual().getId() + "; unidadTerminalId="
+                            + disk.getUnidadActual().getTerminal().getId() + "; unidadId="
+                            + disk.getUnidadActual().getId());
+        }
         if (disk.getTerminalActual() != null && !isBlank(disk.getTerminalNombre())
                 && !sameText(disk.getTerminalActual().getNombre(), disk.getTerminalNombre())) {
             addFinding(findings, "TERMINAL_DISCO_DESALINEADA", "MEDIA", "DISCO",
                     String.valueOf(disk.getId()), "La terminal asociada y el nombre de terminal del disco no coinciden",
                     "terminalId=" + disk.getTerminalActual().getId() + "; nombreRelacion="
                             + disk.getTerminalActual().getNombre() + "; terminalNombre=" + disk.getTerminalNombre());
+        }
+        if (disk.isActivo() && disk.getTerminalActual() != null && !disk.getTerminalActual().isActivo()) {
+            addFinding(findings, "DISCO_EN_TERMINAL_INACTIVA", "MEDIA", "DISCO",
+                    String.valueOf(disk.getId()), "El disco activo conserva una relación con una terminal inactiva",
+                    "terminalId=" + disk.getTerminalActual().getId() + "; terminal="
+                            + disk.getTerminalActual().getNombre() + "; discoActivo=" + disk.isActivo());
         }
     }
 

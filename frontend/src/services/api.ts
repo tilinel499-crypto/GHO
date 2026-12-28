@@ -248,7 +248,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     }
     if (response.status === 401 && path === "/auth/login") throw new Error("No se pudo iniciar sesión. Verifica usuario, contraseña y perfil seleccionado.");
     if (response.status === 401) throw new Error("Inicia sesión para continuar.");
-    if (response.status === 403) throw new Error("No tienes permiso para realizar esta acción. Si tu cuenta tiene acceso, cierra sesión y vuelve a entrar.");
+    if (response.status === 403) throw new Error("Acceso denegado (403). Tu perfil no tiene permiso para esta acción. Si consideras que sí debería tenerlo, contacta a Administración e indica el módulo y la acción que intentabas realizar.");
     if (response.status === 405 && path === "/unidades/captura") {
       throw new Error("El backend activo no reconoce el registro rápido de autobuses. Reinicia Spring Boot con la versión actualizada y vuelve a intentar.");
     }
@@ -381,8 +381,135 @@ export interface InventorySummary {
   reservas: InventoryReservation[];
 }
 
+export interface RefaccionRecord {
+  id: number;
+  codigo: string;
+  nombre: string;
+  categoria: string;
+  terminal: string;
+  unidadMedida: string;
+  proveedor: string | null;
+  stockActual: number;
+  cantidadReservada: number;
+  stockDisponible: number;
+  stockMinimo: number;
+  puntoReorden: number;
+  stockMaximo: number;
+  cantidadSugeridaReposicion: number;
+  estadoStock: "SIN_STOCK" | "BAJO_MINIMO" | "REORDENAR" | "NORMAL";
+  fechaActualizacion: string;
+}
+
+export interface RefaccionReservation {
+  id: number;
+  refaccionId: number;
+  codigo: string;
+  nombre: string;
+  terminal: string;
+  ordenTrabajoId: number;
+  ordenTitulo: string;
+  cantidadReservada: number;
+  cantidadConsumida: number;
+  cantidadPendiente: number;
+  estado: "ACTIVA" | "PARCIAL" | "CONSUMIDA" | "LIBERADA";
+  motivo: string;
+  responsable: string;
+  fechaReserva: string;
+  fechaCierre: string | null;
+}
+
+export interface RefaccionMovement {
+  id: number;
+  tipo: "ENTRADA" | "SALIDA" | "RESERVA" | "LIBERACION" | "CONSUMO";
+  cantidad: number;
+  stockAntes: number;
+  stockDespues: number;
+  disponibleAntes: number;
+  disponibleDespues: number;
+  ordenTrabajoId: number | null;
+  motivo: string;
+  responsable: string;
+  fecha: string;
+}
+
 export async function fetchInventorySummary(): Promise<InventorySummary> {
   return apiRequest<InventorySummary>("/inventario/resumen");
+}
+
+export async function fetchRefacciones(): Promise<RefaccionRecord[]> {
+  return apiRequest<RefaccionRecord[]>("/refacciones");
+}
+
+export async function fetchRefaccionReservations(): Promise<RefaccionReservation[]> {
+  return apiRequest<RefaccionReservation[]>("/refacciones/reservas");
+}
+
+export async function fetchRefaccionMovements(id: number): Promise<RefaccionMovement[]> {
+  return apiRequest<RefaccionMovement[]>(`/refacciones/${encodeURIComponent(id)}/movimientos`);
+}
+
+export async function createRefaccion(request: {
+  codigo: string;
+  nombre: string;
+  categoria: string;
+  terminal: string;
+  unidadMedida: string;
+  proveedor: string;
+  stockInicial: number;
+  stockMinimo: number;
+  puntoReorden: number;
+  stockMaximo: number;
+  motivo: string;
+}): Promise<RefaccionRecord> {
+  return apiRequest<RefaccionRecord>("/refacciones", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function updateRefaccionPolicy(id: number, policy: Pick<RefaccionRecord, "stockMinimo" | "puntoReorden" | "stockMaximo">): Promise<RefaccionRecord> {
+  return apiRequest<RefaccionRecord>(`/refacciones/${encodeURIComponent(id)}/politica`, {
+    method: "PUT",
+    body: JSON.stringify(policy),
+  });
+}
+
+export async function moveRefaccionStock(id: number, request: {
+  tipo: "ENTRADA" | "SALIDA";
+  cantidad: number;
+  motivo: string;
+}): Promise<RefaccionRecord> {
+  return apiRequest<RefaccionRecord>(`/refacciones/${encodeURIComponent(id)}/movimientos`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function reserveRefaccion(id: number, request: {
+  ordenTrabajoId: number;
+  cantidad: number;
+  motivo: string;
+}): Promise<RefaccionReservation> {
+  return apiRequest<RefaccionReservation>(`/refacciones/${encodeURIComponent(id)}/reservas`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function consumeRefaccionReservation(id: number, request: {
+  cantidad: number;
+  motivo?: string;
+}): Promise<RefaccionReservation> {
+  return apiRequest<RefaccionReservation>(`/refacciones/reservas/${encodeURIComponent(id)}/consumo`, {
+    method: "PATCH",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function releaseRefaccionReservation(id: number): Promise<RefaccionReservation> {
+  return apiRequest<RefaccionReservation>(`/refacciones/reservas/${encodeURIComponent(id)}/liberar`, {
+    method: "PATCH",
+  });
 }
 
 export async function saveInventoryPolicy(policy: Pick<InventoryLocation, "ubicacion" | "stockMinimo" | "stockMaximo" | "puntoReorden">): Promise<InventoryLocation> {
@@ -2489,6 +2616,7 @@ export interface UsuarioResponse {
   jefeNombre?: string | null;
   regionId?: number | null;
   regionNombre?: string | null;
+  debeCambiarPassword: boolean;
 }
 
 export async function fetchUsers(): Promise<UsuarioResponse[]> {
@@ -2528,5 +2656,19 @@ export async function assignUserTerminal(id: number, terminalId: string): Promis
   return apiRequest<UsuarioResponse>(`/usuarios/${encodeURIComponent(id)}/terminal`, {
     method: "PATCH",
     body: JSON.stringify({ terminalId: Number(terminalId) }),
+  });
+}
+
+export async function updateUserName(id: number, nombre: string): Promise<UsuarioResponse> {
+  return apiRequest<UsuarioResponse>(`/usuarios/${encodeURIComponent(id)}/nombre`, {
+    method: "PATCH",
+    body: JSON.stringify({ nombre }),
+  });
+}
+
+export async function resetUserPassword(id: number, temporaryPassword: string): Promise<UsuarioResponse> {
+  return apiRequest<UsuarioResponse>(`/usuarios/${encodeURIComponent(id)}/password`, {
+    method: "PATCH",
+    body: JSON.stringify({ temporaryPassword }),
   });
 }

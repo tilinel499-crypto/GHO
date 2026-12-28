@@ -134,6 +134,35 @@ public class TerminalAccessService {
         }
     }
 
+    public void requireCoordinatorResponsible(String username, String terminalName, String responsible) {
+        Usuario coordinator = usuarioRepository.findByUsername(username).orElse(null);
+        if (coordinator == null || coordinator.getRol() == null
+                || !"Coordinador".equals(coordinator.getRol().getNombre())) {
+            return;
+        }
+
+        if (!hasText(terminalName) || !hasText(responsible)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "La terminal y el responsable deben estar definidos para asignar una orden.");
+        }
+        Terminal terminal = requireUserTerminals(username).stream()
+                .filter(assigned -> assigned.getNombre().equalsIgnoreCase(terminalName.trim()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Solo puedes asignar trabajo dentro de tu terminal."));
+        boolean assignedToActiveStaff = List.of("Tecnico", "Auxiliar").stream()
+                .flatMap(role -> usuarioRepository
+                        .findByActivoTrueAndRol_NombreAndTerminal_IdOrderByNombreAsc(role, terminal.getId()).stream())
+                .anyMatch(staff -> (staff.getUsername() != null
+                        && normalizePersonName(staff.getUsername()).equals(normalizePersonName(responsible)))
+                        || (staff.getNombre() != null
+                        && normalizePersonName(staff.getNombre()).equals(normalizePersonName(responsible))));
+        if (!assignedToActiveStaff) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Solo puedes asignar órdenes a personal Técnico o Auxiliar activo de tu terminal.");
+        }
+    }
+
     public void requireUnitAccess(Unidad unit, String username, boolean globalAccess) {
         if (globalAccess) return;
         if (!hasTerminalAccess(username, unit.getTerminal())) {

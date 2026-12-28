@@ -7,6 +7,7 @@ import { useApiPolling } from "../../hooks/useApiPolling";
 import { createDiskCaptureQrUrl } from "../../utils/diskQr";
 import { useAuth } from "../../context/AuthContext";
 import { defaultRoleWorkspace, roleWorkspaces, type DashboardMetricKey } from "../../config/roleWorkspace";
+import { isRouteAllowedForRole } from "../../config/roleAccess";
 import ManagerDashboard from "./ManagerDashboard";
 
 const filters = ["Pendientes", "Todo", "Alta prioridad"];
@@ -116,7 +117,7 @@ function OperationsDashboard() {
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">{workspace.dashboardDescription}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {workspace.shortcuts.map((action, index) => (
+          {workspace.shortcuts.filter((action) => isRouteAllowedForRole(user?.rol ?? "", action.to)).map((action, index) => (
             <Link key={action.to} to={action.to} className="group flex min-h-32 items-start gap-4 rounded-2xl border border-white/10 bg-slate-950/30 p-4 transition hover:border-emerald-200/30 hover:bg-emerald-300/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-emerald-200/15 bg-emerald-300/10 text-lg text-emerald-100" aria-hidden="true">{action.icon}</span>
               <span className="min-w-0">
@@ -185,7 +186,7 @@ function OperationsDashboard() {
 
 function DashboardKpi({ label, value, detail, tone }: { label: string; value: string; detail: string; tone: "blue" | "red" | "amber" | "violet" }) {
   const colors = { blue: "bg-emerald-500/15 text-emerald-200", red: "bg-red-500/15 text-red-200", amber: "bg-amber-500/15 text-amber-200", violet: "bg-violet-500/15 text-violet-200" };
-  return <article className="dashboard-panel p-4"><span className={`inline-grid h-9 w-9 place-items-center rounded-xl text-sm font-bold ${colors[tone]}`} aria-hidden="true">{tone === "blue" ? "▦" : tone === "red" ? "!" : tone === "amber" ? "◷" : "☷"}</span><p className="mt-4 text-xs font-bold uppercase tracking-[0.12em] text-slate-300">{label}</p><p className="mt-1 text-2xl font-bold text-white">{value}</p><p className="mt-1 text-xs leading-5 text-slate-400">{detail}</p></article>;
+  return <article className="dashboard-panel dashboard-kpi p-4"><span className={`inline-grid h-9 w-9 place-items-center rounded-xl text-sm font-bold ${colors[tone]}`} aria-hidden="true">{tone === "blue" ? "▦" : tone === "red" ? "!" : tone === "amber" ? "◷" : "☷"}</span><p className="mt-4 text-xs font-bold uppercase tracking-[0.12em] text-slate-300">{label}</p><p className="mt-1 text-2xl font-bold text-white">{value}</p><p className="mt-1 text-xs leading-5 text-slate-400">{detail}</p></article>;
 }
 
 export default DashboardPage;

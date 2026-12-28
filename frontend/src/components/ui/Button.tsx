@@ -7,11 +7,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants = {
-  primary: "bg-gradient-to-r from-orange-300 to-rose-400 text-stone-950 shadow-lg shadow-orange-950/15 hover:from-orange-200 hover:to-rose-300",
-  secondary: "border border-stone-900/10 bg-white/80 text-stone-700 hover:border-orange-300 hover:bg-orange-50 hover:text-stone-900",
-  success: "bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-lg shadow-emerald-950/15 hover:from-emerald-500 hover:to-teal-400",
-  danger: "bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-lg shadow-rose-950/25 hover:from-rose-500 hover:to-red-500",
-  warning: "bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 shadow-lg shadow-amber-950/20 hover:from-amber-300 hover:to-orange-300",
+  primary: "bg-[#0b477e] text-white shadow-sm shadow-slate-900/15 hover:bg-[#083864]",
+  secondary: "border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900",
+  success: "bg-[#08764d] text-white shadow-sm shadow-emerald-950/10 hover:bg-[#06613f]",
+  danger: "bg-rose-700 text-white shadow-sm shadow-rose-950/10 hover:bg-rose-800",
+  warning: "bg-amber-400 text-slate-950 shadow-sm shadow-amber-950/10 hover:bg-amber-300",
 };
 
 const sizes = {

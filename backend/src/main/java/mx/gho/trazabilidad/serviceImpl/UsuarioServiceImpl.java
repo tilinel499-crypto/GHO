@@ -299,12 +299,69 @@ public class UsuarioServiceImpl implements UsuarioService {
 		user.setNombre(request.nombre().trim());
 		user.setUsername(request.username().trim());
 		user.setPassword(passwordEncoder.encode(request.password()));
+		user.setDebeCambiarPassword(true);
 		user.setRol(role);
 		user.setTerminal(terminal);
 		user.setJefe(jefe);
 		user.setActivo(true);
 		user.setFechaCreacion(LocalDateTime.now());
 		return usuarioRepository.save(user);
+	}
+
+	@Override
+	public Usuario updateName(Long id, String nombre, String changedBy) {
+		Usuario user = findById(id);
+		String updatedName = nombre.trim();
+		String previousName = user.getNombre();
+		if (previousName.equals(updatedName)) return user;
+		user.setNombre(updatedName);
+		Usuario saved = usuarioRepository.saveAndFlush(user);
+		recordAccountEvent(saved, "NOMBRE_ACTUALIZADO", changedBy, previousName, updatedName,
+				"Nombre visible de la cuenta actualizado");
+		return saved;
+	}
+
+	@Override
+	public Usuario resetPassword(Long id, String temporaryPassword, String changedBy) {
+		Usuario user = findById(id);
+		user.setPassword(passwordEncoder.encode(temporaryPassword));
+		user.setDebeCambiarPassword(true);
+		Usuario saved = usuarioRepository.saveAndFlush(user);
+		recordAccountEvent(saved, "PASSWORD_RESTABLECIDA", changedBy, null, null,
+				"Se asignó contraseña temporal; el usuario debe cambiarla al iniciar sesión");
+		return saved;
+	}
+
+	@Override
+	public Usuario changeOwnPassword(String username, String currentPassword, String newPassword) {
+		Usuario user = requireRequester(username);
+		if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña actual no es correcta.");
+		}
+		if (passwordEncoder.matches(newPassword, user.getPassword())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"La nueva contraseña debe ser distinta de la contraseña temporal.");
+		}
+		user.setPassword(passwordEncoder.encode(newPassword));
+		user.setDebeCambiarPassword(false);
+		Usuario saved = usuarioRepository.saveAndFlush(user);
+		recordAccountEvent(saved, "PASSWORD_CAMBIADA", username, null, null,
+				"El usuario actualizó su contraseña");
+		return saved;
+	}
+
+	private void recordAccountEvent(Usuario user, String action, String actor,
+			String previousValue, String newValue, String note) {
+		EventoOperativo event = new EventoOperativo();
+		event.setEntidadTipo("USUARIO");
+		event.setEntidadId(String.valueOf(user.getId()));
+		event.setAccion(action);
+		event.setUsuario(actor);
+		event.setValorAnterior(previousValue);
+		event.setValorNuevo(newValue);
+		event.setNota(note);
+		event.setFecha(LocalDateTime.now());
+		eventoRepository.save(event);
 	}
 
 	private Rol findOrCreateRole(String roleName) {

@@ -10,7 +10,8 @@ public record AutenticacionResponse(
         boolean activo,
         boolean autenticado,
         Long terminalId,
-        String terminalNombre
+        String terminalNombre,
+        boolean debeCambiarPassword
 ) {
     public static AutenticacionResponse from(Usuario usuario) {
         if (usuario == null) {
@@ -25,7 +26,8 @@ public record AutenticacionResponse(
                 usuario.isActivo(),
                 true,
                 usuario.getTerminal() == null ? null : usuario.getTerminal().getId(),
-                usuario.getTerminal() == null ? null : usuario.getTerminal().getNombre()
+                usuario.getTerminal() == null ? null : usuario.getTerminal().getNombre(),
+                usuario.isDebeCambiarPassword()
         );
     }
 }

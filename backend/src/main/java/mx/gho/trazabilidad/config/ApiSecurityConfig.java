@@ -18,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -27,6 +28,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.util.StringUtils;
+import mx.gho.trazabilidad.repository.UsuarioRepository;
+import mx.gho.trazabilidad.security.PasswordChangeRequiredFilter;
 
 import java.util.List;
 import java.util.Set;
@@ -40,7 +43,13 @@ public class ApiSecurityConfig {
             new AuthenticationTrustResolverImpl();
 
     @Bean
-    SecurityFilterChain applicationSecurity(HttpSecurity http) throws Exception {
+    PasswordChangeRequiredFilter passwordChangeRequiredFilter(UsuarioRepository usuarioRepository) {
+        return new PasswordChangeRequiredFilter(usuarioRepository);
+    }
+
+    @Bean
+    SecurityFilterChain applicationSecurity(HttpSecurity http,
+            PasswordChangeRequiredFilter passwordChangeRequiredFilter) throws Exception {
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf
@@ -76,6 +85,7 @@ public class ApiSecurityConfig {
                     })
                     .anyRequest().permitAll())
                 .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
+                .addFilterAfter(passwordChangeRequiredFilter, SecurityContextHolderFilter.class)
                 .build();
     }
 
@@ -92,7 +102,7 @@ public class ApiSecurityConfig {
                 "/api/operaciones-diarias").contains(path)) {
             return true;
         }
-        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/operaciones-diarias",
+        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/auth/change-password", "/api/operaciones-diarias",
                 "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/evidencias").contains(path)) {
             return true;
         }
@@ -102,7 +112,8 @@ public class ApiSecurityConfig {
     private static boolean isReadOnlyForManager(HttpServletRequest request) {
         String path = request.getServletPath();
         return "GET".equals(request.getMethod())
-                || ("POST".equals(request.getMethod()) && "/api/auth/logout".equals(path))
+                || ("POST".equals(request.getMethod())
+                        && Set.of("/api/auth/logout", "/api/auth/change-password").contains(path))
                 || ("PATCH".equals(request.getMethod())
                         && path.matches("/api/notificaciones/operativas/\\d+/leida"));
     }
@@ -111,14 +122,19 @@ public class ApiSecurityConfig {
         String path = request.getServletPath();
         String method = request.getMethod();
         if ("GET".equals(method)) return isAllowedForTerminal(request);
-        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/usuarios", "/api/operaciones-diarias", "/api/solicitudes",
+        if ("POST".equals(method) && Set.of("/api/auth/logout", "/api/auth/change-password", "/api/usuarios", "/api/operaciones-diarias", "/api/solicitudes",
+                "/api/ordenes-trabajo", "/api/refacciones",
                 "/api/inspecciones-fisicas", "/api/solicitudes-correccion", "/api/movimientos/traslados").contains(path)) {
             return true;
         }
+        if ("POST".equals(method) && path.matches("/api/refacciones/\\d+/(movimientos|reservas)")) return true;
         if ("PATCH".equals(method) && (path.matches("/api/solicitudes-correccion/\\d+/decision")
-                || path.matches("/api/movimientos/traslados/\\d+/decision"))) {
+                || path.matches("/api/movimientos/traslados/\\d+/decision")
+                || path.matches("/api/ordenes-trabajo/\\d+/detalle"))) {
             return true;
         }
+        if ("PUT".equals(method) && path.matches("/api/refacciones/\\d+/politica")) return true;
+        if ("PATCH".equals(method) && path.matches("/api/refacciones/reservas/\\d+/(consumo|liberar)")) return true;
         return false;
     }
 
@@ -135,8 +151,10 @@ public class ApiSecurityConfig {
                     "/api/usuarios", "/api/usuarios/roles-disponibles", "/api/evidencias", "/api/solicitudes",
                     "/api/reemplazos",
                     "/api/notificaciones/operativas", "/api/reportes/inventario-semanal",
-                    "/api/reportes/operaciones-semanales/contenido").contains(path)
+                    "/api/reportes/operaciones-semanales/contenido", "/api/refacciones",
+                    "/api/refacciones/reservas").contains(path)
                     || Set.of("/api/movimientos/traslados", "/api/movimientos/traslados/terminales-destino").contains(path)
+                    || path.matches("/api/refacciones/\\d+/movimientos")
                     || path.matches("/api/reportes/inventario-semanal/\\d+/contenido")) {
                 return true;
             }
@@ -153,16 +171,20 @@ public class ApiSecurityConfig {
             if (Set.of("/api/discos", "/api/unidades/captura", "/api/inventario/reservas").contains(path)) {
                 return true;
             }
-            return Set.of("/api/auth/logout", "/api/operaciones-diarias", "/api/solicitudes", "/api/inspecciones-fisicas",
+            return Set.of("/api/auth/logout", "/api/auth/change-password", "/api/operaciones-diarias", "/api/solicitudes", "/api/inspecciones-fisicas",
                     "/api/solicitudes-correccion", "/api/incidencias", "/api/ordenes-trabajo",
                     "/api/revisiones", "/api/intervenciones", "/api/movimientos", "/api/entregas-turno", "/api/evidencias",
+                    "/api/refacciones",
                     "/api/usuarios", "/api/terminales/solicitudes", "/api/movimientos/traslados").contains(path)
+                    || path.matches("/api/refacciones/\\d+/(movimientos|reservas)")
                     || path.matches("/api/terminales/solicitudes/\\d+/(aprobar|rechazar)");
         }
         if ("PATCH".equals(method)) {
             return path.matches("/api/notificaciones/operativas/\\d+/leida")
                 || path.matches("/api/terminales/\\d+/region")
                 || path.matches("/api/inventario/reservas/\\d+/liberar")
+                || path.matches("/api/refacciones/\\d+/(politica|movimientos)")
+                || path.matches("/api/refacciones/reservas/\\d+/(consumo|liberar)")
                 || path.matches("/api/discos/\\d+/(programacion|ciclo-vida)")
                 || path.matches("/api/solicitudes-correccion/\\d+/decision")
                 || path.matches("/api/movimientos/traslados/\\d+/decision")

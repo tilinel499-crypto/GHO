@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { daySinceReview, REVIEW_REMINDER_AFTER_DAYS, wasReviewAttendedAfter } from "../../utils/reviewReminder";
 import { useOperations } from "../../context/OperationsContext";
 import { useAuth } from "../../context/AuthContext";
-import { fetchMentionNotifications, fetchOperationalNotifications, fetchQrReviewAttentions, fetchSlaEscalations, markMentionNotificationRead, markOperationalNotificationRead, type MentionNotification, type OperationalNotification, type QrReviewAttention, type SlaEscalation } from "../../services/api";
+import { fetchMentionNotifications, fetchOperationalNotifications, fetchQrReviewAttentions, fetchRefacciones, fetchSlaEscalations, markMentionNotificationRead, markOperationalNotificationRead, type MentionNotification, type OperationalNotification, type QrReviewAttention, type RefaccionRecord, type SlaEscalation } from "../../services/api";
 
 interface Notice {
   id: string;
@@ -17,13 +17,17 @@ interface Notice {
 
 const readStorageKey = "gho-read-notifications-v1";
 const preferencesStorageKey = "gho-notification-preferences-v1";
-type NotificationPreferences = { salud: boolean; revisiones: boolean; garantias: boolean; incidencias: boolean; ordenes: boolean; sla: boolean };
+type NotificationPreferences = { salud: boolean; revisiones: boolean; garantias: boolean; incidencias: boolean; ordenes: boolean; sla: boolean; refacciones: boolean };
 type NotificationView = "all" | "unread" | "mentions";
-const defaultPreferences: NotificationPreferences = { salud: true, revisiones: true, garantias: true, incidencias: true, ordenes: true, sla: true };
+const defaultPreferences: NotificationPreferences = { salud: true, revisiones: true, garantias: true, incidencias: true, ordenes: true, sla: true, refacciones: true };
 
-function readPreferences(): NotificationPreferences {
+function storageKey(base: string, username: string): string {
+  return `${base}:${encodeURIComponent(username)}`;
+}
+
+function readPreferences(username: string): NotificationPreferences {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(preferencesStorageKey) ?? "null");
+    const stored: unknown = JSON.parse(localStorage.getItem(storageKey(preferencesStorageKey, username)) ?? "null");
     if (!stored || typeof stored !== "object") return defaultPreferences;
     return Object.fromEntries(Object.keys(defaultPreferences).map((key) => [
       key,
@@ -36,9 +40,9 @@ function readPreferences(): NotificationPreferences {
   }
 }
 
-function readIds(): string[] {
+function readIds(username: string): string[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(readStorageKey) ?? "[]");
+    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(readStorageKey, username)) ?? "[]");
     return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : [];
   } catch {
     return [];
@@ -51,11 +55,13 @@ function readIds(): string[] {
 function NotificationCenter() {
   const { data } = useOperations();
   const { user } = useAuth();
+  const storageOwner = user?.username || "anonymous";
   const [isOpen, setIsOpen] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
   const [notificationView, setNotificationView] = useState<NotificationView>("all");
-  const [preferences, setPreferences] = useState<NotificationPreferences>(readPreferences);
-  const [readIdsState, setReadIdsState] = useState<string[]>(readIds);
+  const [loadedStorageOwner, setLoadedStorageOwner] = useState(storageOwner);
+  const [preferences, setPreferences] = useState<NotificationPreferences>(() => readPreferences(storageOwner));
+  const [readIdsState, setReadIdsState] = useState<string[]>(() => readIds(storageOwner));
   const [mentionNotifications, setMentionNotifications] = useState<MentionNotification[]>([]);
   const [mentionError, setMentionError] = useState("");
   const [operationalNotifications, setOperationalNotifications] = useState<OperationalNotification[]>([]);
@@ -68,7 +74,10 @@ function NotificationCenter() {
   const [qrAttentionLoading, setQrAttentionLoading] = useState(true);
   const [slaEscalations, setSlaEscalations] = useState<SlaEscalation[]>([]);
   const [slaError, setSlaError] = useState("");
+  const [lowStockParts, setLowStockParts] = useState<RefaccionRecord[]>([]);
+  const [partsError, setPartsError] = useState("");
   const canViewSla = user?.rol === "Administrador" || user?.rol === "Supervisor";
+  const canViewParts = ["Administrador", "Coordinador", "Supervisor", "Tecnico", "Jefe"].includes(user?.rol ?? "");
   const today = now.toISOString().slice(0, 10);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -116,8 +125,17 @@ function NotificationCenter() {
     const incidentNotices = data.incidencias.filter((incident) => incident.estado !== "Solucionado").map((incident) => ({ id: `incident:${incident.id}`, category: "incidencias" as const, title: `Incidencia ${incident.estado.toLocaleLowerCase("es-MX")} · ${incident.id}`, detail: `${incident.tipo} · Responsable: ${incident.responsable}.`, date: incident.fecha, severity: incident.tipo.toLocaleLowerCase("es-MX").includes("falla") ? "critical" as const : "warning" as const, to: "/incidencias" }));
     const workNotices = data.ordenesTrabajo.filter((order) => order.estado !== "Finalizada" && order.vencimiento && order.vencimiento <= inSevenDays).map((order) => ({ id: `order:${order.id}`, category: "ordenes" as const, title: `${order.vencimiento! < today ? "Orden vencida" : "Orden próxima"} · ${order.id}`, detail: `${order.titulo} · ${order.responsable}.`, date: order.vencimiento!, severity: order.prioridad === "Critica" || order.vencimiento! < today ? "critical" as const : "warning" as const, to: "/ordenes" }));
     const slaNotices = canViewSla ? slaEscalations.map((escalation) => ({ id: `sla:${escalation.id}`, category: "sla" as const, title: `Escalamiento SLA · ${escalation.entidadTipo === "INCIDENCIA" ? "incidencia" : "orden"} ${escalation.entidadId}`, detail: `${escalation.fase === "RESPUESTA" ? "Sin primera respuesta" : "Sin resolver"} · ${escalation.responsable} · ${escalation.terminal}.`, date: escalation.fechaEscalamiento.slice(0, 10), severity: "critical" as const, to: "/sla" })) : [];
-    return [...diskNotices, ...incidentNotices, ...workNotices, ...slaNotices].filter((notice) => preferences[notice.category]).sort((first, second) => second.date.localeCompare(first.date));
-  }, [canViewSla, data, now, preferences, qrAttentionLoading, qrAttentions, slaEscalations, today]);
+    const stockNotices = lowStockParts.filter((part) => part.estadoStock !== "NORMAL").map((part) => ({
+      id: `stock:${part.id}:${part.estadoStock}`,
+      category: "refacciones" as const,
+      title: `${part.estadoStock === "SIN_STOCK" ? "Sin existencias" : "Reabastecimiento requerido"} · ${part.nombre}`,
+      detail: `${part.codigo} · ${part.terminal} · Disponible: ${part.stockDisponible}; sugerido: ${part.cantidadSugeridaReposicion}.`,
+      date: today,
+      severity: part.estadoStock === "SIN_STOCK" ? "critical" as const : "warning" as const,
+      to: "/refacciones",
+    }));
+    return [...diskNotices, ...incidentNotices, ...workNotices, ...slaNotices, ...stockNotices].filter((notice) => preferences[notice.category]).sort((first, second) => second.date.localeCompare(first.date));
+  }, [canViewSla, data, lowStockParts, now, preferences, qrAttentionLoading, qrAttentions, slaEscalations, today]);
   const unreadCount = notices.filter((notice) => !readIdsState.includes(notice.id)).length
     + mentionNotifications.filter((notice) => !notice.leida).length
     + operationalNotifications.filter((notice) => !notice.leida).length;
@@ -201,6 +219,36 @@ function NotificationCenter() {
 
   useEffect(() => {
     let active = true;
+    async function refreshLowStockParts() {
+      if (!canViewParts) {
+        setLowStockParts([]);
+        setPartsError("");
+        return;
+      }
+      try {
+        const parts = await fetchRefacciones();
+        if (active) {
+          setLowStockParts(parts);
+          setPartsError("");
+        }
+      } catch (loadError: unknown) {
+        if (active) setPartsError(loadError instanceof Error ? loadError.message : "No se pudo consultar el inventario de refacciones.");
+      }
+    }
+    void refreshLowStockParts();
+    const timer = window.setInterval(() => { void refreshLowStockParts(); }, 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [canViewParts, user?.username]);
+
+  useEffect(() => {
+    if (loadedStorageOwner === storageOwner) return;
+    setLoadedStorageOwner(storageOwner);
+    setPreferences(readPreferences(storageOwner));
+    setReadIdsState(readIds(storageOwner));
+  }, [loadedStorageOwner, storageOwner]);
+
+  useEffect(() => {
+    let active = true;
     async function refreshQrAttentions() {
       try {
         const loaded = await fetchQrReviewAttentions();
@@ -226,12 +274,16 @@ function NotificationCenter() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(readStorageKey, JSON.stringify(readIdsState));
-  }, [readIdsState]);
+    if (loadedStorageOwner === storageOwner) {
+      localStorage.setItem(storageKey(readStorageKey, storageOwner), JSON.stringify(readIdsState));
+    }
+  }, [loadedStorageOwner, readIdsState, storageOwner]);
 
   useEffect(() => {
-    localStorage.setItem(preferencesStorageKey, JSON.stringify(preferences));
-  }, [preferences]);
+    if (loadedStorageOwner === storageOwner) {
+      localStorage.setItem(storageKey(preferencesStorageKey, storageOwner), JSON.stringify(preferences));
+    }
+  }, [loadedStorageOwner, preferences, storageOwner]);
 
   function markRead(id: string) {
     setReadIdsState((current) => current.includes(id) ? current : [...current, id]);
@@ -324,11 +376,12 @@ function NotificationCenter() {
             className={`rounded-lg px-3 py-1.5 text-[10px] font-bold transition ${notificationView === value ? "bg-pink-300/90 text-slate-950" : "text-slate-400 hover:bg-white/[0.05] hover:text-white"}`}
           >{label}</button>)}
         </div>
-        {showPreferences && <fieldset className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs"><legend className="sr-only">Preferencias de notificaciones</legend>{([["salud", "Salud crítica"], ["revisiones", "Revisiones"], ["garantias", "Garantías"], ["incidencias", "Incidencias"], ["ordenes", "Órdenes"], ["sla", "Escalamientos SLA"]] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={preferences[key]} onChange={(event) => setPreferences((current) => ({ ...current, [key]: event.target.checked }))} />{label}</label>)}</fieldset>}
+        {showPreferences && <fieldset className="grid grid-cols-2 gap-2 border-b border-white/10 px-4 py-3 text-xs"><legend className="sr-only">Preferencias de notificaciones</legend>{([["salud", "Salud crítica"], ["revisiones", "Revisiones"], ["garantias", "Garantías"], ["incidencias", "Incidencias"], ["ordenes", "Órdenes"], ["sla", "Escalamientos SLA"], ["refacciones", "Stock de refacciones"]] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={preferences[key]} onChange={(event) => setPreferences((current) => ({ ...current, [key]: event.target.checked }))} />{label}</label>)}</fieldset>}
         {mentionError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{mentionError}</p>}
         {operationalError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{operationalError}</p>}
         {markReadError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">{markReadError}</p>}
         {qrAttentionError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudo verificar si las revisiones fueron atendidas: {qrAttentionError}</p>}
+        {partsError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudo consultar el stock de refacciones: {partsError}</p>}
         {slaError && <p role="alert" className="border-b border-rose-300/20 px-4 py-2 text-xs text-rose-200">No se pudieron actualizar los escalamientos SLA: {slaError}</p>}
         <div className="max-h-[65vh] overflow-y-auto">
           {(notificationView === "all" || notificationView === "mentions" || notificationView === "unread") && visibleMentions.map((notice) => <Link key={`mention:${notice.id}`} to={mentionTarget(notice)} onClick={() => { void markMentionRead(notice.id); setIsOpen(false); }} className={`block border-b border-white/5 px-4 py-3 hover:bg-white/5 ${notice.leida ? "opacity-60" : ""}`}>

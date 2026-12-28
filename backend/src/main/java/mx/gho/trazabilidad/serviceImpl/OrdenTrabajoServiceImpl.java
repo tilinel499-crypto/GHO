@@ -11,6 +11,7 @@ import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.OrdenTrabajoRepository;
 import mx.gho.trazabilidad.repository.PoliticaSlaRepository;
 import mx.gho.trazabilidad.repository.EscalamientoSlaRepository;
+import mx.gho.trazabilidad.repository.ReservaRefaccionRepository;
 import mx.gho.trazabilidad.repository.SlaCargaProjection;
 import mx.gho.trazabilidad.service.OrdenTrabajoService;
 import org.springframework.http.HttpStatus;
@@ -38,15 +39,18 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 	private final IncidenciaRepository incidenciaRepository;
 	private final PoliticaSlaRepository politicaSlaRepository;
 	private final EscalamientoSlaRepository escalamientoSlaRepository;
+	private final ReservaRefaccionRepository reservaRefaccionRepository;
 
 	public OrdenTrabajoServiceImpl(OrdenTrabajoRepository ordenRepository, EventoOperativoRepository eventoRepository,
 			IncidenciaRepository incidenciaRepository, PoliticaSlaRepository politicaSlaRepository,
-			EscalamientoSlaRepository escalamientoSlaRepository) {
+			EscalamientoSlaRepository escalamientoSlaRepository,
+			ReservaRefaccionRepository reservaRefaccionRepository) {
 		this.ordenRepository = ordenRepository;
 		this.eventoRepository = eventoRepository;
 		this.incidenciaRepository = incidenciaRepository;
 		this.politicaSlaRepository = politicaSlaRepository;
 		this.escalamientoSlaRepository = escalamientoSlaRepository;
+		this.reservaRefaccionRepository = reservaRefaccionRepository;
 	}
 
 	@Override
@@ -124,6 +128,11 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 		boolean reopening = "Finalizada".equals(order.getEstado()) && !"Finalizada".equals(estado);
 		boolean blocking = "Bloqueada".equals(estado) && !"Bloqueada".equals(order.getEstado());
 		boolean unblocking = "Bloqueada".equals(order.getEstado()) && !"Bloqueada".equals(estado);
+		if (closing && reservaRefaccionRepository.existsByOrdenTrabajo_IdAndEstadoIn(
+				id, List.of("ACTIVA", "PARCIAL"))) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"Registra el consumo o libera las refacciones reservadas antes de finalizar la orden.");
+		}
 		if (closing && (resultado == null || !RESULTADOS.contains(resultado))) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona un resultado operativo válido para cerrar la orden");
 		}

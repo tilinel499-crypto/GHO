@@ -21,6 +21,9 @@ public interface UsuarioService {
     Usuario setActive(Long id, boolean active);
     Usuario assignTerminal(Long id, Long terminalId, String changedBy);
     Usuario assignJefe(Long id, Long jefeId, String changedBy);
+    Usuario updateName(Long id, String nombre, String changedBy);
+    Usuario resetPassword(Long id, String temporaryPassword, String changedBy);
+    Usuario changeOwnPassword(String username, String currentPassword, String newPassword);
 
 
 

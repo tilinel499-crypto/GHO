@@ -9,6 +9,7 @@ export interface AuthUser {
 	autenticado: boolean;
 	terminalId?: number | null;
 	terminalNombre?: string | null;
+	debeCambiarPassword: boolean;
 }
 
 export function getCurrentUser() {
@@ -21,4 +22,11 @@ export function login(username: string, password: string) {
 
 export async function logout() {
 	await apiRequest<void>("/auth/logout", { method: "POST" });
+}
+
+export function changeOwnPassword(currentPassword: string, newPassword: string) {
+	return apiRequest<AuthUser>("/auth/change-password", {
+		method: "POST",
+		body: JSON.stringify({ currentPassword, newPassword }),
+	});
 }

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useOperations, type IncidentRecord, type IncidentStatus, type WorkOrderRecord } from "../../context/OperationsContext";
-import { changeIncidentStatus, changeWorkOrderStatus, fetchDisks, fetchIncidents, fetchReviews, fetchWorkOrders, updateWorkOrderDetails } from "../../services/api";
+import { changeIncidentStatus, changeWorkOrderStatus, fetchDisks, fetchIncidents, fetchReviews, fetchSupportRequests, fetchWorkOrders, updateWorkOrderDetails, type SupportRequestRecord } from "../../services/api";
 import StatusReasonDialog from "../../components/common/StatusReasonDialog";
 import ShiftHandoffPanel, { type HandoffWorkItem } from "./ShiftHandoffPanel";
 import { isAssignedToUser, normalizeWorkResponsible } from "../../utils/workQueue";
 
-type WorkType = "Revisión" | "Incidencia" | "Orden";
+type WorkType = "Revisión" | "Incidencia" | "Orden" | "Aprobación";
 type TypeFilter = "Todas" | WorkType;
 type QuickFilter = "Todas" | "Mías" | "Vencidas" | "Sin responsable";
 
@@ -47,6 +47,7 @@ function FieldOperationsPage() {
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
   const [apiError, setApiError] = useState("");
+  const [supportRequests, setSupportRequests] = useState<SupportRequestRecord[]>([]);
   const [pendingStatus, setPendingStatus] = useState<PendingStatusChange | null>(null);
   const [statusNote, setStatusNote] = useState("");
   const [workOrderResult, setWorkOrderResult] = useState<WorkOrderRecord["resultadoOperativo"]>();
@@ -58,13 +59,15 @@ function FieldOperationsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchDisks(), fetchReviews(), fetchIncidents(), fetchWorkOrders()]).then(([disks, reviews, incidents, orders]) => {
+    Promise.all([fetchDisks(), fetchReviews(), fetchIncidents(), fetchWorkOrders(), fetchSupportRequests()]).then(([disks, reviews, incidents, orders, requests]) => {
       if (!active) return;
       setData((current) => ({ ...current, discos: disks, revisiones: reviews, incidencias: incidents, ordenesTrabajo: orders }));
+      setSupportRequests(requests);
       setApiError("");
     }).catch((error: unknown) => {
       if (!active) return;
       setData((current) => ({ ...current, discos: [], revisiones: [], incidencias: [], ordenesTrabajo: [] }));
+      setSupportRequests([]);
       setApiError(error instanceof Error ? error.message : "No se pudo cargar la bandeja de trabajo.");
     }).finally(() => {
       if (active) setLoading(false);
@@ -123,12 +126,29 @@ function FieldOperationsPage() {
         order,
       }));
 
-    return [...reviews, ...incidents, ...orders].sort((first, second) => {
+    const approvals: WorkItem[] = supportRequests.filter((request) =>
+      (user?.rol === "Administrador" || user?.rol === "Supervisor")
+      && request.estado === "PENDIENTE_APROBACION")
+      .map((request) => ({
+        id: `approval-${request.id}`,
+        type: "Aprobación",
+        title: `${request.folio} · ${request.titulo}`,
+        detail: `${request.tipo} · Disco ${request.discoClave} · Solicitó ${request.solicitante}`,
+        responsible: normalizeWorkResponsible(request.aprobador),
+        terminal: request.terminal || "Sin terminal",
+        dueDate: request.fechaVencimiento?.slice(0, 10),
+        status: request.estado.replaceAll("_", " "),
+        priority: request.prioridad,
+        href: `/solicitudes?solicitud=${encodeURIComponent(request.id)}`,
+        recordId: String(request.id),
+      }));
+
+    return [...reviews, ...incidents, ...orders, ...approvals].sort((first, second) => {
       const firstLate = first.dueDate && first.dueDate < today ? 0 : 1;
       const secondLate = second.dueDate && second.dueDate < today ? 0 : 1;
       return firstLate - secondLate || priorityRank(first.priority) - priorityRank(second.priority) || (first.dueDate ?? "9999").localeCompare(second.dueDate ?? "9999");
     });
-  }, [data.discos, data.incidencias, data.ordenesTrabajo, reviewHorizon, today]);
+  }, [data.discos, data.incidencias, data.ordenesTrabajo, reviewHorizon, supportRequests, today, user?.rol]);
 
   const terminals = [...new Set(workItems.map((item) => item.terminal).filter((terminal) => terminal !== "Sin terminal"))].sort((first, second) => first.localeCompare(second, "es-MX"));
   const priorities = [...new Set(workItems.map((item) => item.priority))].sort((first, second) => priorityRank(first) - priorityRank(second));
@@ -164,15 +184,18 @@ function FieldOperationsPage() {
       }))
       .sort((first, second) => first.terminal.localeCompare(second.terminal, "es-MX"));
   }, [visibleItems]);
-  const handoffItems: HandoffWorkItem[] = workItems.map((item) => ({
+  const handoffItems: HandoffWorkItem[] = workItems
+    .filter((item): item is WorkItem & { type: Exclude<WorkType, "Aprobación"> } => item.type !== "Aprobación")
+    .map((item) => ({
     id: item.id,
     tipo: item.type,
     folio: item.recordId,
     titulo: item.title,
     terminal: item.terminal,
     fechaObjetivo: item.dueDate,
-  }));
+    }));
   const canManageHandoffs = ["Administrador", "Supervisor", "Tecnico"].includes(user?.rol ?? "");
+  const canApproveRequests = user?.rol === "Administrador" || user?.rol === "Supervisor";
 
   async function updateIncident(incident: IncidentRecord, status: IncidentStatus, note: string) {
     setUpdatingId(`incident-${incident.id}`);
@@ -287,7 +310,7 @@ function FieldOperationsPage() {
     />
 
     <section className="mb-6 grid gap-3 sm:grid-cols-4" aria-label="Resumen de pendientes">
-      <Metric label="Pendientes" value={String(workItems.length)} detail="Revisiones, incidencias y órdenes" />
+      <Metric label="Pendientes" value={String(workItems.length)} detail="Revisiones, incidencias, órdenes y aprobaciones" />
       <Metric label="Vencidas" value={String(overdueCount)} detail="Requieren atención prioritaria" tone={overdueCount ? "text-red-700" : "text-slate-950"} />
       <Metric label="Próximas (48 h)" value={String(dueSoonCount)} detail="Recordatorios en esta bandeja" tone={dueSoonCount ? "text-amber-700" : "text-slate-950"} />
       <Metric label="Sin responsable" value={String(unassignedCount)} detail="Necesitan asignación" tone={unassignedCount ? "text-amber-700" : "text-slate-950"} />
@@ -313,7 +336,7 @@ function FieldOperationsPage() {
       <label className="sr-only" htmlFor="work-search">Buscar tareas</label>
       <input id="work-search" className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar folio, disco, terminal o responsable" />
       <label className="sr-only" htmlFor="work-type">Filtrar tipo de tarea</label>
-      <select id="work-type" className="input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as TypeFilter)}><option value="Todas">Todos los tipos</option><option>Revisión</option><option>Incidencia</option><option>Orden</option></select>
+      <select id="work-type" className="input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as TypeFilter)}><option value="Todas">Todos los tipos</option><option>Revisión</option><option>Incidencia</option><option>Orden</option><option>Aprobación</option></select>
       <label className="sr-only" htmlFor="work-terminal">Filtrar terminal</label>
       <select id="work-terminal" className="input" value={terminalFilter} onChange={(event) => setTerminalFilter(event.target.value)}><option value="Todas">Todas las terminales</option>{terminals.map((terminal) => <option key={terminal}>{terminal}</option>)}</select>
       <label className="sr-only" htmlFor="work-responsible">Filtrar responsable</label>
@@ -340,14 +363,15 @@ function FieldOperationsPage() {
             <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">{item.type}</span><span className={`text-[10px] font-bold uppercase ${item.dueDate && item.dueDate < today ? "text-red-700" : "text-slate-500"}`}>{item.status}</span></div><h2 className="mt-1 font-bold text-slate-900">{item.title}</h2><p className="mt-1 text-sm text-slate-600">{item.detail}</p><p className="mt-1 text-xs text-slate-500">Responsable: {item.responsible}</p></div>
             <div className="shrink-0 sm:w-32"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{item.dueDate ? "Vence" : "Objetivo"}</p><p className={`mt-1 text-sm font-semibold ${item.dueDate && item.dueDate < today ? "text-red-700" : "text-slate-800"}`}>{item.dueDate ?? (item.type === "Incidencia" ? "Sin SLA definido" : "Sin fecha objetivo")}</p><p className="mt-1 text-xs text-slate-500">Prioridad {item.priority}</p></div>
             <div className="flex flex-wrap items-center gap-2 sm:w-64 sm:justify-end">
-              {item.incident && <select className="input min-w-36 flex-1" aria-label={`Estado de ${item.incident.id}`} value={item.incident.estado} disabled={updatingId === item.id} onChange={(event) => requestIncidentStatus(item.incident!, event.target.value as IncidentStatus)}>{["Abierto", "En proceso", "Solucionado"].map((status) => <option key={status}>{status}</option>)}</select>}
-              {item.order && <select className="input min-w-36 flex-1" aria-label={`Estado de ${item.order.id}`} value={item.order.estado} disabled={updatingId === item.id} onChange={(event) => requestOrderStatus(item.order!, event.target.value as WorkOrderRecord["estado"])}>{["Pendiente", "En proceso", "Bloqueada", "Finalizada"].map((status) => <option key={status}>{status}</option>)}</select>}
+              {item.incident && user?.rol !== "Coordinador" && <select className="input min-w-36 flex-1" aria-label={`Estado de ${item.incident.id}`} value={item.incident.estado} disabled={updatingId === item.id} onChange={(event) => requestIncidentStatus(item.incident!, event.target.value as IncidentStatus)}>{["Abierto", "En proceso", "Solucionado"].map((status) => <option key={status}>{status}</option>)}</select>}
+              {item.order && user?.rol !== "Coordinador" && <select className="input min-w-36 flex-1" aria-label={`Estado de ${item.order.id}`} value={item.order.estado} disabled={updatingId === item.id} onChange={(event) => requestOrderStatus(item.order!, event.target.value as WorkOrderRecord["estado"])}>{["Pendiente", "En proceso", "Bloqueada", "Finalizada"].map((status) => <option key={status}>{status}</option>)}</select>}
               {item.order && <button type="button" className="border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100" onClick={() => {
                 setEditingOrderId((current) => current === item.order!.id ? "" : item.order!.id);
                 setOrderResponsibleDraft(item.order!.responsable);
                 setOrderDueDateDraft(item.order!.vencimiento ?? "");
               }}>Asignar / programar</button>}
-              {item.diskId && <Link className="border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100" to={`/ordenes?new=1&disk=${encodeURIComponent(item.diskId)}`}>Asignar tarea</Link>}
+              {item.diskId && user?.rol !== "Coordinador" && <Link className="border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100" to={`/ordenes?new=1&disk=${encodeURIComponent(item.diskId)}`}>Asignar tarea</Link>}
+              {item.type === "Aprobación" && canApproveRequests && <Link className="border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100" to={item.href}>Revisar solicitud</Link>}
               <Link className="border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" to={item.href}>{item.type === "Revisión" ? "Atender" : "Abrir"}</Link>
             </div>
           </div>

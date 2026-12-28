@@ -35,7 +35,7 @@ import java.util.Set;
 @PreAuthorize("isAuthenticated()")
 public class ComentarioOperativoController {
 	private static final Set<String> TARGET_TYPES = Set.of("DISCO", "MOVIMIENTO", "INCIDENCIA", "REEMPLAZO",
-			"ORDEN_TRABAJO", "RECEPCION", "REVISION", "SOLICITUD");
+			"ORDEN_TRABAJO", "UNIDAD", "RECEPCION", "REVISION", "SOLICITUD");
 	private static final Pattern MENTION_PATTERN = Pattern.compile("@([A-Za-z0-9._-]{1,100})");
 	private final ComentarioOperativoRepository repository;
 	private final NotificacionMencionRepository notificationRepository;

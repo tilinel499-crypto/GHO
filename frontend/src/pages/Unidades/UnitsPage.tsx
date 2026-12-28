@@ -5,6 +5,7 @@ import AssetWorkspaceNav from "../../components/common/AssetWorkspaceNav";
 import { useAuth } from "../../context/AuthContext";
 import type { MovementRecord } from "../../context/OperationsContext";
 import { createUnit, fetchAuditEvents, fetchDisks, fetchManagedUnits, fetchMovements, fetchTerminalOptions, updateUnit, type ManagedUnitRecord, type OperationalEvent, type TerminalOption } from "../../services/api";
+import OperationalCommentsPanel from "../../components/common/OperationalCommentsPanel";
 
 const emptyDraft = { clave: "", nombre: "", terminalId: "", motivo: "", activo: true };
 
@@ -228,6 +229,9 @@ function UnitsPage() {
                 <p className="text-xs text-slate-600">{movement.antes} → {movement.ahora}</p>
                 <p className="text-xs text-slate-500">{movement.motivo}</p>
               </li>)}</ol> : <p className="px-5 py-3 text-xs text-slate-500">No hay movimientos vinculados a esta unidad.</p>}
+              <div className="border-t border-slate-200 px-5 pb-5">
+                <OperationalCommentsPanel tipo="UNIDAD" id={selectedUnit.id} />
+              </div>
             </>}
           </section>
         </section>

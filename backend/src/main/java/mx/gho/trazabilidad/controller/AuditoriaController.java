@@ -1,7 +1,13 @@
 package mx.gho.trazabilidad.controller;
 
-import mx.gho.trazabilidad.dto.response.EventoOperativoResponse;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
+import mx.gho.trazabilidad.repository.DiscoRepository;
+import mx.gho.trazabilidad.repository.UnidadRepository;
+import mx.gho.trazabilidad.repository.OrdenTrabajoRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
+import mx.gho.trazabilidad.entity.Terminal;
+import mx.gho.trazabilidad.dto.response.EventoOperativoResponse;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -17,14 +23,25 @@ import java.util.List;
 @RequestMapping("/api/auditoria")
 public class AuditoriaController {
 	private final EventoOperativoRepository repository;
+	private final DiscoRepository discoRepository;
+	private final UnidadRepository unidadRepository;
+	private final OrdenTrabajoRepository ordenTrabajoRepository;
+	private final TerminalAccessService terminalAccessService;
 
-	public AuditoriaController(EventoOperativoRepository repository) {
+	public AuditoriaController(EventoOperativoRepository repository, DiscoRepository discoRepository,
+			UnidadRepository unidadRepository, OrdenTrabajoRepository ordenTrabajoRepository,
+			TerminalAccessService terminalAccessService) {
 		this.repository = repository;
+		this.discoRepository = discoRepository;
+		this.unidadRepository = unidadRepository;
+		this.ordenTrabajoRepository = ordenTrabajoRepository;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@GetMapping
-	@PreAuthorize("hasRole('Administrador')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Jefe','Coordinador')")
 	public List<EventoOperativoResponse> findEvents(
+			Authentication authentication,
 			@RequestParam(required = false) String entidadTipo,
 			@RequestParam(required = false) String entidadId,
 			@RequestParam(required = false) String accion,
@@ -37,9 +54,34 @@ public class AuditoriaController {
 					org.springframework.http.HttpStatus.BAD_REQUEST, "El inicio del periodo debe ser anterior al fin");
 		}
 		int boundedLimit = Math.max(1, Math.min(limite, 500));
-		return repository.buscarEventos(blankToNull(entidadTipo), blankToNull(entidadId), blankToNull(accion),
+		List<EventoOperativoResponse> events = repository.buscarEventos(blankToNull(entidadTipo), blankToNull(entidadId), blankToNull(accion),
 				blankToNull(usuario), desde, hasta,
 				PageRequest.of(0, boundedLimit)).getContent().stream().map(EventoOperativoResponse::from).toList();
+		if (hasGlobalAccess(authentication)) return events;
+		List<Terminal> terminals = terminalAccessService.requireUserTerminals(authentication.getName());
+		return events.stream().filter(event -> eventInTerminalScope(event, terminals)).toList();
+	}
+
+	private boolean hasGlobalAccess(Authentication authentication) {
+		return authentication.getAuthorities().stream()
+				.anyMatch(authority -> authority.getAuthority().equals("ROLE_Administrador")
+						|| authority.getAuthority().equals("ROLE_Supervisor"));
+	}
+
+	private boolean eventInTerminalScope(EventoOperativoResponse event, List<Terminal> terminals) {
+		Long id;
+		try { id = Long.parseLong(event.entidadId()); } catch (NumberFormatException exception) { return false; }
+		return switch (event.entidadTipo().toUpperCase()) {
+			case "DISCO" -> discoRepository.findById(id).map(disk ->
+					terminals.stream().anyMatch(terminal -> terminalAccessService.canAccessDisk(disk, terminal))).orElse(false);
+			case "UNIDAD" -> unidadRepository.findById(id).map(unit ->
+					unit.getTerminal() != null && terminals.stream()
+							.anyMatch(terminal -> terminal.getId().equals(unit.getTerminal().getId()))).orElse(false);
+			case "ORDEN_TRABAJO" -> ordenTrabajoRepository.findById(id).map(order ->
+					order.getTerminal() != null && terminals.stream()
+							.anyMatch(terminal -> terminal.getNombre().equalsIgnoreCase(order.getTerminal()))).orElse(false);
+			default -> false;
+		};
 	}
 
 	private String blankToNull(String value) {

@@ -185,12 +185,14 @@ export default function RoleOperationsDashboard({ role }: { role: OperationalRol
 
 function roleActions(role: OperationalRole) {
   if (role === "Coordinador") return [
+    { label: "Mi jornada", to: "/mi-jornada", description: "Consulta tareas y órdenes asignadas a tu cuenta." },
     { label: "Control de mi terminal", to: "/campo", description: "Prioriza pendientes y trabajo operativo de tu terminal." },
     { label: "Personal", to: "/usuarios", description: "Consulta el equipo asignado." },
     { label: "Incidencias", to: "/incidencias", description: "Seguimiento y atención de problemas." },
     { label: "Órdenes de trabajo", to: "/ordenes", description: "Coordina tareas y responsables." },
   ];
   if (role === "Tecnico") return [
+    { label: "Mi jornada", to: "/mi-jornada", description: "Consulta tus tareas y órdenes asignadas." },
     { label: "Campo técnico", to: "/campo", description: "Revisa trabajo asignado y pendientes técnicos." },
     { label: "Discos e inventario", to: "/discos", description: "Consulta fichas, expedientes y trazabilidad de discos." },
     { label: "Escanear equipo", to: "/captura-rapida", description: "Busca un activo por QR, etiqueta o identificador." },
@@ -199,12 +201,14 @@ function roleActions(role: OperationalRole) {
     { label: "Nueva revisión", to: "/revisiones/nueva", description: "Registra una revisión técnica." },
   ];
   if (role === "Auxiliar") return [
+    { label: "Mi jornada", to: "/mi-jornada", description: "Consulta tus tareas asignadas." },
     { label: "Mi trabajo", to: "/auxiliar", description: "Consulta tu espacio operativo." },
     { label: "Inspección física", to: "/auxiliar/inspecciones", description: "Completa la inspección asignada." },
     { label: "Mi actividad", to: "/auxiliar/actividad", description: "Revisa tu actividad registrada." },
     { label: "Solicitar corrección", to: "/auxiliar/correcciones", description: "Envía una solicitud de corrección." },
   ];
   if (role === "Supervisor") return [
+    { label: "Mi jornada", to: "/mi-jornada", description: "Consulta tus tareas y seguimiento." },
     { label: "Pendientes del turno", to: "/campo", description: "Prioriza trabajo vencido y sin asignar." },
     { label: "Intervenciones", to: "/intervenciones", description: "Coordina intervenciones técnicas." },
     { label: "Solicitudes", to: "/solicitudes", description: "Da seguimiento a solicitudes del equipo." },

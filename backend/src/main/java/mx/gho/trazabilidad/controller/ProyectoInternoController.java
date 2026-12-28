@@ -17,6 +17,8 @@ import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.OrdenTrabajoRepository;
 import mx.gho.trazabilidad.repository.ProyectoInternoRepository;
 import mx.gho.trazabilidad.repository.TareaProyectoRepository;
+import mx.gho.trazabilidad.repository.TerminalRepository;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -51,35 +53,48 @@ public class ProyectoInternoController {
 	private final DependenciaTareaProyectoRepository dependencyRepository;
 	private final OrdenTrabajoRepository workOrderRepository;
 	private final EventoOperativoRepository eventRepository;
+	private final TerminalRepository terminalRepository;
+	private final TerminalAccessService terminalAccessService;
 
 	public ProyectoInternoController(ProyectoInternoRepository projectRepository,
 			TareaProyectoRepository taskRepository, DependenciaTareaProyectoRepository dependencyRepository,
-			OrdenTrabajoRepository workOrderRepository, EventoOperativoRepository eventRepository) {
+			OrdenTrabajoRepository workOrderRepository, EventoOperativoRepository eventRepository,
+			TerminalRepository terminalRepository, TerminalAccessService terminalAccessService) {
 		this.projectRepository = projectRepository;
 		this.taskRepository = taskRepository;
 		this.dependencyRepository = dependencyRepository;
 		this.workOrderRepository = workOrderRepository;
 		this.eventRepository = eventRepository;
+		this.terminalRepository = terminalRepository;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@GetMapping
 	@Transactional(readOnly = true)
-	public List<ProyectoInternoResponse> findAll() {
-		return projectRepository.findAllByOrderByFechaActualizacionDesc().stream().map(this::toProjectResponse).toList();
+	public List<ProyectoInternoResponse> findAll(Authentication authentication) {
+		List<ProyectoInterno> projects = projectRepository.findAllByOrderByFechaActualizacionDesc();
+		if (hasGlobalAccess(authentication)) {
+			return projects.stream().map(this::toProjectResponse).toList();
+		}
+		Set<Long> terminalIds = terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+				.map(terminal -> terminal.getId()).collect(java.util.stream.Collectors.toSet());
+		return projects.stream()
+				.filter(project -> project.getTerminal() != null && terminalIds.contains(project.getTerminal().getId()))
+				.map(this::toProjectResponse).toList();
 	}
 
 	@GetMapping("/{id}/tareas")
 	@Transactional(readOnly = true)
-	public List<TareaProyectoResponse> findTasks(@PathVariable Long id) {
-		requireProject(id);
+	public List<TareaProyectoResponse> findTasks(@PathVariable Long id, Authentication authentication) {
+		requireProjectAccess(id, authentication);
 		return taskRepository.findByProyecto_IdOrderByFechaCreacionAsc(id).stream()
 				.map(this::toTaskResponse).toList();
 	}
 
 	@GetMapping("/{id}/ordenes-trabajo")
 	@Transactional(readOnly = true)
-	public List<mx.gho.trazabilidad.dto.response.OrdenTrabajoResponse> findLinkedWorkOrders(@PathVariable Long id) {
-		requireProject(id);
+	public List<mx.gho.trazabilidad.dto.response.OrdenTrabajoResponse> findLinkedWorkOrders(@PathVariable Long id, Authentication authentication) {
+		requireProjectAccess(id, authentication);
 		List<Long> workOrderIds = taskRepository.findByProyecto_IdOrderByFechaCreacionAsc(id).stream()
 				.map(TareaProyecto::getOrdenTrabajoId).filter(java.util.Objects::nonNull).distinct().toList();
 		return workOrderRepository.findByIdInOrderByVencimientoAsc(workOrderIds).stream()
@@ -92,7 +107,7 @@ public class ProyectoInternoController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador','Jefe')")
 	@Transactional
 	public ProyectoInternoResponse createProject(@Valid @RequestBody CrearProyectoRequest body,
 			Authentication authentication) {
@@ -106,17 +121,18 @@ public class ProyectoInternoController {
 		project.setEstado("Planeacion");
 		project.setFechaInicio(body.fechaInicio());
 		project.setFechaLimite(body.fechaLimite());
+		project.setTerminal(resolveProjectTerminal(body.terminalId(), authentication));
 		ProyectoInterno saved = projectRepository.save(project);
 		recordEvent("PROYECTO", saved.getId(), "CREADO", null, saved.getEstado(), saved.getNombre(), authentication.getName());
 		return toProjectResponse(saved);
 	}
 
 	@PatchMapping("/{id}/estado")
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador','Jefe')")
 	@Transactional
 	public ProyectoInternoResponse updateProjectState(@PathVariable Long id,
 			@Valid @RequestBody CambiarEstadoProyectoRequest body, Authentication authentication) {
-		ProyectoInterno project = requireProject(id);
+		ProyectoInterno project = requireProjectAccess(id, authentication);
 		if (!PROJECT_STATES.contains(body.estado())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de proyecto no válido");
 		}
@@ -133,11 +149,11 @@ public class ProyectoInternoController {
 
 	@PostMapping("/{projectId}/tareas")
 	@ResponseStatus(HttpStatus.CREATED)
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador','Jefe')")
 	@Transactional
 	public TareaProyectoResponse createTask(@PathVariable Long projectId,
 			@Valid @RequestBody CrearTareaProyectoRequest body, Authentication authentication) {
-		ProyectoInterno project = requireProject(projectId);
+		ProyectoInterno project = requireProjectAccess(projectId, authentication);
 		if ("Finalizado".equals(project.getEstado())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se pueden agregar tareas a un proyecto finalizado");
 		}
@@ -166,11 +182,12 @@ public class ProyectoInternoController {
 	}
 
 	@PatchMapping("/tareas/{id}")
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador','Jefe')")
 	@Transactional
 	public TareaProyectoResponse updateTask(@PathVariable Long id,
 			@Valid @RequestBody ActualizarTareaProyectoRequest body, Authentication authentication) {
 		TareaProyecto task = requireTask(id);
+		requireProjectAccess(task.getProyecto().getId(), authentication);
 		if (!TASK_STATES.contains(body.estado())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de tarea no válido");
 		}
@@ -198,11 +215,12 @@ public class ProyectoInternoController {
 	}
 
 	@PutMapping("/tareas/{id}/dependencias")
-	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico')")
+	@PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Coordinador','Jefe')")
 	@Transactional
 	public TareaProyectoResponse setTaskDependencies(@PathVariable Long id,
 			@Valid @RequestBody AgregarDependenciasTareaRequest body, Authentication authentication) {
 		TareaProyecto task = requireTask(id);
+		requireProjectAccess(task.getProyecto().getId(), authentication);
 		dependencyRepository.deleteAll(dependencyRepository.findByTarea_Id(id));
 		addDependencies(task, body.dependencias());
 		recordEvent("TAREA_PROYECTO", id, "DEPENDENCIAS_ACTUALIZADAS", null, null,
@@ -260,9 +278,16 @@ public class ProyectoInternoController {
 		}
 	}
 
-	private ProyectoInterno requireProject(Long id) {
-		return projectRepository.findById(id)
+	private ProyectoInterno requireProjectAccess(Long id, Authentication authentication) {
+		ProyectoInterno project = projectRepository.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Proyecto no encontrado"));
+		if (hasGlobalAccess(authentication)) return project;
+		if (project.getTerminal() == null
+				|| terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+						.noneMatch(terminal -> terminal.getId().equals(project.getTerminal().getId()))) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a este proyecto.");
+		}
+		return project;
 	}
 
 	private TareaProyecto requireTask(Long id) {
@@ -278,6 +303,35 @@ public class ProyectoInternoController {
 
 	private TareaProyectoResponse toTaskResponse(TareaProyecto task) {
 		return TareaProyectoResponse.from(task, dependencyRepository.findByTarea_Id(task.getId()));
+	}
+
+	private boolean hasGlobalAccess(Authentication authentication) {
+		return authentication.getAuthorities().stream()
+				.anyMatch(authority -> authority.getAuthority().equals("ROLE_Administrador")
+						|| authority.getAuthority().equals("ROLE_Gerente"));
+	}
+
+	private mx.gho.trazabilidad.entity.Terminal resolveProjectTerminal(Long terminalId,
+			Authentication authentication) {
+		if (terminalId == null) {
+			if (hasGlobalAccess(authentication)) return null;
+			List<mx.gho.trazabilidad.entity.Terminal> assigned =
+					terminalAccessService.requireUserTerminals(authentication.getName());
+			if (assigned.size() != 1) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+						"Selecciona una terminal para crear el proyecto.");
+			}
+			return assigned.get(0);
+		}
+		mx.gho.trazabilidad.entity.Terminal terminal = terminalRepository.findById(terminalId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Terminal no encontrada."));
+		if (!hasGlobalAccess(authentication)
+				&& terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+						.noneMatch(assigned -> assigned.getId().equals(terminal.getId()))) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"No tienes acceso a la terminal seleccionada.");
+		}
+		return terminal;
 	}
 
 	private String trimToNull(String value) {

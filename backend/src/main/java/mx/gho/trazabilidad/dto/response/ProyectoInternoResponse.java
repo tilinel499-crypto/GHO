@@ -13,6 +13,8 @@ public record ProyectoInternoResponse(
 		String estado,
 		LocalDate fechaInicio,
 		LocalDate fechaLimite,
+		Long terminalId,
+		String terminalNombre,
 		long totalTareas,
 		long tareasFinalizadas,
 		LocalDateTime fechaCreacion,
@@ -21,6 +23,8 @@ public record ProyectoInternoResponse(
 	public static ProyectoInternoResponse from(ProyectoInterno project, long totalTasks, long completedTasks) {
 		return new ProyectoInternoResponse(project.getId(), project.getNombre(), project.getObjetivo(),
 				project.getResponsable(), project.getEstado(), project.getFechaInicio(), project.getFechaLimite(),
+				project.getTerminal() == null ? null : project.getTerminal().getId(),
+				project.getTerminal() == null ? null : project.getTerminal().getNombre(),
 				totalTasks, completedTasks, project.getFechaCreacion(), project.getFechaActualizacion());
 	}
 }

@@ -15,6 +15,8 @@ const menuGroups: Array<{
     title: "Trabajo diario",
     icon: "work",
     items: [
+      { label: "Mi jornada", to: "/mi-jornada", icon: "◷" },
+      { label: "Calendario operativo", to: "/calendario", icon: "▦" },
       { label: "Mi trabajo", to: "/campo", icon: "⌖" },
       { label: "Sincronización", to: "/sincronizacion", icon: "↻" },
       { label: "Espacio Auxiliar", to: "/auxiliar", icon: "⌖" },
@@ -51,6 +53,7 @@ const menuGroups: Array<{
     title: "Control y gestión",
     icon: "admin",
     items: [
+      { label: "Administración central", to: "/administracion-central", icon: "⌂" },
       { label: "Autorizaciones", to: "/autorizaciones", icon: "✓" },
       { label: "Control corporativo", to: "/control-corporativo", icon: "◫" },
       { label: "Inteligencia operativa", to: "/inteligencia-operativa", icon: "✳" },
@@ -100,6 +103,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("gho-sidebar-collapsed") === "true");
   const compact = collapsed && !mobileOpen;
   const workspace = roleWorkspaces[user?.rol ?? ""] ?? defaultRoleWorkspace;
+  const simplifiedWorkspace = ["Coordinador", "Tecnico", "Auxiliar", "Supervisor", "Consulta", "Jefe"].includes(user?.rol ?? "");
   const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
   const activeGroup = ["/auxiliar", "/operacion-diaria", "/captura-rapida", "/captura-operacion", "/solicitudes-correccion"].some((path) => isPathActive(pathname, path))
     ? "Trabajo diario"
@@ -123,6 +127,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
       .filter((item) => item.to !== "/sla" || user?.rol === "Administrador")
       .filter((item) => !normalizedQuery || `${group.title} ${item.label}`.toLocaleLowerCase("es-MX").includes(normalizedQuery)),
   })).filter((group) => group.items.length > 0), [allowedRoutes, normalizedQuery, user?.rol]);
+  const specializedTools = Array.from(new Map(visibleGroups.flatMap((group) => group.items.map((item) => [item.to, item]))).values());
 
   useEffect(() => {
     localStorage.setItem("gho-sidebar-collapsed", String(collapsed));
@@ -205,6 +210,28 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
       </label>}
 
       <nav aria-label="Navegación principal" className="min-h-0 flex-1 space-y-1">
+        {simplifiedWorkspace && !compact && (
+          <details className="mt-2 rounded-xl border border-white/10 bg-black/10">
+            <summary className="cursor-pointer list-none px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+              Más herramientas
+            </summary>
+            <div className="max-h-[34vh] space-y-0.5 overflow-y-auto px-1 pb-2">
+              {specializedTools.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === "/discos" || item.to === "/revisiones"}
+                  className={({ isActive }) => `nav-item flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[11px] font-medium ${isActive ? "active" : ""}`}
+                  onClick={navigateFromSidebar}
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[0.045] text-slate-300" aria-hidden="true">{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </details>
+        )}
+        {(!simplifiedWorkspace || compact) && <>
         {visibleGroups.map((group) => {
           const isExpanded = Boolean(normalizedQuery) || expandedGroup === group.title;
           const groupId = `sidebar-group-${group.title.toLocaleLowerCase("es-MX").replaceAll(" ", "-")}`;
@@ -259,6 +286,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
           );
         })}
         {normalizedQuery && !visibleGroups.length && <p className="px-3 py-5 text-xs text-slate-500">No se encontraron apartados.</p>}
+        </>}
       </nav>
     </aside>
   );

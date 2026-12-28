@@ -81,8 +81,10 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     showWorkQueue: true,
     shortcuts: [
       { label: "Escanear equipo", to: "/captura-rapida", icon: "⌗", description: "Busca un equipo por QR, etiqueta o serie." },
+      { label: "Discos", to: "/discos", icon: "▤", description: "Consulta fichas, expedientes y trazabilidad." },
       { label: "Operación diaria", to: "/operacion-diaria", icon: "⇄", description: "Registra el intercambio de discos D1/D2." },
       { label: "Nueva revisión", to: "/revisiones/nueva", icon: "✓", description: "Captura lecturas y resultado de la revisión." },
+      { label: "Intervenciones", to: "/intervenciones", icon: "◎", description: "Consulta y actualiza trabajos técnicos." },
       { label: "Sincronización", to: "/sincronizacion", icon: "↻", description: "Revisa el estado de capturas y borradores locales." },
     ],
   },

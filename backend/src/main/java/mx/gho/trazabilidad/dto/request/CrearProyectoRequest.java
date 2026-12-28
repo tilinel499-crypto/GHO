@@ -10,5 +10,6 @@ public record CrearProyectoRequest(
 		@Size(max = 3000) String objetivo,
 		@NotBlank @Size(max = 100) String responsable,
 		LocalDate fechaInicio,
-		LocalDate fechaLimite
+		LocalDate fechaLimite,
+		Long terminalId
 ) { }

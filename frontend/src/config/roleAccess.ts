@@ -1,5 +1,7 @@
 const technicalRoutes = [
   "/dashboard",
+  "/mi-jornada",
+  "/calendario",
   "/sincronizacion",
   "/roles",
   "/campo",
@@ -47,6 +49,8 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   Tecnico: new Set(technicalRoutes),
   Auxiliar: new Set([
     "/auxiliar",
+    "/mi-jornada",
+    "/calendario",
     "/sincronizacion",
     "/auxiliar/inspecciones",
     "/auxiliar/actividad",
@@ -58,6 +62,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   Coordinador: new Set([
     ...technicalRoutes,
     "/autorizaciones",
+    "/auditoria",
     "/usuarios",
     "/solicitudes-correccion",
     "/inteligencia-operativa",
@@ -67,6 +72,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   Jefe: new Set([
     ...technicalRoutes,
     "/autorizaciones",
+    "/auditoria",
     "/usuarios",
     "/inteligencia-operativa",
     "/integridad",

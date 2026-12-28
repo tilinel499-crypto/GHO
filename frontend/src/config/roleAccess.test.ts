@@ -21,6 +21,7 @@ describe("role route access", () => {
 
   it("keeps unrestricted navigation for administrators", () => {
     expect(isRouteAllowedForRole("Administrador", "/respaldos")).toBe(true);
+    expect(isRouteAllowedForRole("Administrador", "/administracion-central")).toBe(true);
   });
 
   it("denies unrestricted navigation to unrecognized profiles", () => {

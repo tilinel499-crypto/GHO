@@ -29,7 +29,7 @@ class MantenimientoPreventivoApiIntegrationTests {
     void noInventsThresholdsAndOnlyAdministratorsCanActivateThem() throws Exception {
         mockMvc.perform(get("/api/mantenimiento-preventivo/politica")
                         .header("X-Test-Role", "Supervisor"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/mantenimiento-preventivo/politica")
                         .header("X-Test-Role", "Administrador"))

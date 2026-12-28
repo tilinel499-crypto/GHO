@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   assignTerminalRegion,
   approveTerminalRequest,
@@ -21,6 +22,8 @@ const emptyRegion = { codigo: "", nombre: "" };
 
 export default function TerminalManagementPage() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const requestedTerminalId = searchParams.get("terminal");
   const isAdministrator = user?.rol === "Administrador";
   const isManager = user?.rol === "Jefe";
   const [terminals, setTerminals] = useState<TerminalRecord[]>([]);
@@ -56,8 +59,8 @@ export default function TerminalManagementPage() {
     setApprovalRegionDrafts((current) => Object.fromEntries(terminalRequests
       .filter((request) => request.estado === "PENDIENTE")
       .map((request) => [request.id, current[request.id] ?? String(availableRegions[0]?.id ?? "")])));
-    setSelectedId((current) => current && directory.some((terminal) => String(terminal.id) === current)
-      ? current
+    setSelectedId(requestedTerminalId && directory.some((terminal) => String(terminal.id) === requestedTerminalId)
+      ? requestedTerminalId
       : directory[0] ? String(directory[0].id) : "");
   }
 
@@ -80,7 +83,9 @@ export default function TerminalManagementPage() {
         setApprovalRegionDrafts(Object.fromEntries(terminalRequests
           .filter((request) => request.estado === "PENDIENTE")
           .map((request) => [request.id, String(availableRegions[0]?.id ?? "")])));
-        setSelectedId(directory[0] ? String(directory[0].id) : "");
+        setSelectedId(requestedTerminalId && directory.some((terminal) => String(terminal.id) === requestedTerminalId)
+          ? requestedTerminalId
+          : directory[0] ? String(directory[0].id) : "");
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : "No se pudieron cargar las terminales.");
@@ -89,7 +94,7 @@ export default function TerminalManagementPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [isAdministrator, requestedTerminalId]);
 
   useEffect(() => {
     if (!selectedId) return;

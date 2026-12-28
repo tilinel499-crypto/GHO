@@ -47,6 +47,9 @@ import OfflineSyncPage from "../pages/Operations/OfflineSyncPage";
 import ChiefTerminalDetailPage from "../pages/Terminales/ChiefTerminalDetailPage";
 import OperationalExpedientePage from "../pages/Expedientes/OperationalExpedientePage";
 import AuthorizationCenterPage from "../pages/Operations/AuthorizationCenterPage";
+import MyJourneyPage from "../pages/Operations/MyJourneyPage";
+import OperationalCalendarPage from "../pages/Operations/OperationalCalendarPage";
+import CentralAdministrationPage from "../pages/Enterprise/CentralAdministrationPage";
 
 function AppRoutes() {
   return (
@@ -98,6 +101,9 @@ function AppRoutes() {
         <Route element={<MainLayout><ChiefTerminalDetailPage /></MainLayout>} path="/terminales/:terminalId" />
         <Route element={<MainLayout><OperationalExpedientePage /></MainLayout>} path="/expedientes/:type/:id" />
         <Route element={<MainLayout><AuthorizationCenterPage /></MainLayout>} path="/autorizaciones" />
+        <Route element={<MainLayout><MyJourneyPage /></MainLayout>} path="/mi-jornada" />
+        <Route element={<MainLayout><OperationalCalendarPage /></MainLayout>} path="/calendario" />
+        <Route element={<MainLayout><CentralAdministrationPage /></MainLayout>} path="/administracion-central" />
         <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Inventario, grabadores asociados y estado de conexion" type="camaras" /></MainLayout>} path="/camaras" />
         <Route element={<MainLayout><RefaccionesPage /></MainLayout>} path="/refacciones" />
         <Route element={<MainLayout><ReviewSchedulePage /></MainLayout>} path="/mantenimiento" />

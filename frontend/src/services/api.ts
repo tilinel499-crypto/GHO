@@ -248,7 +248,18 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     }
     if (response.status === 401 && path === "/auth/login") throw new Error("No se pudo iniciar sesión. Verifica usuario, contraseña y perfil seleccionado.");
     if (response.status === 401) throw new Error("Inicia sesión para continuar.");
-    if (response.status === 403) throw new Error("Acceso denegado (403). Tu perfil no tiene permiso para esta acción. Si consideras que sí debería tenerlo, contacta a Administración e indica el módulo y la acción que intentabas realizar.");
+    if (response.status === 403) {
+      const serverDetail = detail.toLocaleLowerCase("es-MX");
+      if (serverDetail.includes("terminal") || serverDetail.includes("alcance") || serverDetail.includes("asignad")) {
+        throw new Error("No tienes acceso a esta terminal o a la información solicitada. Verifica tu terminal asignada con Administración.");
+      }
+      if (path.startsWith("/mantenimiento-preventivo")) {
+        throw new Error(method !== "GET"
+          ? "Esta configuración preventiva está restringida a Administración."
+          : "Tu perfil no tiene acceso de consulta a este módulo preventivo. Verifica tus permisos o el alcance asignado.");
+      }
+      throw new Error("Acceso denegado (403). Tu perfil no tiene permiso para esta acción. Si debería tenerlo, cierra sesión y vuelve a entrar; si persiste, solicita a Administración la revisión del permiso.");
+    }
     if (response.status === 405 && path === "/unidades/captura") {
       throw new Error("El backend activo no reconoce el registro rápido de autobuses. Reinicia Spring Boot con la versión actualizada y vuelve a intentar.");
     }
@@ -1511,6 +1522,8 @@ export interface ProjectRecord {
   estado: "Planeacion" | "Activo" | "Pausado" | "Finalizado";
   fechaInicio?: string | null;
   fechaLimite?: string | null;
+  terminalId?: number | null;
+  terminalNombre?: string | null;
   totalTareas: number;
   tareasFinalizadas: number;
   fechaCreacion: string;
@@ -1543,6 +1556,7 @@ export async function createProject(project: {
   responsable: string;
   fechaInicio?: string;
   fechaLimite?: string;
+  terminalId?: number;
 }): Promise<ProjectRecord> {
   return apiRequest<ProjectRecord>("/proyectos", { method: "POST", body: JSON.stringify(project) });
 }

@@ -6,12 +6,14 @@ import {
   createProjectTask,
   fetchProjectTasks,
   fetchProjects,
+  fetchTerminalOptions,
   fetchWorkOrders,
   updateProjectState,
   updateProjectTask,
   updateProjectTaskDependencies,
   type ProjectRecord,
   type ProjectTaskRecord,
+  type TerminalOption,
 } from "../../services/api";
 
 const taskStates: ProjectTaskRecord["estado"][] = ["Pendiente", "En proceso", "Bloqueada", "Finalizada"];
@@ -33,6 +35,7 @@ function ProjectsPage() {
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [tasks, setTasks] = useState<ProjectTaskRecord[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>([]);
+  const [terminals, setTerminals] = useState<TerminalOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [tasksLoading, setTasksLoading] = useState(false);
@@ -41,11 +44,12 @@ function ProjectsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchProjects(), fetchWorkOrders()])
-      .then(([loadedProjects, loadedOrders]) => {
+    Promise.all([fetchProjects(), fetchWorkOrders(), fetchTerminalOptions()])
+      .then(([loadedProjects, loadedOrders, loadedTerminals]) => {
         if (!active) return;
         setProjects(loadedProjects);
         setWorkOrders(loadedOrders);
+        setTerminals(loadedTerminals);
         setSelectedProjectId(loadedProjects[0]?.id ?? null);
       })
       .catch((loadError: unknown) => {
@@ -99,6 +103,7 @@ function ProjectsPage() {
         responsable: String(form.get("responsable") ?? ""),
         fechaInicio: String(form.get("fechaInicio") ?? "") || undefined,
         fechaLimite: String(form.get("fechaLimite") ?? "") || undefined,
+        terminalId: form.get("terminalId") ? Number(form.get("terminalId")) : user?.terminalId ?? undefined,
       });
       formElement.reset();
       await reloadProjects(created.id);
@@ -238,6 +243,12 @@ function ProjectsPage() {
             </label>
             <label className="block text-xs font-semibold text-slate-700">Responsable
               <input name="responsable" required maxLength={100} defaultValue={user?.username ?? ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">Terminal
+              <select name="terminalId" required defaultValue={user?.terminalId ? String(user.terminalId) : ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="" disabled>Selecciona una terminal</option>
+                {terminals.map((terminal) => <option key={terminal.id} value={terminal.id}>{terminal.nombre}</option>)}
+              </select>
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="text-xs font-semibold text-slate-700">Inicio<input name="fechaInicio" type="date" className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>

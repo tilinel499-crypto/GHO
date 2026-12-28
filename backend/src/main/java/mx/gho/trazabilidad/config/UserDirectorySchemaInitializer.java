@@ -8,6 +8,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+
 @Component
 @Profile("!test")
 public class UserDirectorySchemaInitializer implements ApplicationRunner {
@@ -15,13 +18,28 @@ public class UserDirectorySchemaInitializer implements ApplicationRunner {
     private static final Logger logger = LoggerFactory.getLogger(UserDirectorySchemaInitializer.class);
 
     private final JdbcTemplate jdbcTemplate;
+    private final DataSource dataSource;
 
-    public UserDirectorySchemaInitializer(JdbcTemplate jdbcTemplate) {
+    public UserDirectorySchemaInitializer(JdbcTemplate jdbcTemplate, DataSource dataSource) {
         this.jdbcTemplate = jdbcTemplate;
+        this.dataSource = dataSource;
     }
 
     @Override
     public void run(ApplicationArguments args) {
+        final String databaseProductName;
+        try (Connection connection = dataSource.getConnection()) {
+            databaseProductName = connection.getMetaData().getDatabaseProductName();
+        } catch (Exception exception) {
+            logger.warn("No fue posible identificar el motor de base de datos; se omitió la migración del directorio.", exception);
+            return;
+        }
+
+        if (!"PostgreSQL".equalsIgnoreCase(databaseProductName)) {
+            logger.debug("La migración automática del directorio solo aplica a PostgreSQL; motor actual: {}", databaseProductName);
+            return;
+        }
+
         Boolean usersTableExists = jdbcTemplate.queryForObject(
                 "SELECT to_regclass('usuarios') IS NOT NULL",
                 Boolean.class);

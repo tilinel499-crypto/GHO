@@ -6,15 +6,19 @@ import {
   fetchActiveUnits,
   fetchDailyTechnicalOperations,
   fetchDisks,
+  fetchInterventions,
   fetchIncidents,
   fetchReviews,
+  fetchTeamWorkday,
   fetchTerminalOptions,
   fetchUsers,
   fetchWorkOrders,
   fetchSlaEscalations,
   type ActiveUnitOption,
   type DailyTechnicalOperationRecord,
+  type InterventionRecord,
   type SlaEscalation,
+  type TeamWorkdayRecord,
   type TerminalOption,
   type UsuarioResponse,
 } from "../../services/api";
@@ -26,6 +30,7 @@ interface ChiefData {
   incidents: IncidentRecord[];
   reviews: ReviewRecord[];
   orders: WorkOrderRecord[];
+  interventions: InterventionRecord[];
   users: UsuarioResponse[];
   units: ActiveUnitOption[];
   operations: DailyTechnicalOperationRecord[];
@@ -38,6 +43,7 @@ const emptyData: ChiefData = {
   incidents: [],
   reviews: [],
   orders: [],
+  interventions: [],
   users: [],
   units: [],
   operations: [],
@@ -47,12 +53,15 @@ const emptyData: ChiefData = {
 function ChiefDashboard() {
   const { user } = useAuth();
   const [data, setData] = useState(emptyData);
+  const [teamWorkdays, setTeamWorkdays] = useState<TeamWorkdayRecord[]>([]);
+  const [liveOrders, setLiveOrders] = useState<WorkOrderRecord[]>([]);
+  const [liveInterventions, setLiveInterventions] = useState<InterventionRecord[]>([]);
   const [terminalFilter, setTerminalFilter] = useState("");
   const [period, setPeriod] = useState("Hoy");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDate(new Date());
 
   const refresh = useCallback(async () => {
-    const [terminals, disks, incidents, reviews, orders, users, units, operations, escalations] = await Promise.all([
+    const [terminals, disks, incidents, reviews, orders, users, units, operations, escalations, interventions] = await Promise.all([
       fetchTerminalOptions(),
       fetchDisks(),
       fetchIncidents(),
@@ -62,19 +71,32 @@ function ChiefDashboard() {
       fetchActiveUnits(),
       fetchDailyTechnicalOperations(),
       fetchSlaEscalations(100),
+      fetchInterventions({ page: "0", size: "500" }),
     ]);
-    setData({ terminals, disks, incidents, reviews, orders, users, units, operations, escalations });
+    setData({ terminals, disks, incidents, reviews, orders, interventions, users, units, operations, escalations });
   }, []);
 
   const { lastUpdatedAt, error, isRefreshing, retry } = useApiPolling(refresh);
   const dataReady = lastUpdatedAt !== null;
+  const refreshTeam = useCallback(async () => {
+    const [team, orders, interventions] = await Promise.all([
+      fetchTeamWorkday(),
+      fetchWorkOrders(),
+      fetchInterventions({ estado: "En proceso", page: "0", size: "500" }),
+    ]);
+    setTeamWorkdays(team);
+    setLiveOrders(orders);
+    setLiveInterventions(interventions);
+  }, []);
+  const { error: teamError, isRefreshing: refreshingTeam, lastUpdatedAt: teamUpdatedAt, retry: retryTeam } =
+    useApiPolling(refreshTeam, { intervalMs: 30_000 });
 
   const fromDate = useMemo(() => {
     const date = new Date();
     if (period === "Ayer") date.setDate(date.getDate() - 1);
     if (period === "Semana") date.setDate(date.getDate() - 7);
     if (period === "Mes") date.setMonth(date.getMonth() - 1);
-    return date.toISOString().slice(0, 10);
+    return businessDate(date);
   }, [period]);
 
   const visibleTerminals = data.terminals.filter((terminal) =>
@@ -118,11 +140,9 @@ function ChiefDashboard() {
   }).sort((first, second) =>
     second.attention - first.attention || first.terminal.nombre.localeCompare(second.terminal.nombre, "es-MX"));
 
-  const personnel = data.users
-    .filter((item) => item.activo && (!terminalFilter || item.terminalId === Number(terminalFilter)))
-    .filter((item) => ["Coordinador", "Tecnico", "Auxiliar", "Supervisor"].includes(item.rol))
-    .sort((first, second) => first.nombre.localeCompare(second.nombre, "es-MX"))
-    .slice(0, 8);
+  const personnel = teamWorkdays
+    .filter((item) => !terminalFilter || item.terminal === data.terminals.find((terminal) => terminal.id === terminalFilter)?.nombre)
+    .sort((first, second) => first.nombre.localeCompare(second.nombre, "es-MX"));
 
   const recentActivity = [
     ...data.reviews.map((review) => ({
@@ -139,6 +159,13 @@ function ChiefDashboard() {
       title: `${operation.unidadClave}: ${operation.discoBajaClave} → ${operation.discoSubeClave}`,
       terminal: operation.unidadClave ? data.units.find((unit) => unit.id === operation.unidadId)?.terminalNombre ?? "Sin terminal" : "Sin terminal",
     })),
+    ...data.interventions.map((intervention) => ({
+      id: `intervention-${intervention.id}`,
+      date: intervention.fechaInicio,
+      type: "Intervención",
+      title: `${intervention.tecnico} · ${intervention.actividad} · ${intervention.estado}`,
+      terminal: intervention.terminalNombre ?? "Sin terminal",
+    })),
     ...data.incidents.map((incident) => ({
       id: `incident-${incident.id}`,
       date: incident.fecha,
@@ -147,7 +174,7 @@ function ChiefDashboard() {
       terminal: data.disks.find((disk) => disk.id === incident.discoId)?.terminal ?? "Sin terminal",
     })),
   ].filter((item) =>
-    (period === "Hoy" ? item.date === today : item.date >= fromDate)
+    (period === "Hoy" ? item.date.slice(0, 10) === today : item.date.slice(0, 10) >= fromDate)
     && (!terminalFilter || item.terminal === data.terminals.find((terminal) => terminal.id === terminalFilter)?.nombre))
     .sort((first, second) => second.date.localeCompare(first.date))
     .slice(0, 8);
@@ -221,7 +248,7 @@ function ChiefDashboard() {
 
       <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Resumen ejecutivo">
         <ChiefKpi label="Terminales" value={visibleTerminals.length} detail="En el alcance actual" />
-        <ChiefKpi label="Personal activo" value={personnel.filter((item) => item.activo).length} detail="Cuentas habilitadas" />
+        <ChiefKpi label="Personal en jornada" value={personnel.filter((item) => item.enJornada).length} detail={`${personnel.filter((item) => item.cuentaActiva).length} cuentas habilitadas`} />
         <ChiefKpi label="Discos activos" value={visibleDisks.filter((disk) => disk.estado !== "Retirado").length} detail="En terminales visibles" />
         <ChiefKpi label="Revisiones" value={todayReviews.length} detail={`Periodo: ${period.toLocaleLowerCase("es-MX")}`} />
         <ChiefKpi label="Incidencias abiertas" value={openIncidents.length} detail="Requieren seguimiento" tone="red" />
@@ -263,23 +290,55 @@ function ChiefDashboard() {
 
       <div className="mb-5 grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Personal y actividad registrada</p>
-          <h2 className="mt-1 text-lg font-bold text-slate-950">Equipo bajo supervisión</h2>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Jornada y trabajo registrado</p>
+              <h2 className="mt-1 text-lg font-bold text-slate-950">Equipo bajo supervisión</h2>
+                  <p className="mt-1 text-xs text-slate-500">Jornada iniciada por cada persona y órdenes/intervenciones registradas; sin monitoreo de pantalla o teclado.</p>
+            </div>
+            <p className="text-xs text-slate-500">
+              {teamUpdatedAt ? `Actualizado ${teamUpdatedAt.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "Cargando estado del equipo…"}
+              {refreshingTeam ? " · actualizando" : ""}
+            </p>
+          </div>
+          {teamError && <div role="alert" className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <span>{teamError}</span>
+            <button type="button" onClick={retryTeam} className="font-bold underline">Reintentar</button>
+          </div>}
           <div className="mt-4 divide-y divide-slate-100">
             {personnel.map((person) => {
               const personActivity = recentActivity.filter((item) =>
                 item.title.toLocaleLowerCase("es-MX").includes(person.nombre.toLocaleLowerCase("es-MX")));
+              const aliases = new Set([person.nombre, person.username]
+                .map((value) => value.toLocaleLowerCase("es-MX").trim()));
+              const activeOrder = liveOrders.find((order) =>
+                order.estado === "En proceso"
+                && aliases.has(order.responsable.toLocaleLowerCase("es-MX").trim()));
+              const activeIntervention = liveInterventions.find((intervention) =>
+                aliases.has(intervention.tecnico.toLocaleLowerCase("es-MX").trim()));
+              const currentWork = [
+                activeOrder ? `Orden: ${activeOrder.titulo}` : "",
+                activeIntervention ? `Intervención: ${activeIntervention.actividad} · ${activeIntervention.unidadClave}` : "",
+              ].filter(Boolean);
+              const latestActivity = personActivity[0];
               return (
-                <Link key={person.id} to="/usuarios" className="flex items-center gap-3 py-3">
-                  <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-xs font-black text-slate-700">
+                <Link key={person.usuarioId} to="/usuarios" className="flex items-center gap-3 py-3">
+                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-black ${person.enJornada ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
                     {person.nombre.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1">
                     <strong className="block truncate text-sm text-slate-900">{person.nombre}</strong>
-                    <span className="text-xs text-slate-500">{person.rol} · {person.terminalNombre ?? "Sin terminal"}</span>
+                    <span className="text-xs text-slate-500">{person.rol} · {person.terminal ?? "Sin terminal"}</span>
+                    <span className="mt-1 block truncate text-xs text-slate-600">
+                      {currentWork.length ? currentWork.join(" · ") : latestActivity ? `${latestActivity.type}: ${latestActivity.title}` : "Sin actividad registrada recientemente"}
+                    </span>
                   </span>
-                  <span className={`text-xs font-semibold ${personActivity.length ? "text-emerald-700" : "text-slate-500"}`}>
-                    {personActivity.length ? `${personActivity.length} eventos registrados` : "Sin eventos en el periodo"}
+                  <span className="shrink-0 text-right">
+                    <span className={`block text-xs font-bold ${!person.cuentaActiva ? "text-red-700" : person.enJornada ? "text-emerald-700" : "text-slate-500"}`}>
+                      {!person.cuentaActiva ? "Cuenta inactiva" : person.enJornada ? "En jornada" : "Fuera de jornada"}
+                    </span>
+                    <span className="mt-1 block text-xs text-slate-500">{formatWorkMinutes(person.minutosTrabajados)} hoy</span>
+                    {personActivity.length > 0 && <span className="mt-1 block text-[10px] text-slate-400">{personActivity.length} eventos</span>}
                   </span>
                 </Link>
               );
@@ -333,11 +392,28 @@ function ChiefDashboard() {
       </div>
 
       <p className="mt-5 text-right text-[10px] text-slate-400">
-        {dataReady ? "Datos actualizados " + (lastUpdatedAt?.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) ?? "") + (isRefreshing ? " · actualizando…" : "") : "Cargando datos del servidor…"}
+        {dataReady ? "Datos operativos actualizados " + (lastUpdatedAt?.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) ?? "") + (isRefreshing ? " · actualizando…" : "") : "Cargando datos del servidor…"}
         {user?.nombre ? ` · ${user.nombre}` : ""}
       </p>
     </div>
   );
+}
+
+function formatWorkMinutes(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return `${hours} h ${String(remainingMinutes).padStart(2, "0")} min`;
+}
+
+function businessDate(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 function ChiefKpi({ label, value, detail, tone }: { label: string; value: number; detail: string; tone?: "red" }) {

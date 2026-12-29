@@ -2631,6 +2631,50 @@ export interface UsuarioResponse {
   regionId?: number | null;
   regionNombre?: string | null;
   debeCambiarPassword: boolean;
+  terminalesACargoIds?: number[];
+}
+
+export interface WorkdayRecord {
+  id: number;
+  inicio: string;
+  fin: string | null;
+  minutos: number;
+}
+
+export interface MyWorkdayResponse {
+  fecha: string;
+  enJornada: boolean;
+  inicioActual: string | null;
+  minutosTrabajados: number;
+  registros: WorkdayRecord[];
+}
+
+export interface TeamWorkdayRecord {
+  usuarioId: number;
+  nombre: string;
+  username: string;
+  rol: string;
+  terminal: string | null;
+  cuentaActiva: boolean;
+  enJornada: boolean;
+  inicioActual: string | null;
+  minutosTrabajados: number;
+}
+
+export async function fetchMyWorkday(): Promise<MyWorkdayResponse> {
+  return apiRequest<MyWorkdayResponse>("/jornadas/mi-dia");
+}
+
+export async function startMyWorkday(): Promise<MyWorkdayResponse> {
+  return apiRequest<MyWorkdayResponse>("/jornadas/iniciar", { method: "POST" });
+}
+
+export async function finishMyWorkday(): Promise<MyWorkdayResponse> {
+  return apiRequest<MyWorkdayResponse>("/jornadas/finalizar", { method: "POST" });
+}
+
+export async function fetchTeamWorkday(): Promise<TeamWorkdayRecord[]> {
+  return apiRequest<TeamWorkdayRecord[]>("/jornadas/equipo");
 }
 
 export async function fetchUsers(): Promise<UsuarioResponse[]> {

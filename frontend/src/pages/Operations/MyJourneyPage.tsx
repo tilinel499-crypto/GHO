@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { useApiPolling } from "../../hooks/useApiPolling";
 import {
+  fetchMyWorkday,
   fetchProjectTasks,
   fetchProjects,
   fetchWorkOrders,
+  finishMyWorkday,
+  startMyWorkday,
+  type MyWorkdayResponse,
   type ProjectRecord,
   type ProjectTaskRecord,
 } from "../../services/api";
@@ -18,6 +23,16 @@ export default function MyJourneyPage() {
   const [statusFilter, setStatusFilter] = useState("Todas");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [workday, setWorkday] = useState<MyWorkdayResponse | null>(null);
+  const [savingWorkday, setSavingWorkday] = useState(false);
+
+  const refreshWorkday = useCallback(async () => {
+    setWorkday(await fetchMyWorkday());
+  }, []);
+  const { error: workdayError, isRefreshing: refreshingWorkday, retry: retryWorkday } = useApiPolling(
+    refreshWorkday,
+    { intervalMs: 60_000 },
+  );
 
   useEffect(() => {
     let active = true;
@@ -70,6 +85,18 @@ export default function MyJourneyPage() {
     + openOrders.filter((order) => order.estado === "Bloqueada").length;
   const overdueCount = overdueTasks.length + overdueOrders.length;
 
+  async function toggleWorkday() {
+    setSavingWorkday(true);
+    setError("");
+    try {
+      setWorkday(workday?.enJornada ? await finishMyWorkday() : await startMyWorkday());
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "No se pudo actualizar tu jornada.");
+    } finally {
+      setSavingWorkday(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-[1500px]">
       <header className="mb-5 rounded-[24px] bg-slate-950 px-5 py-6 text-white">
@@ -81,6 +108,54 @@ export default function MyJourneyPage() {
       </header>
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
+      {workdayError && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <span>{workdayError}</span>
+        <button type="button" onClick={retryWorkday} className="font-bold underline">Reintentar</button>
+      </div>}
+
+      <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-label="Registro de jornada">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Control de jornada · Hoy</p>
+            <h2 className="mt-1 text-lg font-bold text-slate-950">
+              {workday?.enJornada ? "Tu jornada está en curso" : "Registra el inicio de tu jornada"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {workday?.inicioActual
+                ? `Inicio ${new Date(workday.inicioActual).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`
+                : "El tiempo se calcula desde tus registros de inicio y fin; no desde el tiempo conectado."}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Horas registradas</p>
+              <p className="text-xl font-black text-slate-950">{formatWorkMinutes(workday?.minutosTrabajados ?? 0)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void toggleWorkday()}
+              disabled={savingWorkday || Boolean(workdayError) || !workday}
+              className={`min-h-11 rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${workday?.enJornada ? "bg-amber-700 hover:bg-amber-800" : "bg-emerald-700 hover:bg-emerald-800"}`}
+            >
+              {savingWorkday ? "Guardando…" : workday?.enJornada ? "Finalizar jornada" : "Iniciar jornada"}
+            </button>
+          </div>
+        </div>
+        {workday?.registros.length ? <ul className="mt-4 flex flex-wrap gap-2">
+          {workday.registros.map((record) => <li key={record.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            {new Date(record.inicio).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
+            {" – "}
+            {record.fin
+              ? new Date(record.fin).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })
+              : "En curso"}
+            {" · "}
+            {formatWorkMinutes(record.minutos)}
+          </li>)}
+        </ul> : null}
+        <p className="mt-3 text-right text-[10px] text-slate-400">
+          {refreshingWorkday ? "Actualizando…" : "Las horas se actualizan automáticamente cada minuto."}
+        </p>
+      </section>
 
       {!loading && (overdueCount > 0 || blockedCount > 0) && <section role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
         <strong>Atención de jornada:</strong>
@@ -164,6 +239,12 @@ export default function MyJourneyPage() {
       </div>
     </div>
   );
+}
+
+function formatWorkMinutes(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return `${hours} h ${String(remainingMinutes).padStart(2, "0")} min`;
 }
 
 function JourneyKpi({ label, value, tone }: { label: string; value: number; tone?: "red" | "amber" | "green" }) {

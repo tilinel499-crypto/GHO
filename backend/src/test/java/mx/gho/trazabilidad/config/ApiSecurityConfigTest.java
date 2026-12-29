@@ -57,6 +57,16 @@ class ApiSecurityConfigTest {
         assertTrue(isAllowedForTerminal("POST", "/api/entregas-turno/42/recibir"));
     }
 
+    @Test
+    void terminalScopedRolesCanManageTheirOwnWorkdayAndJefesCanLoadTeamStatus() {
+        assertTrue(isAllowedForTerminal("GET", "/api/jornadas/mi-dia"));
+        assertTrue(isAllowedForTerminal("GET", "/api/jornadas/equipo"));
+        assertTrue(isAllowedForTerminal("POST", "/api/jornadas/iniciar"));
+        assertTrue(isAllowedForTerminal("POST", "/api/jornadas/finalizar"));
+        assertTrue(ApiSecurityConfig.isAllowedForCoordinator(request("POST", "/api/jornadas/iniciar")));
+        assertTrue(ApiSecurityConfig.isAllowedForCoordinator(request("POST", "/api/jornadas/finalizar")));
+    }
+
     private static boolean isAllowedForTerminal(String method, String path) {
         return ApiSecurityConfig.isAllowedForTerminal(request(method, path));
     }

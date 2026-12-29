@@ -52,6 +52,11 @@ class ApiSecurityConfigTest {
                 request("PATCH", "/api/refacciones/reservas/42/consumo")));
     }
 
+    @Test
+    void terminalScopedRolesCanAcknowledgeAWorkShiftHandoff() {
+        assertTrue(isAllowedForTerminal("POST", "/api/entregas-turno/42/recibir"));
+    }
+
     private static boolean isAllowedForTerminal(String method, String path) {
         return ApiSecurityConfig.isAllowedForTerminal(request(method, path));
     }

@@ -188,6 +188,7 @@ public class ApiSecurityConfig {
                     "/api/usuarios", "/api/terminales/solicitudes", "/api/movimientos/traslados").contains(path)
                     || path.matches("/api/refacciones/\\d+/(movimientos|reservas)")
                     || path.matches("/api/proyectos/\\d+/tareas")
+                    || path.matches("/api/entregas-turno/\\d+/recibir")
                     || path.matches("/api/terminales/solicitudes/\\d+/(aprobar|rechazar)");
         }
         if ("PATCH".equals(method)) {
@@ -206,7 +207,6 @@ public class ApiSecurityConfig {
         }
         if ("PUT".equals(method)) return path.matches("/api/discos/\\d+")
                 || path.matches("/api/proyectos/tareas/\\d+/dependencias");
-                if ("POST".equals(method) && path.matches("/api/entregas-turno/\\d+/recibir")) return true;
         return false;
     }
 

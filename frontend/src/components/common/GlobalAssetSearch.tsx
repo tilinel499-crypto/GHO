@@ -5,6 +5,7 @@ import { useOperations } from "../../context/OperationsContext";
 import { canSearchAssetsForRole, isRouteAllowedForRole } from "../../config/roleAccess";
 import { roleWorkspaces } from "../../config/roleWorkspace";
 import { fetchSupportRequests, type SupportRequestRecord } from "../../services/api";
+import { normalizeSearchText } from "../../utils/catalogSearch";
 
 interface SearchResult {
   id: string;
@@ -86,16 +87,16 @@ function GlobalAssetSearch() {
     return () => { active = false; };
   }, [canSearchRequests]);
 
-  const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
+  const normalizedQuery = normalizeSearchText(query);
   const matchingCommands = availableCommands.filter((command) => normalizedQuery.length < 2
     ? true
-    : `${command.title} ${command.detail} ${command.keywords}`.toLocaleLowerCase("es-MX").includes(normalizedQuery))
+    : normalizeSearchText(`${command.title} ${command.detail} ${command.keywords}`).includes(normalizedQuery))
     .slice(0, normalizedQuery.length < 2 ? 4 : 6);
   const matchingRequests = normalizedQuery.length < 2 ? [] : requests.filter((request) =>
-    `${request.folio} ${request.titulo} ${request.discoClave} ${request.terminal} ${request.estado}`
-      .toLocaleLowerCase("es-MX").includes(normalizedQuery)).slice(0, 5);
+    normalizeSearchText(`${request.folio} ${request.titulo} ${request.discoClave} ${request.terminal} ${request.estado}`)
+      .includes(normalizedQuery)).slice(0, 5);
   const results = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase("es-MX");
+    const term = normalizeSearchText(query);
     if (term.length < 2) return [];
     const all: SearchResult[] = [
       ...data.terminales.map((terminal) => ({ id: `terminal-${terminal.id}`, recordId: terminal.id, title: terminal.nombre, detail: `${terminal.region} · terminal`, type: "Terminal" as const, to: "/terminales" })),
@@ -108,7 +109,7 @@ function GlobalAssetSearch() {
     ];
     return all
       .filter((item) => canNavigateTo(item.to))
-      .filter((item) => `${item.title} ${item.detail} ${item.type}`.toLocaleLowerCase("es-MX").includes(term))
+      .filter((item) => normalizeSearchText(`${item.title} ${item.detail} ${item.type}`).includes(term))
       .slice(0, 8);
   }, [data, query, role]);
 
@@ -205,10 +206,10 @@ function GlobalAssetSearch() {
 
   return <div className="relative w-full max-w-sm">
     <label className="sr-only" htmlFor="global-asset-search">{searchesAssets ? "Buscar activos, sitios, trabajos y acciones" : "Buscar herramientas de tu espacio"}</label>
-    <div className="flex items-center gap-2 border border-slate-200 bg-white px-3 py-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
+    <div className="flex min-h-11 items-center gap-2 border border-slate-200 bg-white px-3 py-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
       <span className="text-slate-400" aria-hidden="true">⌕</span>
-      <input ref={inputRef} id="global-asset-search" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder={searchesAssets ? "Buscar discos, trabajos o acciones · Ctrl K" : "Buscar herramientas de tu espacio · Ctrl K"} value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setSelected(null); } }} />
-      {query && <button type="button" className="text-xs text-slate-500" onClick={() => { setQuery(""); setOpen(false); }} aria-label="Limpiar busqueda">Limpiar</button>}
+      <input ref={inputRef} id="global-asset-search" enterKeyHint="search" className="min-h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder={searchesAssets ? "Buscar discos, trabajos o acciones · Ctrl K" : "Buscar herramientas de tu espacio · Ctrl K"} value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setSelected(null); } }} />
+      {query && <button type="button" className="min-h-10 px-2 text-xs text-slate-500" onClick={() => { setQuery(""); setOpen(false); }} aria-label="Limpiar búsqueda">Limpiar</button>}
     </div>
     {open && <>
       <button type="button" className="fixed inset-0 z-20 cursor-default" aria-label="Cerrar resultados" onClick={() => setOpen(false)} />
@@ -233,11 +234,11 @@ function GlobalAssetSearch() {
     {selected && <div className="fixed inset-0 z-50 bg-slate-950/45" role="presentation">
       <button type="button" className="absolute inset-0 h-full w-full cursor-default" aria-label="Cerrar ficha rápida" onClick={() => setSelected(null)} />
       <aside className="relative ml-auto flex h-full w-full max-w-2xl flex-col overflow-y-auto bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="quick-panel-title">
-        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-5">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-700">Consulta relacionada · {selected.type}</p><h2 id="quick-panel-title" className="mt-2 truncate text-xl font-bold text-slate-950">{selected.title}</h2><p className="mt-1 text-sm text-slate-500">{selected.detail}</p></div>
-          <button type="button" className="shrink-0 border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50" aria-label="Cerrar ficha rápida" onClick={() => setSelected(null)}>Cerrar</button>
+          <button type="button" className="min-h-11 shrink-0 border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50" aria-label="Cerrar ficha rápida" onClick={() => setSelected(null)}>Cerrar</button>
         </header>
-        <div className="space-y-7 p-6">
+        <div className="space-y-7 p-4 sm:p-6">
           {linkedAssets.length > 0 && <section>
             <div><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Equipos del sitio</p><p className="mt-1 text-sm text-slate-600">Infraestructura conectada con esta terminal o activo.</p></div>
             <div className="mt-3 divide-y divide-slate-200 border-y border-slate-200">{linkedAssets.map((asset) => <Link key={asset.id} to={asset.to} onClick={() => setSelected(null)} className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-slate-50"><span><strong className="text-sm text-slate-900">{asset.title}</strong><span className="mt-1 block text-xs text-slate-500">{asset.detail}</span></span><span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">{asset.type}</span></Link>)}</div>

@@ -7,8 +7,6 @@ import { fetchTerminalOptions, registerDiskQuick, type DiskIdentifierType, type 
 import { createDiskCaptureQrUrl } from "../../utils/diskQr";
 import { saveOfflineDiskDraft, type OfflineDiskDraft } from "../../utils/offlineDiskDrafts";
 
-const DEFAULT_TERMINAL = "Atlacomulco";
-
 interface QuickDiskRegistrationFormProps {
   identifier: string;
   allowIdentifierEdit?: boolean;
@@ -38,7 +36,8 @@ export default function QuickDiskRegistrationForm({
   const [marca, setMarca] = useState("");
   const [modelo, setModelo] = useState("");
   const [numeroSerie, setNumeroSerie] = useState("");
-  const [terminal, setTerminal] = useState(DEFAULT_TERMINAL);
+  const [terminal, setTerminal] = useState(user?.terminalNombre ?? "");
+  const [terminalsLoaded, setTerminalsLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<QuickDiskRegistrationResponse | null>(null);
@@ -50,23 +49,25 @@ export default function QuickDiskRegistrationForm({
       if (!active) return;
       const activeItems = items.filter((item) => item.activo);
       setTerminals(activeItems);
+      setTerminal((current) => {
+        const preferred = activeItems.find((item) => item.nombre.toLocaleLowerCase("es-MX")
+          === user?.terminalNombre?.trim().toLocaleLowerCase("es-MX"));
+        if (preferred) return preferred.nombre;
+        const currentOption = activeItems.find((item) => item.nombre.toLocaleLowerCase("es-MX")
+          === current.toLocaleLowerCase("es-MX"));
+        return currentOption?.nombre ?? activeItems[0]?.nombre ?? current;
+      });
     }).catch((loadError: unknown) => {
       if (active) setTerminalError(loadError instanceof Error
         ? `No se pudieron cargar las terminales: ${loadError.message}`
         : "No se pudieron cargar las terminales.");
-    });
+    }).finally(() => { if (active) setTerminalsLoaded(true); });
     return () => { active = false; };
-  }, []);
+  }, [user?.terminalNombre]);
 
   const modelOptions = useMemo(() => modelsByBrand[marca] ?? [], [marca, modelsByBrand]);
-  const terminalOptions = useMemo(() => {
-    const defaultTerminal = terminals.find((item) => item.nombre.toLocaleLowerCase("es-MX") === DEFAULT_TERMINAL.toLocaleLowerCase("es-MX"));
-    const otherTerminals = terminals.filter((item) => item.nombre.toLocaleLowerCase("es-MX") !== DEFAULT_TERMINAL.toLocaleLowerCase("es-MX"));
-    return [
-      { id: defaultTerminal?.id ?? "default-atlacomulco", nombre: DEFAULT_TERMINAL, activo: true },
-      ...otherTerminals,
-    ];
-  }, [terminals]);
+  const terminalOptions = terminals;
+  const noTerminalAvailable = terminalsLoaded && !terminalError && !terminals.length;
 
   useEffect(() => {
     if (identifierType === "SERIE_FISICA" && !numeroSerie.trim()) {
@@ -166,6 +167,7 @@ export default function QuickDiskRegistrationForm({
       <span className="mt-1 block text-xs font-normal text-slate-600">El valor leído se conservará como identificador asociado; la clave interna HDO se genera por separado.</span>
     </label>
     {terminalError && <p role={navigator.onLine ? "alert" : "status"} className={`text-sm ${navigator.onLine ? "text-red-800" : "text-amber-900"}`}>{terminalError}{!navigator.onLine ? " Puedes guardar este registro como borrador local." : ""}</p>}
+    {noTerminalAvailable && <p role={navigator.onLine ? "alert" : "status"} className={`text-sm ${navigator.onLine ? "text-red-800" : "text-amber-900"}`}>No hay una terminal asignada disponible para esta cuenta. Verifica la asignación con Administración.</p>}
     <div className="grid gap-3 sm:grid-cols-2">
       <SharedCatalogField id="quick-disk-brand" label="Fabricante" catalog="disco.marca" value={marca} suggestions={brands} onChange={setMarca} maxLength={100} required />
       <SharedCatalogField id="quick-disk-model" label="Modelo" catalog="disco.modelo" value={modelo} suggestions={modelOptions} onChange={setModelo} maxLength={100} required />
@@ -173,14 +175,14 @@ export default function QuickDiskRegistrationForm({
         <input className="input mt-1" value={numeroSerie} onChange={(event) => setNumeroSerie(event.target.value)} maxLength={150} />
       </label>
       <label className="text-sm font-semibold text-slate-700">Terminal de registro
-        <select className="input mt-1" value={terminal} onChange={(event) => setTerminal(event.target.value)} required disabled={Boolean(terminalError && navigator.onLine)}>
+        <select className="input mt-1 min-h-11" value={terminal} onChange={(event) => setTerminal(event.target.value)} required disabled={Boolean((terminalError || noTerminalAvailable) && navigator.onLine)}>
           <option value="">Selecciona terminal</option>
           {terminalOptions.map((item) => <option key={item.id} value={item.nombre}>{item.nombre}</option>)}
         </select>
       </label>
     </div>
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-    <button className="bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled={saving || Boolean(terminalError && navigator.onLine)}>
+    <button className="min-h-12 w-full rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:w-auto" type="submit" disabled={saving || !terminal.trim() || Boolean((terminalError || noTerminalAvailable || !terminalsLoaded) && navigator.onLine)}>
       {saving ? "Procesando…" : "Registrar y generar QR"}
     </button>
   </form>;

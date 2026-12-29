@@ -11,6 +11,10 @@ describe("matchCatalogOption", () => {
     expect(matchCatalogOption(options, "  hdo-001 · serie-001  ")?.value).toBe("disk-1");
   });
 
+  it("normalizes accents when comparing search text", () => {
+    expect(matchCatalogOption([{ value: "camera", label: "Cámara Norte" }], "camara norte")?.value).toBe("camera");
+  });
+
   it("does not accept partial or unknown text as a catalog record", () => {
     expect(matchCatalogOption(options, "HDO-001")).toBeUndefined();
     expect(matchCatalogOption(options, "HDO-999 · Serie-999")).toBeUndefined();

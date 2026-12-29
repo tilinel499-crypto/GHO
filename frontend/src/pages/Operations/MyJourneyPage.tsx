@@ -56,10 +56,19 @@ export default function MyJourneyPage() {
     identityAliases.has(order.responsable.toLocaleLowerCase("es-MX").trim())
   ), [identityAliases, orders]);
 
-  const visibleTasks = statusFilter === "Todas" ? myTasks : myTasks.filter((task) => task.estado === statusFilter);
+  const today = new Date();
+  const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const visibleTasks = statusFilter === "Todas" ? myTasks : statusFilter === "Vencidas"
+    ? myTasks.filter((task) => task.estado !== "Finalizada" && task.fechaLimite && task.fechaLimite < todayDate)
+    : myTasks.filter((task) => task.estado === statusFilter);
   const pendingTasks = myTasks.filter((task) => task.estado !== "Finalizada");
   const completedTasks = myTasks.filter((task) => task.estado === "Finalizada");
-  const overdueTasks = pendingTasks.filter((task) => task.fechaLimite && task.fechaLimite < new Date().toISOString().slice(0, 10));
+  const overdueTasks = pendingTasks.filter((task) => task.fechaLimite && task.fechaLimite < todayDate);
+  const openOrders = myOrders.filter((order) => order.estado !== "Finalizada");
+  const overdueOrders = openOrders.filter((order) => order.vencimiento && order.vencimiento < todayDate);
+  const blockedCount = myTasks.filter((task) => task.estado === "Bloqueada").length
+    + openOrders.filter((order) => order.estado === "Bloqueada").length;
+  const overdueCount = overdueTasks.length + overdueOrders.length;
 
   return (
     <div className="mx-auto max-w-[1500px]">
@@ -73,11 +82,18 @@ export default function MyJourneyPage() {
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
 
-      <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen de jornada">
-        <JourneyKpi label="Asignadas" value={myTasks.length} />
-        <JourneyKpi label="Pendientes" value={pendingTasks.length} tone="amber" />
-        <JourneyKpi label="Vencidas" value={overdueTasks.length} tone="red" />
-        <JourneyKpi label="Finalizadas" value={completedTasks.length} tone="green" />
+      {!loading && (overdueCount > 0 || blockedCount > 0) && <section role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <strong>Atención de jornada:</strong>
+        {overdueCount > 0 && <span>{overdueCount} trabajo(s) vencido(s).</span>}
+        {blockedCount > 0 && <span>{blockedCount} trabajo(s) bloqueado(s).</span>}
+      </section>}
+
+      <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Resumen de jornada">
+        <JourneyKpi label="Tareas asignadas" value={myTasks.length} />
+        <JourneyKpi label="Trabajo abierto" value={pendingTasks.length + openOrders.length} tone="amber" />
+        <JourneyKpi label="Vencidas" value={overdueCount} tone="red" />
+        <JourneyKpi label="Bloqueadas" value={blockedCount} tone="amber" />
+        <JourneyKpi label="Tareas finalizadas" value={completedTasks.length} tone="green" />
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
@@ -88,7 +104,7 @@ export default function MyJourneyPage() {
               <h2 className="mt-1 text-lg font-bold text-slate-950">Jornada asignada</h2>
             </div>
             <select aria-label="Estado de tareas" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input max-w-52">
-              {["Todas", "Pendiente", "En proceso", "Bloqueada", "Finalizada"].map((status) => <option key={status}>{status}</option>)}
+              {["Todas", "Pendiente", "En proceso", "Bloqueada", "Vencidas", "Finalizada"].map((status) => <option key={status}>{status}</option>)}
             </select>
           </div>
           {loading ? <p className="py-10 text-center text-sm text-slate-500">Cargando tu jornada…</p> : (
@@ -123,23 +139,25 @@ export default function MyJourneyPage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Órdenes vinculadas</p>
             <h2 className="mt-1 text-lg font-bold text-slate-950">Trabajo operativo</h2>
             <div className="mt-4 space-y-2">
-              {myOrders.filter((order) => order.estado !== "Finalizada").slice(0, 8).map((order) =>
-                <Link key={order.id} to="/ordenes" className="block rounded-xl border border-slate-200 p-3 hover:border-blue-300">
+              {openOrders.slice(0, 8).map((order) => {
+                const isOverdue = Boolean(order.vencimiento && order.vencimiento < todayDate);
+                return <Link key={order.id} to={`/ordenes?orden=${encodeURIComponent(order.id)}`} className="block min-h-14 rounded-xl border border-slate-200 p-3 hover:border-blue-300">
                   <p className="text-sm font-semibold text-slate-900">{order.titulo}</p>
-                  <p className="mt-1 text-xs text-slate-500">{order.estado} · {order.terminal}</p>
-                </Link>)}
-              {!myOrders.filter((order) => order.estado !== "Finalizada").length && <p className="py-8 text-center text-sm text-slate-500">No hay órdenes abiertas asignadas.</p>}
+                  <p className={`mt-1 text-xs ${isOverdue || order.estado === "Bloqueada" ? "font-semibold text-red-700" : "text-slate-500"}`}>{order.estado} · {order.terminal} · Vence {order.vencimiento || "sin fecha"}</p>
+                </Link>;
+              })}
+              {!openOrders.length && <p className="py-8 text-center text-sm text-slate-500">No hay órdenes abiertas asignadas.</p>}
             </div>
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Accesos rápidos</p>
             <p className="mt-1 text-xs text-slate-500">Empieza por el activo y continúa en el flujo correspondiente.</p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-              <Link className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white" to="/captura-rapida">Escanear disco o bandeja</Link>
-              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/revisiones/nueva">Registrar revisión</Link>
-              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/operacion-diaria">Registrar cambio D1/D2</Link>
-              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/incidencias?new=1">Reportar incidencia</Link>
-              <Link className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/movimientos?new=1">Registrar movimiento</Link>
+              <Link className="min-h-12 rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white" to="/captura-rapida">Escanear disco o bandeja</Link>
+              <Link className="min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/revisiones/nueva">Registrar revisión</Link>
+              <Link className="min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/operacion-diaria">Registrar cambio D1/D2</Link>
+              <Link className="min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/incidencias?new=1">Reportar incidencia</Link>
+              <Link className="min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800" to="/movimientos?new=1">Registrar movimiento</Link>
             </div>
           </section>
         </aside>

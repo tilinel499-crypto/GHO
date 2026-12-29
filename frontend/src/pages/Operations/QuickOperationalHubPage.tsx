@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { fetchBandejas, fetchDisks, fetchManagedUnits, type BandejaRecord, type ManagedUnitRecord } from "../../services/api";
+import { isRouteAllowedForRole } from "../../config/roleAccess";
+import { normalizeSearchText } from "../../utils/catalogSearch";
 import type { DiskRecord } from "../../context/OperationsContext";
 
 type SearchKind = "Disco" | "Unidad" | "Bandeja";
@@ -18,6 +20,7 @@ export default function QuickOperationalHubPage() {
   const [selectedTrayId, setSelectedTrayId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const canScan = isRouteAllowedForRole(user?.rol ?? "", "/captura-rapida");
 
   useEffect(() => {
     let active = true;
@@ -35,19 +38,19 @@ export default function QuickOperationalHubPage() {
     return () => { active = false; };
   }, []);
 
-  const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
+  const normalizedQuery = normalizeSearchText(query);
   const filteredDisks = disks.filter((disk) =>
-    `${disk.clave} ${disk.numeroSerie} ${disk.unidad} ${disk.terminal}`
-      .toLocaleLowerCase("es-MX").includes(normalizedQuery))
+    normalizeSearchText(`${disk.clave} ${disk.numeroSerie} ${disk.unidad} ${disk.terminal}`).includes(normalizedQuery))
     .slice(0, 8);
   const filteredUnits = units.filter((unit) =>
-    `${unit.clave} ${unit.nombre} ${unit.terminalNombre ?? ""}`
-      .toLocaleLowerCase("es-MX").includes(normalizedQuery))
+    normalizeSearchText(`${unit.clave} ${unit.nombre} ${unit.terminalNombre ?? ""}`).includes(normalizedQuery))
     .slice(0, 8);
   const filteredTrays = trays.filter((tray) =>
-    `${tray.codigoQr} ${tray.posicion} ${tray.unidad ?? ""} ${tray.discoClave ?? ""}`
-      .toLocaleLowerCase("es-MX").includes(normalizedQuery))
+    normalizeSearchText(`${tray.codigoQr} ${tray.posicion} ${tray.unidad ?? ""} ${tray.discoClave ?? ""}`).includes(normalizedQuery))
     .slice(0, 8);
+  const visibleResultCount = kind === "Disco" ? filteredDisks.length
+    : kind === "Unidad" ? filteredUnits.length
+      : filteredTrays.length;
 
   const selectedDisk = disks.find((disk) => disk.id === selectedDiskId);
   const selectedUnit = units.find((unit) => unit.id === selectedUnitId);
@@ -86,7 +89,10 @@ export default function QuickOperationalHubPage() {
       <header className="mb-5 rounded-[24px] bg-slate-950 px-5 py-6 text-white">
         <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300">Operación rápida</p>
         <h1 className="mt-2 text-3xl font-bold">¿Qué necesitas hacer?</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Busca el activo una sola vez y elige la siguiente acción.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="max-w-2xl text-sm leading-6 text-slate-300">Busca el activo una sola vez y elige la siguiente acción.</p>
+          {canScan && <Link to="/captura-rapida?camera=1" className="inline-flex min-h-12 items-center justify-center rounded-xl bg-sky-300 px-4 text-sm font-bold text-slate-950 hover:bg-sky-200">Escanear con cámara</Link>}
+        </div>
       </header>
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
@@ -109,7 +115,8 @@ export default function QuickOperationalHubPage() {
           Buscar {kind.toLocaleLowerCase("es-MX")}
           <input
             data-shortcut-search
-            className="input mt-2"
+            enterKeyHint="search"
+            className="input mt-2 min-h-12"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={kind === "Disco" ? "Clave, serie, unidad o terminal" : kind === "Unidad" ? "Clave, nombre o terminal" : "Código, unidad o disco"}
@@ -119,20 +126,21 @@ export default function QuickOperationalHubPage() {
         {loading ? <p className="py-8 text-center text-sm text-slate-500">Cargando activos…</p> : (
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             {kind === "Disco" && filteredDisks.map((disk) =>
-              <button key={disk.id} type="button" onClick={() => { setSelectedDiskId(disk.id); setSelectedUnitId(""); setSelectedTrayId(""); }} className={`rounded-xl border p-3 text-left ${selectedDiskId === disk.id ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}>
+              <button key={disk.id} type="button" onClick={() => { setSelectedDiskId(disk.id); setSelectedUnitId(""); setSelectedTrayId(""); }} className={`min-h-14 rounded-xl border p-3 text-left ${selectedDiskId === disk.id ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}>
                 <strong className="block text-sm text-slate-900">{disk.clave}</strong>
                 <span className="mt-1 block text-xs text-slate-500">{disk.terminal} · Unidad {disk.unidad || "sin asignar"}</span>
               </button>)}
             {kind === "Unidad" && filteredUnits.map((unit) =>
-              <button key={unit.id} type="button" onClick={() => { setSelectedUnitId(unit.id); setSelectedDiskId(""); setSelectedTrayId(""); }} className={`rounded-xl border p-3 text-left ${selectedUnitId === unit.id ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}>
+              <button key={unit.id} type="button" onClick={() => { setSelectedUnitId(unit.id); setSelectedDiskId(""); setSelectedTrayId(""); }} className={`min-h-14 rounded-xl border p-3 text-left ${selectedUnitId === unit.id ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}>
                 <strong className="block text-sm text-slate-900">{unit.clave}</strong>
                 <span className="mt-1 block text-xs text-slate-500">{unit.terminalNombre || "Sin terminal"} · {unit.nombre}</span>
               </button>)}
             {kind === "Bandeja" && filteredTrays.map((tray) =>
-              <button key={tray.id} type="button" onClick={() => { setSelectedTrayId(tray.id); setSelectedDiskId(""); setSelectedUnitId(""); }} className={`rounded-xl border p-3 text-left ${selectedTrayId === tray.id ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}>
+              <button key={tray.id} type="button" onClick={() => { setSelectedTrayId(tray.id); setSelectedDiskId(""); setSelectedUnitId(""); }} className={`min-h-14 rounded-xl border p-3 text-left ${selectedTrayId === tray.id ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}>
                 <strong className="block text-sm text-slate-900">{tray.codigoQr}</strong>
                 <span className="mt-1 block text-xs text-slate-500">{tray.unidad || "Sin unidad"} · Bandeja {tray.posicion}</span>
               </button>)}
+            {normalizedQuery.length > 0 && !visibleResultCount && <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-600 sm:col-span-2">No encontramos coincidencias. Revisa la clave o intenta con serie, unidad o terminal.</p>}
           </div>
         )}
       </section>
@@ -145,7 +153,7 @@ export default function QuickOperationalHubPage() {
           <p className="mt-4 text-xs font-semibold text-slate-600">Selecciona qué vas a hacer:</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {actions.filter((action) => action.enabled).map((action) =>
-              <Link key={action.label} to={action.to} className="rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-400">
+              <Link key={action.label} to={action.to} className="min-h-16 rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-400">
                 <p className="font-bold text-slate-950">{action.label}</p>
                 <p className="mt-1 text-xs leading-5 text-slate-500">{action.detail}</p>
               </Link>)}

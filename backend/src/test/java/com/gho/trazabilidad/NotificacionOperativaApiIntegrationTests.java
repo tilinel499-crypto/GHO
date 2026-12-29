@@ -7,6 +7,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import mx.gho.trazabilidad.entity.Usuario;
+import mx.gho.trazabilidad.entity.Rol;
+import mx.gho.trazabilidad.repository.RolRepository;
+import mx.gho.trazabilidad.repository.UsuarioRepository;
 
 import java.util.UUID;
 
@@ -23,6 +27,8 @@ class NotificacionOperativaApiIntegrationTests {
 	private static final String TERMINAL_NORTE = "Terminal demostrativa Norte";
 
 	@Autowired private MockMvc mockMvc;
+	@Autowired private UsuarioRepository usuarioRepository;
+	@Autowired private RolRepository rolRepository;
 
 	@Test
 	void diskRegistrationNotifiesItsChiefAndAllManagersButNotAnotherChief() throws Exception {
@@ -43,6 +49,25 @@ class NotificacionOperativaApiIntegrationTests {
 						.header("X-Test-User", otherChief)
 						.header("X-Test-Terminal", "Terminal Sur"))
 				.andExpect(status().isOk());
+		Usuario chiefUser = usuarioRepository.findByUsername(chief).orElseThrow();
+		Usuario managerUser = usuarioRepository.findByUsername(manager).orElseGet(() -> {
+			Usuario created = new Usuario();
+			created.setUsername(manager);
+			created.setNombre(manager);
+			created.setPassword("test-only-password");
+			created.setActivo(true);
+			created.setFechaCreacion(java.time.LocalDateTime.now());
+			Rol managerRole = rolRepository.findByNombre("Gerente").orElseGet(() -> {
+				Rol role = new Rol();
+				role.setNombre("Gerente");
+				return rolRepository.save(role);
+			});
+			created.setRol(managerRole);
+			return created;
+		});
+		managerUser = usuarioRepository.saveAndFlush(managerUser);
+		chiefUser.setJefe(managerUser);
+		usuarioRepository.saveAndFlush(chiefUser);
 		mockMvc.perform(get("/api/discos")
 						.header("X-Test-Role", "Gerente")
 						.header("X-Test-User", manager)

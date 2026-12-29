@@ -1,6 +1,7 @@
 package com.gho.trazabilidad;
 
 import mx.gho.trazabilidad.entity.Incidencia;
+import mx.gho.trazabilidad.entity.EscalamientoSla;
 import mx.gho.trazabilidad.entity.PoliticaSla;
 import mx.gho.trazabilidad.repository.EscalamientoSlaRepository;
 import mx.gho.trazabilidad.repository.IncidenciaRepository;
@@ -56,6 +57,9 @@ class SlaApiIntegrationTests {
                 .andExpect(jsonPath("$[0].respuestaMinutos").value(org.hamcrest.Matchers.nullValue()));
 
         mockMvc.perform(get("/api/sla/politicas").header("X-Test-Role", "Tecnico"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/sla/politicas").header("X-Test-Role", "Jefe"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(put("/api/sla/politicas/Alta")
@@ -178,5 +182,34 @@ class SlaApiIntegrationTests {
                         .content("{\"estado\":\"En proceso\",\"responsable\":\"Técnico SLA\",\"nota\":\"Diagnóstico iniciado\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fechaPrimeraRespuesta").isNotEmpty());
+    }
+
+    @Test
+    void jefeCanViewEscalationsOnlyForAssignedTerminals() throws Exception {
+        escalation("INCIDENCIA", "jefe-owned", "Norte");
+        escalation("INCIDENCIA", "other-terminal", "Sur");
+        escalationRepository.flush();
+
+        mockMvc.perform(get("/api/sla/escalamientos")
+                        .header("X-Test-Role", "Jefe")
+                        .header("X-Test-User", "chief-sla")
+                        .header("X-Test-Terminal", "Norte"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].terminal").value("Norte"));
+    }
+
+    private void escalation(String type, String entityId, String terminal) {
+        EscalamientoSla escalation = new EscalamientoSla();
+        escalation.setEntidadTipo(type);
+        escalation.setEntidadId(entityId);
+        escalation.setFase("RESPUESTA");
+        escalation.setPrioridad("Alta");
+        escalation.setFechaObjetivo(LocalDateTime.now().minusHours(1));
+        escalation.setFechaEscalamiento(LocalDateTime.now());
+        escalation.setResponsable("Técnico de prueba");
+        escalation.setTerminal(terminal);
+        escalation.setDetalle("Escalamiento de prueba");
+        escalationRepository.save(escalation);
     }
 }

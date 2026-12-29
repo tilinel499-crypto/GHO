@@ -95,8 +95,21 @@ public class SlaManagementServiceImpl implements SlaManagementService {
     @Transactional(readOnly = true)
     public List<EscalamientoSlaResponse> findEscalations(int limite) {
         return escalationRepository.findAllByOrderByFechaEscalamientoDesc(
-                        PageRequest.of(0, Math.max(1, Math.min(limite, 200))))
+                        escalationPage(limite))
                 .stream().map(EscalamientoSlaResponse::from).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EscalamientoSlaResponse> findEscalations(int limite, Set<String> terminales) {
+        if (terminales.isEmpty()) return List.of();
+        return escalationRepository.findAllByTerminalInOrderByFechaEscalamientoDesc(terminales,
+                        escalationPage(limite))
+                .stream().map(EscalamientoSlaResponse::from).toList();
+    }
+
+    private PageRequest escalationPage(int limit) {
+        return PageRequest.of(0, Math.max(1, Math.min(limit, 200)));
     }
 
     @Override

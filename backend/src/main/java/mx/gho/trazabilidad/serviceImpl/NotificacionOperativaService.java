@@ -32,13 +32,15 @@ public class NotificacionOperativaService {
 	@Transactional
 	public void notifyDiskRegistered(Disco disk, Long eventId, String actor) {
 		Map<String, Usuario> recipients = new LinkedHashMap<>();
-		usuarioRepository.findByActivoTrueAndRol_NombreOrderByNombreAsc("Gerente")
-				.forEach(user -> recipients.put(user.getUsername(), user));
-
 		Terminal terminal = disk.getTerminalActual();
 		if (terminal == null && disk.getUnidadActual() != null) {
 			terminal = disk.getUnidadActual().getTerminal();
 		}
+		Terminal eventTerminal = terminal;
+		usuarioRepository.findByActivoTrueAndRol_NombreOrderByNombreAsc("Gerente").stream()
+				.filter(user -> user.getJefe() == null || hasAssignedTerminal(user, eventTerminal))
+				.forEach(user -> recipients.put(user.getUsername(), user));
+
 		if (terminal != null) {
 			Long terminalId = terminal.getId();
 			usuarioRepository.findByActivoTrueAndRol_NombreAndTerminal_IdOrderByNombreAsc("Jefe", terminalId)
@@ -62,6 +64,13 @@ public class NotificacionOperativaService {
 			notification.setLeida(false);
 			notificationRepository.save(notification);
 		}
+	}
+
+	private boolean hasAssignedTerminal(Usuario user, Terminal terminal) {
+		if (terminal == null) return false;
+		if (user.getTerminal() != null && user.getTerminal().getId().equals(terminal.getId())) return true;
+		return user.getTerminalesACargo().stream()
+				.anyMatch(assigned -> assigned.getId().equals(terminal.getId()));
 	}
 
 	@Transactional(readOnly = true)

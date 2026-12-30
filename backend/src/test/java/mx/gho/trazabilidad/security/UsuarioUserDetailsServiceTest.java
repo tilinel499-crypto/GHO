@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,6 +40,16 @@ class UsuarioUserDetailsServiceTest {
         assertTrue(authorities.contains("ROLE_Tecnico"));
     }
 
+    @Test
+    void gerenteCreatedByChiefDoesNotInheritGlobalSupervisorAuthority() {
+        Set<String> authorities = authoritiesForScopedGerente();
+
+        assertTrue(authorities.contains("ROLE_Gerente"));
+        assertTrue(authorities.contains("ROLE_Tecnico"));
+        assertTrue(authorities.contains("ROLE_Consulta"));
+        assertFalse(authorities.contains("ROLE_Supervisor"));
+    }
+
     private Set<String> authoritiesFor(String roleName) {
         Rol role = new Rol();
         role.setNombre(roleName);
@@ -48,6 +59,27 @@ class UsuarioUserDetailsServiceTest {
         user.setRol(role);
         user.setActivo(true);
         when(usuarioRepository.findByUsername("account")).thenReturn(Optional.of(user));
+
+        UserDetails details = new UsuarioUserDetailsService(usuarioRepository).loadUserByUsername("account");
+        return details.getAuthorities().stream()
+                .map(authority -> authority.getAuthority())
+                .collect(Collectors.toSet());
+    }
+
+    private Set<String> authoritiesForScopedGerente() {
+        Rol managerRole = new Rol();
+        managerRole.setNombre("Gerente");
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setRol(chiefRole);
+        Usuario manager = new Usuario();
+        manager.setUsername("account");
+        manager.setPassword("encoded-password");
+        manager.setRol(managerRole);
+        manager.setJefe(chief);
+        manager.setActivo(true);
+        when(usuarioRepository.findByUsername("account")).thenReturn(Optional.of(manager));
 
         UserDetails details = new UsuarioUserDetailsService(usuarioRepository).loadUserByUsername("account");
         return details.getAuthorities().stream()

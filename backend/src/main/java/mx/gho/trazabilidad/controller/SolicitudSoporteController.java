@@ -102,9 +102,8 @@ public class SolicitudSoporteController {
 	@Transactional
 	public SolicitudSoporteResponse decide(@PathVariable Long id,
 			@Valid @RequestBody DecisionSolicitudSoporteRequest body, Authentication authentication) {
-		boolean moderator = authentication != null && authentication.getAuthorities().stream()
-				.map(GrantedAuthority::getAuthority)
-				.anyMatch(Set.of("ROLE_Administrador", "ROLE_Supervisor")::contains);
+		boolean moderator = mx.gho.trazabilidad.security.RoleScopeAccess
+				.hasGlobalOperationalAccess(authentication);
 		if (!moderator) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo Administradores y Supervisores pueden resolver solicitudes");
 		SolicitudSoporte request = requestRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no encontrada"));
@@ -163,8 +162,13 @@ public class SolicitudSoporteController {
 	private boolean canAccessRequest(SolicitudSoporte request, Authentication authentication) {
 		if (isNationalAdministrator(authentication)) return true;
 		var disk = request.getDisco();
-		return disk != null && terminalAccessService.requireUserTerminals(authentication.getName()).stream()
+		boolean terminalAccess = disk != null && terminalAccessService.requireUserTerminals(authentication.getName()).stream()
 				.anyMatch(terminal -> terminalAccessService.canAccessDisk(disk, terminal));
+		if (!terminalAccess) return false;
+		if (!terminalAccessService.isJefe(authentication.getName())) return true;
+		var teamAliases = terminalAccessService.jefeTeamAliases(authentication.getName());
+		return terminalAccessService.isResponsibleForJefeTeam(teamAliases, request.getSolicitante())
+				|| terminalAccessService.isResponsibleForJefeTeam(teamAliases, request.getResponsable());
 	}
 
 	private boolean isNationalAdministrator(Authentication authentication) {

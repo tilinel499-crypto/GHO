@@ -42,6 +42,7 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
     private final BandejaRepository bandejaRepository;
     private final AsignacionDiscoActualRepository assignmentRepository;
     private final TerminalAccessService terminalAccessService;
+    private final OperationalFeedNotifier operationalFeedNotifier;
 
     public OperacionDiariaTecnicaServiceImpl(
             OperacionDiariaTecnicaRepository operationRepository,
@@ -50,7 +51,8 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
             EventoOperativoRepository eventoRepository,
             BandejaRepository bandejaRepository,
             AsignacionDiscoActualRepository assignmentRepository,
-            TerminalAccessService terminalAccessService) {
+            TerminalAccessService terminalAccessService,
+            OperationalFeedNotifier operationalFeedNotifier) {
         this.operationRepository = operationRepository;
         this.unidadRepository = unidadRepository;
         this.discoRepository = discoRepository;
@@ -58,17 +60,19 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
         this.bandejaRepository = bandejaRepository;
         this.assignmentRepository = assignmentRepository;
         this.terminalAccessService = terminalAccessService;
+        this.operationalFeedNotifier = operationalFeedNotifier;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<OperacionDiariaTecnicaResponse> findAll(String username, boolean globalAccess) {
         boolean jefe = terminalAccessService.isJefe(username);
-        List<Long> terminalIds = globalAccess ? List.of()
+        boolean globalQuery = globalAccess && !jefe;
+        List<Long> terminalIds = globalQuery ? List.of()
                 : terminalAccessService.requireUserTerminals(username).stream()
                         .map(terminal -> terminal.getId()).toList();
         List<OperacionDiariaTecnica> operations;
-        if (globalAccess) {
+        if (globalQuery) {
             operations = operationRepository.findAllByOrderByFechaDescIdDesc();
         } else if (jefe) {
             operations = operationRepository.findByUnidadTerminalIdInAndResponsableInOrderByFechaDescIdDesc(
@@ -87,6 +91,7 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
     @Override
     public OperacionDiariaTecnicaResponse create(OperacionDiariaTecnicaRequest request, String username,
             boolean globalAccess) {
+        globalAccess = globalAccess && !terminalAccessService.isJefe(username);
         if (request.discoBajaId().equals(request.discoSubeId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El disco que baja no puede ser el mismo que sube.");
         }
@@ -114,6 +119,7 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
         Disco secondDisk = requireLockedDisk(secondDiskId);
         Disco diskDown = request.discoBajaId().equals(firstDiskId) ? firstDisk : secondDisk;
         Disco diskUp = request.discoSubeId().equals(firstDiskId) ? firstDisk : secondDisk;
+        boolean diskDownWasAssignedToUnit = isAssignedToUnit(diskDown, unit);
 
         terminalAccessService.requireDiskAccess(diskDown, username, globalAccess);
         terminalAccessService.requireDiskAccess(diskUp, username, globalAccess);
@@ -132,18 +138,27 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Esta unidad ya usa bandejas. Escanea o selecciona la bandeja antes de registrar el movimiento.");
         }
-        if (tray == null && !isAssignedToUnit(diskDown, unit)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "El disco que baja no está asignado actualmente al autobús seleccionado.");
-        }
         if (tray != null) {
-            trayAssignment = assignmentRepository.findByBandejaIdForUpdate(tray.getId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
-                            "La bandeja no tiene una asignación actual conciliada; regularízala antes de operar."));
-            if (!trayAssignment.getDisco().getId().equals(diskDown.getId())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "El disco que baja no coincide con la asignación actual de la bandeja.");
+            trayAssignment = assignmentRepository.findByBandejaIdForUpdate(tray.getId()).orElse(null);
+            if (trayAssignment != null) {
+                if (!trayAssignment.getDisco().getId().equals(diskDown.getId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "El disco que baja no coincide con la asignación actual de la bandeja.");
+                }
+                if (referencesAnotherUnit(diskDown, unit)
+                        || diskDown.getGrabadorActual() != null
+                                && !tray.getGrabador().getId().equals(diskDown.getGrabadorActual().getId())
+                        || hasText(diskDown.getBahia())
+                                && !normalizeSlot(diskDown.getBahia()).equalsIgnoreCase(trayPosition)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "La ubicación registrada del disco no coincide con la unidad o bandeja seleccionada.");
+                }
+                requireSameTerminal(diskDown, unit);
+            } else {
+                validatePhysicalDiskForTray(diskDown, unit, tray, request);
             }
+        } else {
+            validatePhysicalDiskForUnit(diskDown, unit, request);
         }
         if (diskUp.getUnidadActual() != null || hasText(diskUp.getUnidadClave())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -171,6 +186,8 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
         operation.setDiscoBaja(diskDown);
         operation.setDiscoSube(diskUp);
         operation.setPosicionDisco(request.posicionDisco().trim().toUpperCase());
+        operation.setPlaca(value(request.placa()).isBlank() ? null : request.placa().trim().toUpperCase());
+        operation.setDiscoBajaVerificadoFisicamente(request.confirmacionFisicaDiscoBaja());
         operation.setChofer(request.chofer().trim());
         operation.setDestino(request.destino().trim());
         operation.setUbicacionResguardo(request.ubicacionResguardo().trim());
@@ -185,11 +202,9 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
         diskDown.setUnidadActual(null);
         diskDown.setUnidadClave(null);
         diskDown.setUbicacionResguardo(request.ubicacionResguardo().trim());
-        if (tray != null) {
-            diskDown.setGrabadorActual(null);
-            diskDown.setGrabador(null);
-            diskDown.setBahia(null);
-        }
+        diskDown.setGrabadorActual(null);
+        diskDown.setGrabador(null);
+        diskDown.setBahia(null);
         diskUp.setUnidadActual(unit);
         diskUp.setUnidadClave(unit.getClave());
         diskUp.setUbicacionResguardo(null);
@@ -201,19 +216,24 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
             diskUp.setGrabadorActual(tray.getGrabador());
             diskUp.setGrabador(recorderLabel(tray.getGrabador()));
             diskUp.setBahia(tray.getPosicion());
+            if (trayAssignment == null) {
+                trayAssignment = new AsignacionDiscoActual();
+                trayAssignment.setBandeja(tray);
+            }
             trayAssignment.setDisco(diskUp);
             trayAssignment.setFechaAsignacion(now);
-            assignmentRepository.save(trayAssignment);
+            trayAssignment = assignmentRepository.save(trayAssignment);
             tray.setAsignacionActual(trayAssignment);
         }
         discoRepository.saveAll(List.of(diskDown, diskUp));
 
         String nextTerminal = unit.getTerminal() == null ? null : unit.getTerminal().getNombre();
         recordDiskEvent(diskDown, "DISCO_BAJA_OPERACION_DIARIA", unit, tray, diskUp, request, detail,
-                oldDownTerminal, terminalName(diskDown), username, now);
+                oldDownTerminal, terminalName(diskDown), username, now, diskDownWasAssignedToUnit);
         recordDiskEvent(diskUp, "DISCO_SUBE_OPERACION_DIARIA", unit, tray, diskDown, request, detail,
-                oldUpTerminal, nextTerminal, username, now);
+                oldUpTerminal, nextTerminal, username, now, false);
         eventoRepository.flush();
+        operationalFeedNotifier.publishAfterCommit();
         return OperacionDiariaTecnicaResponse.from(operation);
     }
 
@@ -253,25 +273,113 @@ public class OperacionDiariaTecnicaServiceImpl implements OperacionDiariaTecnica
         return unit.getClave().equalsIgnoreCase(value(disk.getUnidadClave()));
     }
 
+    private void validatePhysicalDiskForUnit(Disco disk, Unidad unit, OperacionDiariaTecnicaRequest request) {
+        if (assignmentRepository.existsByDiscoId(disk.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco está asignado a una bandeja. Selecciona la bandeja correspondiente.");
+        }
+        if (referencesAnotherUnit(disk, unit)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco está asignado a otro autobús.");
+        }
+        if (!isAssignedToUnit(disk, unit)) {
+            requirePhysicalVerification(request);
+            if (!isUnassignedFromAssets(disk)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El disco ya está asociado a otro autobús, grabador o bandeja.");
+            }
+            requireSameTerminal(disk, unit);
+        }
+    }
+
+    private void validatePhysicalDiskForTray(
+            Disco disk, Unidad unit, Bandeja tray, OperacionDiariaTecnicaRequest request) {
+        requirePhysicalVerification(request);
+        if (assignmentRepository.existsByDiscoId(disk.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco ya está asignado a otra bandeja.");
+        }
+        if (referencesAnotherUnit(disk, unit)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco está asignado a otro autobús.");
+        }
+        if (!isAssignedToUnit(disk, unit) && !isUnassignedFromAssets(disk)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco ya está asociado a otro autobús, grabador o bandeja.");
+        }
+        if (disk.getGrabadorActual() != null
+                && !tray.getGrabador().getId().equals(disk.getGrabadorActual().getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco ya está asociado a otro grabador.");
+        }
+        if (hasText(disk.getGrabador()) && disk.getGrabadorActual() == null
+                && !disk.getGrabador().equalsIgnoreCase(recorderLabel(tray.getGrabador()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco figura asociado a otro grabador.");
+        }
+        String recordedPosition = normalizeSlot(disk.getBahia());
+        String trayPosition = normalizeSlot(tray.getPosicion());
+        if (recordedPosition != null && !recordedPosition.equalsIgnoreCase(trayPosition)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La posición registrada del disco no coincide con la bandeja seleccionada.");
+        }
+        requireSameTerminal(disk, unit);
+    }
+
+    private void requirePhysicalVerification(OperacionDiariaTecnicaRequest request) {
+        if (!request.confirmacionFisicaDiscoBaja()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Confirma que verificaste físicamente la serie del disco instalado antes de registrar la operación.");
+        }
+    }
+
+    private boolean referencesAnotherUnit(Disco disk, Unidad unit) {
+        return (disk.getUnidadActual() != null && !unit.getId().equals(disk.getUnidadActual().getId()))
+                || (hasText(disk.getUnidadClave())
+                        && !unit.getClave().equalsIgnoreCase(disk.getUnidadClave().trim()));
+    }
+
+    private boolean isUnassignedFromAssets(Disco disk) {
+        return disk.getUnidadActual() == null
+                && !hasText(disk.getUnidadClave())
+                && disk.getGrabadorActual() == null
+                && !hasText(disk.getGrabador())
+                && !hasText(disk.getBahia());
+    }
+
+    private void requireSameTerminal(Disco disk, Unidad unit) {
+        String diskTerminal = terminalName(disk);
+        String unitTerminal = unit.getTerminal() == null ? null : unit.getTerminal().getNombre();
+        if (!hasText(diskTerminal) || !hasText(unitTerminal)
+                || !diskTerminal.trim().equalsIgnoreCase(unitTerminal.trim())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El disco debe estar registrado en la misma terminal del autobús seleccionado.");
+        }
+    }
+
     private void recordDiskEvent(Disco disk, String action, Unidad unit, Bandeja tray, Disco otherDisk,
             OperacionDiariaTecnicaRequest request, String detail, String terminalBefore, String terminalAfter,
-            String username, LocalDateTime at) {
+            String username, LocalDateTime at, boolean diskWasAssignedToUnit) {
         EventoOperativo event = new EventoOperativo();
         String storageContext = action.startsWith("DISCO_BAJA")
                 ? "; resguardo del disco retirado: " + request.ubicacionResguardo().trim()
                 : "";
+        String physicalVerification = request.confirmacionFisicaDiscoBaja()
+                ? "; verificación física de serie confirmada" : "";
         event.setEntidadTipo("DISCO");
         event.setEntidadId(String.valueOf(disk.getId()));
         event.setAccion(action);
         event.setUsuario(username);
-        event.setValorAnterior(action.startsWith("DISCO_BAJA") ? unit.getClave() : null);
+        event.setValorAnterior(action.startsWith("DISCO_BAJA")
+                ? (diskWasAssignedToUnit ? unit.getClave() : value(terminalBefore))
+                : null);
         event.setValorNuevo(action.startsWith("DISCO_SUBE") ? unit.getClave() : null);
         event.setNota(String.format(
-                "Operación diaria; posición %s; chofer: %s; destino del autobús: %s%s; terminal: %s → %s%s; disco relacionado: %s; observación: %s%s",
-                request.posicionDisco(), request.chofer().trim(), request.destino().trim(),
+                "Operación diaria; posición %s; placa: %s; chofer: %s; destino del autobús: %s%s; terminal: %s → %s%s; disco relacionado: %s; observación: %s%s%s",
+                request.posicionDisco(), value(request.placa()), request.chofer().trim(), request.destino().trim(),
                 storageContext, value(terminalBefore), value(terminalAfter),
                 tray == null ? "" : "; bandeja: " + tray.getCodigoQr(), otherDisk.getClave(),
-                request.observacion(), detail == null ? "" : " · " + detail));
+                request.observacion(), detail == null ? "" : " · " + detail, physicalVerification));
         event.setFecha(at);
         eventoRepository.save(event);
     }

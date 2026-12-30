@@ -18,7 +18,7 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/reportes/operaciones-semanales")
-@PreAuthorize("hasAnyRole('Administrador','Gerente')")
+@PreAuthorize("hasRole('Administrador') or (hasRole('Gerente') and hasRole('Supervisor'))")
 public class ReporteOperacionesSemanalesController {
     private final ReporteOperacionesSemanalesService service;
 

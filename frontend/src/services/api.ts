@@ -163,6 +163,17 @@ export interface PreventiveDiskAnalysis {
 }
 
 const apiBaseUrl = (import.meta as ImportMeta & { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ?? "/api";
+const operationalUpdateSubscribers = new Set<() => void>();
+let operationalEventSource: EventSource | null = null;
+let localOperationalListenerAttached = false;
+
+function notifyOperationalUpdateSubscribers() {
+  operationalUpdateSubscribers.forEach((subscriber) => subscriber());
+}
+
+function handleLocalOperationalUpdate() {
+  notifyOperationalUpdateSubscribers();
+}
 
 function readCsrfCookie() {
   const token = document.cookie.split("; ").find((cookie) => cookie.startsWith("XSRF-TOKEN="))?.slice("XSRF-TOKEN=".length);
@@ -319,6 +330,10 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     if (response.status === 409) throw new Error("Ya existe un disco con esa clave o número de serie.");
     if (response.status === 400) throw new Error("Los datos enviados no son válidos. Revisa la clave, estado y formato de las fechas.");
     throw new Error(detail || `El backend respondió con el estado ${response.status}.`);
+  }
+
+  if (unsafe && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("gho:operational-data-changed"));
   }
 
   if (response.status === 204) return undefined as T;
@@ -2078,6 +2093,8 @@ export interface DailyTechnicalOperationRecord {
   discoSubeClave: string;
   estadoDiscoSube: string;
   posicionDisco: "D1" | "D2";
+  placa: string | null;
+  discoBajaVerificadoFisicamente: boolean;
   chofer: string;
   destino: string;
   ubicacionResguardo: string | null;
@@ -2234,6 +2251,8 @@ export async function createDailyTechnicalOperation(request: {
   discoBajaId: string;
   discoSubeId: string;
   posicionDisco: "D1" | "D2";
+  placa?: string;
+  confirmacionFisicaDiscoBaja: boolean;
   chofer: string;
   destino: string;
   ubicacionResguardo: string;
@@ -2729,4 +2748,77 @@ export async function resetUserPassword(id: number, temporaryPassword: string): 
     method: "PATCH",
     body: JSON.stringify({ temporaryPassword }),
   });
+}
+
+export type OperationalFollowupTarget =
+  | "OPERACION_DIARIA"
+  | "INCIDENCIA"
+  | "ORDEN_TRABAJO"
+  | "INTERVENCION"
+  | "MOVIMIENTO"
+  | "RECEPCION";
+
+export interface OperationalFollowupRecord {
+  id: number;
+  tipoObjetivo: OperationalFollowupTarget;
+  idObjetivo: string;
+  terminal: string;
+  categoria: string;
+  prioridad: "Baja" | "Media" | "Alta" | "Critica";
+  estado: "Pendiente" | "En proceso" | "Bloqueada" | "Resuelta";
+  responsable: string;
+  creadoPor: string;
+  actualizadoPor: string;
+  fechaCreacion: string;
+  actualizadoEn: string;
+}
+
+export async function fetchOperationalFollowups(): Promise<OperationalFollowupRecord[]> {
+  return apiRequest<OperationalFollowupRecord[]>("/seguimientos-operativos");
+}
+
+export async function createOperationalFollowup(request: {
+  tipoObjetivo: OperationalFollowupTarget;
+  idObjetivo: string;
+  categoria: string;
+  prioridad: OperationalFollowupRecord["prioridad"];
+  responsable: string;
+}): Promise<OperationalFollowupRecord> {
+  return apiRequest<OperationalFollowupRecord>("/seguimientos-operativos", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function updateOperationalFollowup(
+  id: number,
+  request: Pick<OperationalFollowupRecord, "categoria" | "prioridad" | "estado" | "responsable"> & { nota: string },
+): Promise<OperationalFollowupRecord> {
+  return apiRequest<OperationalFollowupRecord>(`/seguimientos-operativos/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(request),
+  });
+}
+
+export function subscribeToOperationalUpdates(onUpdate: () => void): () => void {
+  operationalUpdateSubscribers.add(onUpdate);
+  if (typeof window !== "undefined" && !localOperationalListenerAttached) {
+    window.addEventListener("gho:operational-data-changed", handleLocalOperationalUpdate);
+    localOperationalListenerAttached = true;
+  }
+  if (typeof window !== "undefined" && !operationalEventSource) {
+    operationalEventSource = new EventSource(`${apiBaseUrl}/actividad-operativa/stream`, { withCredentials: true });
+    operationalEventSource.onmessage = notifyOperationalUpdateSubscribers;
+  }
+  return () => {
+    operationalUpdateSubscribers.delete(onUpdate);
+    if (operationalUpdateSubscribers.size === 0) {
+      operationalEventSource?.close();
+      operationalEventSource = null;
+      if (typeof window !== "undefined" && localOperationalListenerAttached) {
+        window.removeEventListener("gho:operational-data-changed", handleLocalOperationalUpdate);
+        localOperationalListenerAttached = false;
+      }
+    }
+  };
 }

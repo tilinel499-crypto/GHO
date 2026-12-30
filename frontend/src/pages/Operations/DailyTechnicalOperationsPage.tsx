@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
 import { useOperations, type DiskRecord } from "../../context/OperationsContext";
 import Button from "../../components/ui/Button";
 import SearchableCatalogField from "../../components/common/SearchableCatalogField";
-import { createCaptureUnit, createDailyTechnicalOperation, fetchActiveUnits, fetchBandejas, fetchDailyTechnicalOperations, fetchDisks, fetchTerminalOptions, reconcileBandejaAssignment, type ActiveUnitOption, type BandejaRecord, type DailyOperationObservation, type DailyTechnicalOperationRecord, type TerminalOption } from "../../services/api";
+import { createCaptureUnit, createDailyTechnicalOperation, fetchActiveUnits, fetchBandejas, fetchDailyTechnicalOperations, fetchDisks, fetchTerminalOptions, type ActiveUnitOption, type BandejaRecord, type DailyOperationObservation, type DailyTechnicalOperationRecord, type TerminalOption } from "../../services/api";
 import { isValidCaptureUnitKey, validateDailyOperationDraft, type DailyOperationField } from "../../utils/dailyOperationValidation";
 
 const observationOptions: { value: DailyOperationObservation; label: string }[] = [
@@ -21,10 +20,24 @@ const slotFromTrayPosition = (position: string | null | undefined): "D1" | "D2" 
   const normalized = position?.trim().toUpperCase().match(/^D0?([12])$/)?.[1];
   return normalized === "1" ? "D1" : normalized === "2" ? "D2" : "";
 };
+const diskMatchesTerminal = (disk: DiskRecord, terminalName: string | null | undefined) => {
+  const diskTerminal = (disk.terminal || disk.terminalPropietaria || "").trim();
+  return Boolean(terminalName?.trim() && diskTerminal
+    && terminalName.trim().toLocaleLowerCase("es-MX") === diskTerminal.toLocaleLowerCase("es-MX"));
+};
+const isUnassignedDiskAtTerminal = (
+  disk: DiskRecord,
+  terminalName: string | null | undefined,
+  assignedDiskIds: Set<string>,
+) => !disk.unidad.trim()
+  && !disk.grabadorId
+  && !disk.dvr.trim()
+  && !disk.bahia.trim()
+  && !assignedDiskIds.has(disk.id)
+  && diskMatchesTerminal(disk, terminalName);
 
 function DailyTechnicalOperationsPage() {
   const { data, setData } = useOperations();
-  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const requestedDiskId = searchParams.get("discoId") ?? searchParams.get("discoBajaId") ?? "";
   const [units, setUnits] = useState<ActiveUnitOption[]>([]);
@@ -37,6 +50,8 @@ function DailyTechnicalOperationsPage() {
   const [diskDownId, setDiskDownId] = useState("");
   const [diskUpId, setDiskUpId] = useState("");
   const [diskPosition, setDiskPosition] = useState<"D1" | "D2" | "">("");
+  const [plate, setPlate] = useState("");
+  const [physicalDiskDownConfirmed, setPhysicalDiskDownConfirmed] = useState(false);
   const [driver, setDriver] = useState("");
   const [destination, setDestination] = useState("");
   const [storageLocation, setStorageLocation] = useState("");
@@ -45,10 +60,6 @@ function DailyTechnicalOperationsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [creatingUnit, setCreatingUnit] = useState(false);
-  const [reconciliationDiskId, setReconciliationDiskId] = useState("");
-  const [reconciliationReason, setReconciliationReason] = useState("");
-  const [physicalVerificationConfirmed, setPhysicalVerificationConfirmed] = useState(false);
-  const [reconciliationSaving, setReconciliationSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [historyQuery, setHistoryQuery] = useState("");
@@ -98,7 +109,6 @@ function DailyTechnicalOperationsPage() {
   }, [requestedDiskId, setData]);
 
   const selectedUnit = units.find((unit) => unit.id === unitId);
-  const canReconcileTray = user?.rol === "Administrador" || user?.rol === "Supervisor";
   const usableDisks = useMemo(() => data.discos.filter(isUsableDisk), [data.discos]);
   const unitHasTrays = trays.some((tray) => tray.unidadId === unitId);
   const unitTrays = useMemo(
@@ -106,51 +116,59 @@ function DailyTechnicalOperationsPage() {
     [trays, unitId],
   );
   const selectedTray = unitTrays.find((tray) => tray.codigoQr === trayCode);
-  const effectiveDiskDownId = unitHasTrays ? selectedTray?.discoId ?? "" : diskDownId;
-  const selectedDiskDown = usableDisks.find((disk) => disk.id === effectiveDiskDownId);
-  const selectedDiskUp = usableDisks.find((disk) => disk.id === diskUpId);
+  const positionedUnitTrays = useMemo(
+    () => diskPosition
+      ? unitTrays.filter((tray) => slotFromTrayPosition(tray.posicion) === diskPosition)
+      : unitTrays,
+    [diskPosition, unitTrays],
+  );
   const assignedDiskIds = useMemo(
     () => new Set(trays.flatMap((tray) => tray.discoId ? [tray.discoId] : [])),
     [trays],
   );
-  const reconciliationDiskOptions = useMemo(() => usableDisks
-    .filter((disk) => selectedUnit
-      && disk.unidad.trim().toLocaleLowerCase("es-MX") === selectedUnit.clave.toLocaleLowerCase("es-MX")
-      && !assignedDiskIds.has(disk.id)
-      && (!selectedTray || !disk.grabadorId || disk.grabadorId === selectedTray.grabadorId)
-      && (!selectedTray || !disk.bahia || disk.bahia.toLocaleLowerCase("es-MX") === selectedTray.posicion.toLocaleLowerCase("es-MX")))
-    .map((disk) => ({
-      value: disk.id,
-      label: `${disk.clave} · Serie ${disk.numeroSerie || "sin registrar"} · ${disk.estado}`,
-    })), [assignedDiskIds, selectedTray, selectedUnit, usableDisks]);
-  const disksDown = useMemo(
-    () => selectedUnit
-      ? unitHasTrays
-        ? selectedTray?.discoId
-          ? usableDisks.filter((disk) => disk.id === selectedTray.discoId)
-          : []
-        : usableDisks.filter((disk) => disk.unidad.trim().toLocaleLowerCase("es-MX") === selectedUnit.clave.toLocaleLowerCase("es-MX"))
-      : [],
-    [selectedUnit, selectedTray, unitHasTrays, usableDisks],
-  );
+  const effectiveDiskDownId = selectedTray?.discoId ?? diskDownId;
+  const selectedDiskDown = usableDisks.find((disk) => disk.id === effectiveDiskDownId);
+  const selectedDiskUp = usableDisks.find((disk) => disk.id === diskUpId);
+  const diskDownIsAssigned = Boolean(selectedUnit && selectedDiskDown && (
+    unitHasTrays
+      ? selectedTray?.discoId === selectedDiskDown.id
+      : selectedDiskDown.unidad.trim().toLocaleLowerCase("es-MX") === selectedUnit.clave.toLocaleLowerCase("es-MX")
+        && (!slotFromTrayPosition(selectedDiskDown.bahia) || !diskPosition
+          || slotFromTrayPosition(selectedDiskDown.bahia) === diskPosition)
+  ));
+  const disksDown = useMemo(() => usableDisks.filter((disk) => {
+    if (!selectedUnit) return false;
+    if (selectedTray?.discoId) return selectedTray.discoId === disk.id;
+    if (unitHasTrays && !selectedTray) return false;
+    if (assignedDiskIds.has(disk.id)) return false;
+
+    const unitKeyMatches = disk.unidad.trim().toLocaleLowerCase("es-MX")
+      === selectedUnit.clave.toLocaleLowerCase("es-MX");
+    const diskPositionMatches = !slotFromTrayPosition(disk.bahia) || !diskPosition
+      || slotFromTrayPosition(disk.bahia) === diskPosition;
+    const trayMetadataMatches = !selectedTray
+      || ((!disk.grabadorId || disk.grabadorId === selectedTray.grabadorId)
+        && (!slotFromTrayPosition(disk.bahia)
+          || slotFromTrayPosition(disk.bahia) === slotFromTrayPosition(selectedTray.posicion)));
+    return (unitKeyMatches && diskPositionMatches && trayMetadataMatches)
+      || isUnassignedDiskAtTerminal(disk, selectedUnit.terminalNombre, assignedDiskIds);
+  }), [assignedDiskIds, diskPosition, selectedTray, selectedUnit, unitHasTrays, usableDisks]);
   const disksUp = useMemo(
     () => usableDisks.filter((disk) => !disk.unidad.trim() && !disk.grabadorId && !assignedDiskIds.has(disk.id) && disk.id !== effectiveDiskDownId),
     [assignedDiskIds, effectiveDiskDownId, usableDisks],
   );
   const diskDownOptions = useMemo(() => usableDisks.map((disk) => {
-    const assignedToUnit = Boolean(selectedUnit)
-      && disk.unidad.trim().toLocaleLowerCase("es-MX") === selectedUnit?.clave.toLocaleLowerCase("es-MX");
-    const assignedToTray = Boolean(selectedTray?.discoId) && selectedTray?.discoId === disk.id;
-    const eligible = unitHasTrays ? assignedToTray : assignedToUnit;
+    const eligible = disksDown.some((candidate) => candidate.id === disk.id);
     const assignment = disk.unidad.trim()
       ? `Asignado a ${disk.unidad}`
-      : disk.grabadorId ? "Asignado a grabador" : "Disponible";
+      : disk.grabadorId || assignedDiskIds.has(disk.id) ? "Asignado a grabador o bandeja"
+        : !diskMatchesTerminal(disk, selectedUnit?.terminalNombre) ? "Pertenece a otra terminal" : "Disponible";
     return {
       value: disk.id,
       label: `${disk.clave} · ${disk.numeroSerie || "Sin serie"} · ${disk.estado}${eligible ? "" : ` · ${assignment}`}`,
       disabled: !eligible,
     };
-  }), [selectedTray, selectedUnit, unitHasTrays, usableDisks]);
+  }), [assignedDiskIds, disksDown, selectedUnit?.terminalNombre, usableDisks]);
   const diskUpOptions = useMemo(() => usableDisks.map((disk) => {
     const eligible = !disk.unidad.trim() && !disk.grabadorId && !assignedDiskIds.has(disk.id)
       && disk.id !== effectiveDiskDownId;
@@ -171,9 +189,9 @@ function DailyTechnicalOperationsPage() {
     unitHasTrays,
     activeTrayCount: unitTrays.length,
     selectedTray: Boolean(selectedTray),
-    trayHasDisk: Boolean(selectedTray?.discoId),
     diskDownId: effectiveDiskDownId,
-    diskDownAssigned: disksDown.some((disk) => disk.id === effectiveDiskDownId),
+    diskDownAssigned: diskDownIsAssigned,
+    physicalDiskDownConfirmed,
     diskUpId,
     diskUpAvailable: disksUp.some((disk) => disk.id === diskUpId),
     diskPosition,
@@ -193,6 +211,7 @@ function DailyTechnicalOperationsPage() {
     return operations.filter((operation) => [
       operation.unidadClave,
       operation.unidadNombre,
+      operation.placa,
       operation.posicionDisco,
       operation.chofer,
       operation.destino,
@@ -223,10 +242,9 @@ function DailyTechnicalOperationsPage() {
       setDiskDownId("");
       setDiskUpId("");
       setDiskPosition("");
+      setPlate("");
       setStorageLocation("");
-      setReconciliationDiskId("");
-      setReconciliationReason("");
-      setPhysicalVerificationConfirmed(false);
+      setPhysicalDiskDownConfirmed(false);
       setDriver(created.operador?.trim() ?? "");
       setNotice(created.terminalNombre
         ? `La unidad ${created.clave} quedó registrada y vinculada a ${created.terminalNombre}.`
@@ -235,39 +253,6 @@ function DailyTechnicalOperationsPage() {
       setError(createError instanceof Error ? createError.message : "No se pudo registrar la unidad.");
     } finally {
       setCreatingUnit(false);
-    }
-  }
-
-  async function reconcileSelectedTray() {
-    if (!selectedTray || selectedTray.discoId || !canReconcileTray) return;
-    if (!reconciliationDiskId || !reconciliationReason.trim() || !physicalVerificationConfirmed) {
-      setError("Selecciona el disco, escribe el motivo y confirma que verificaste físicamente la etiqueta antes de conciliar.");
-      return;
-    }
-
-    setReconciliationSaving(true);
-    setError("");
-    setNotice("");
-    try {
-      const savedTray = await reconcileBandejaAssignment(selectedTray.id, {
-        discoId: reconciliationDiskId,
-        motivo: reconciliationReason.trim(),
-      });
-      setTrays((current) => current.map((tray) => tray.id === savedTray.id ? savedTray : tray));
-      setReconciliationDiskId("");
-      setReconciliationReason("");
-      setPhysicalVerificationConfirmed(false);
-      setNotice(`Asignación conciliada: ${savedTray.discoClave} quedó registrado en ${savedTray.codigoQr}.`);
-      try {
-        const disks = await fetchDisks();
-        setData((current) => ({ ...current, discos: disks }));
-      } catch (refreshError: unknown) {
-        setError(`La asignación quedó guardada, pero no se pudo actualizar la ficha del disco. Actualiza esta pantalla. ${refreshError instanceof Error ? refreshError.message : ""}`);
-      }
-    } catch (reconciliationError: unknown) {
-      setError(reconciliationError instanceof Error ? reconciliationError.message : "No se pudo conciliar la asignación del disco.");
-    } finally {
-      setReconciliationSaving(false);
     }
   }
 
@@ -292,6 +277,8 @@ function DailyTechnicalOperationsPage() {
         discoBajaId: effectiveDiskDownId,
         discoSubeId: diskUpId,
         posicionDisco: diskPosition,
+        placa: plate.trim() || undefined,
+        confirmacionFisicaDiscoBaja: physicalDiskDownConfirmed,
         chofer: driver.trim(),
         destino: destination.trim(),
         ubicacionResguardo: storageLocation.trim(),
@@ -303,6 +290,7 @@ function DailyTechnicalOperationsPage() {
         && created.unidadId === unitId
         && created.discoBajaId === effectiveDiskDownId
         && created.discoSubeId === diskUpId
+        && (created.placa ?? "") === plate.trim().toUpperCase()
         && created.chofer?.trim() === driver.trim()
         && created.destino?.trim() === destination.trim()
         && created.ubicacionResguardo?.trim() === storageLocation.trim();
@@ -310,6 +298,7 @@ function DailyTechnicalOperationsPage() {
       setDiskDownId("");
       setDiskUpId("");
       setDiskPosition("");
+      setPhysicalDiskDownConfirmed(false);
       setStorageLocation("");
       setUnitId(created.unidadId);
       setDriver(created.chofer);
@@ -391,12 +380,14 @@ function DailyTechnicalOperationsPage() {
               if (value === unitId) return;
               setUnitId(value);
               setDriver(units.find((unit) => unit.id === value)?.operador?.trim() ?? "");
+              setPlate("");
               setDestination("");
               setStorageLocation("");
               setTrayCode("");
               setDiskDownId("");
               setDiskUpId("");
               setDiskPosition("");
+              setPhysicalDiskDownConfirmed(false);
               setObservationDetail("");
             }}
           />
@@ -408,6 +399,17 @@ function DailyTechnicalOperationsPage() {
             </select>
           </label>}
           <p className="text-xs font-normal text-slate-500 md:col-span-2">Selecciona el número exacto del catálogo. Si el autobús no aparece, puedes registrarlo aquí con letras, números y separadores . - _ / (máximo 50 caracteres).</p>
+          <label className="block text-sm font-semibold text-slate-800">
+            Placa del autobús
+            <input
+              id="daily-operation-plate"
+              className="input mt-1"
+              maxLength={20}
+              value={plate}
+              onChange={(event) => setPlate(event.target.value.toLocaleUpperCase("es-MX"))}
+              placeholder="Opcional"
+            />
+          </label>
           <label className="block text-sm font-semibold text-slate-800">
             Observación
             <select className="input mt-1" required value={observation} onChange={(event) => {
@@ -427,7 +429,14 @@ function DailyTechnicalOperationsPage() {
               aria-invalid={Boolean(fieldError("position"))}
               aria-describedby={fieldError("position") ? "daily-operation-position-error" : undefined}
               value={diskPosition}
-              onChange={(event) => setDiskPosition(event.target.value as "D1" | "D2" | "")}
+              onChange={(event) => {
+                setDiskPosition(event.target.value as "D1" | "D2" | "");
+                setTrayCode("");
+                setDiskDownId("");
+                setDiskUpId("");
+                setStorageLocation("");
+                setPhysicalDiskDownConfirmed(false);
+              }}
             >
               <option value="">Selecciona D1 o D2</option>
               <option value="D1">D1</option>
@@ -498,6 +507,42 @@ function DailyTechnicalOperationsPage() {
             {fieldError("observationDetail") && <span id="daily-operation-observation-detail-error" className="mt-1 block text-xs font-medium text-rose-800">{fieldError("observationDetail")}</span>}
           </label>}
         </div>
+        {selectedUnit && unitHasTrays && <section className="space-y-3 border border-blue-100 bg-blue-50 p-4">
+          {!unitTrays.length && <p role="alert" className="text-sm text-amber-900">Esta unidad tiene bandejas registradas, pero ninguna está activa. No se puede registrar un cambio hasta regularizarlas.</p>}
+          <SearchableCatalogField
+            id="daily-operation-tray"
+            label={`Bandeja física${diskPosition ? ` · ${diskPosition}` : ""}`}
+            value={trayCode}
+            options={positionedUnitTrays.map((tray) => ({ value: tray.codigoQr, label: `${tray.codigoQr} · ${tray.posicion}` }))}
+            placeholder={diskPosition ? "Escribe o escanea el código QR de bandeja" : "Primero selecciona D1 o D2"}
+            required
+            errorMessage={fieldError("tray")}
+            disabled={!diskPosition || !unitTrays.length}
+            onChange={(value) => {
+              const nextTray = positionedUnitTrays.find((tray) => tray.codigoQr === value);
+              setTrayCode(value);
+              setDiskDownId(nextTray?.discoId ?? "");
+              setDiskUpId("");
+              setStorageLocation("");
+              setPhysicalDiskDownConfirmed(false);
+            }}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p className={selectedTray && !selectedTray.discoId ? "font-semibold text-amber-900" : "text-slate-700"}>
+              {selectedTray?.discoClave
+                ? `Disco registrado actualmente: ${selectedTray.discoClave}`
+                : selectedTray
+                  ? "La bandeja no tiene disco asignado en el sistema; busca su número de serie abajo y confirma la verificación física."
+                  : "Selecciona la bandeja física de la posición elegida."}
+            </p>
+            {unitTrays.length > 0 && <Link
+              className="border border-blue-700 bg-white px-3 py-2 font-semibold text-blue-800"
+              to={`/captura-rapida?target=bandeja&unidadId=${encodeURIComponent(unitId)}&camera=1`}
+            >
+              Escanear con cámara
+            </Link>}
+          </div>
+        </section>}
         <div className="grid gap-4 lg:grid-cols-2">
           <section aria-labelledby="disk-down-heading" className="space-y-4 border border-blue-200 bg-blue-50/60 p-4 sm:p-5">
             <header className="flex items-start gap-3">
@@ -512,20 +557,33 @@ function DailyTechnicalOperationsPage() {
               label="Disco instalado actualmente"
               value={effectiveDiskDownId}
               options={diskDownOptions}
-              placeholder={unitHasTrays ? "Elige la bandeja para identificar el disco" : "Busca por clave o número de serie"}
+              placeholder="Busca por clave o número de serie"
               required
               errorMessage={fieldError("diskDown")}
-              disabled={!selectedUnit || unitHasTrays}
+              disabled={!selectedUnit || (unitHasTrays && !selectedTray)}
               className="input mt-1 bg-white"
               onChange={(value) => {
                 setDiskDownId(value);
                 setStorageLocation("");
+                setPhysicalDiskDownConfirmed(false);
                 if (value === diskUpId) setDiskUpId("");
               }}
             />
-            {selectedUnit && !unitHasTrays && disksDown.length === 0 && <p role="status" className="border-t border-blue-200 pt-3 text-xs leading-5 text-amber-900">
-              No hay un disco activo asignado a la unidad {selectedUnit.clave}. En Inventario, edita el disco que está instalado físicamente y asigna esta misma clave de unidad antes de registrar el intercambio. <Link className="font-semibold underline" to="/discos">Abrir Inventario</Link>.
+            {selectedUnit && disksDown.length === 0 && (!unitHasTrays || selectedTray) && <p role="status" className="border-t border-blue-200 pt-3 text-xs leading-5 text-amber-900">
+              No hay discos elegibles en el catálogo para {selectedUnit.clave} en {diskPosition || "esta posición"}. Confirma que el disco esté registrado en la misma terminal y que no esté asignado a otro autobús o bandeja.
             </p>}
+            {selectedDiskDown && !diskDownIsAssigned && <div>
+              <label htmlFor="daily-operation-physical-verification" className="flex items-start gap-2 border-t border-blue-200 pt-3 text-xs leading-5 text-slate-800">
+                <input
+                  id="daily-operation-physical-verification"
+                  type="checkbox"
+                  checked={physicalDiskDownConfirmed}
+                  onChange={(event) => setPhysicalDiskDownConfirmed(event.target.checked)}
+                />
+                Confirmo que leí la serie y verifiqué físicamente que este disco está instalado en {selectedUnit?.clave}{selectedTray ? `, bandeja ${selectedTray.posicion}` : `, posición ${diskPosition || "seleccionada"}`}.
+              </label>
+              {fieldError("physicalVerification") && <span className="mt-1 block text-xs font-medium text-rose-800">{fieldError("physicalVerification")}</span>}
+            </div>}
             {selectedDiskDown ? <dl className="grid grid-cols-2 gap-3 border-t border-blue-200 pt-3 text-sm">
               <div><dt className="text-xs text-slate-500">Clave / QR</dt><dd className="font-semibold text-slate-900">{selectedDiskDown.clave}</dd></div>
               <div><dt className="text-xs text-slate-500">Número de serie</dt><dd className="font-medium text-slate-800">{selectedDiskDown.numeroSerie || "Sin serie"}</dd></div>
@@ -567,87 +625,6 @@ function DailyTechnicalOperationsPage() {
             {selectedUnit && disksUp.length === 0 && <p className="text-xs text-amber-900">No hay discos disponibles según el inventario para este autobús. Revisa el inventario antes de continuar.</p>}
           </section>
         </div>
-        {selectedUnit && unitHasTrays && <div className="space-y-3 border border-blue-100 bg-blue-50 p-4">
-          {!unitTrays.length && <p role="alert" className="text-sm text-amber-900">Esta unidad tiene bandejas registradas, pero ninguna está activa.</p>}
-          <SearchableCatalogField
-            id="daily-operation-tray"
-            label="Bandeja física"
-            value={trayCode}
-            options={unitTrays.map((tray) => ({ value: tray.codigoQr, label: `${tray.codigoQr} · ${tray.posicion}` }))}
-            placeholder="Escribe o escanea el código QR de bandeja"
-            required
-            errorMessage={fieldError("tray")}
-            onChange={(value) => {
-              const nextTray = unitTrays.find((tray) => tray.codigoQr === value);
-              setTrayCode(value);
-              setDiskDownId(nextTray?.discoId ?? "");
-              setDiskUpId("");
-              setStorageLocation("");
-              setReconciliationDiskId("");
-              setReconciliationReason("");
-              setPhysicalVerificationConfirmed(false);
-              const trayPosition = slotFromTrayPosition(nextTray?.posicion);
-              setDiskPosition(trayPosition);
-            }}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <p className={selectedTray && !selectedTray.discoId ? "font-semibold text-amber-900" : "text-slate-700"}>{selectedTray?.discoClave
-              ? `Disco registrado actualmente: ${selectedTray.discoClave}`
-              : selectedTray ? "Esta bandeja no tiene un disco conciliado. No registres el intercambio; solicita verificación física a un Supervisor o Administrador." : "La unidad tiene bandejas registradas; identifica una para continuar."}</p>
-            {unitTrays.length > 0 && <Link
-              className="border border-blue-700 bg-white px-3 py-2 font-semibold text-blue-800"
-              to={`/captura-rapida?target=bandeja&unidadId=${encodeURIComponent(unitId)}&camera=1`}
-            >
-              Escanear con cámara
-            </Link>}
-          </div>
-          {selectedTray && !selectedTray.discoId && canReconcileTray && <section className="space-y-3 border-t border-blue-200 pt-4" aria-labelledby="tray-reconciliation-heading">
-            <div>
-              <h3 id="tray-reconciliation-heading" className="text-sm font-bold text-slate-900">Conciliar asignación inicial</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-600">Solo para una bandeja vacía en el sistema. Compara la etiqueta/serie con el disco instalado en persona; no se infiere ni se reemplaza una asignación existente.</p>
-            </div>
-            <SearchableCatalogField
-              id="tray-reconciliation-disk"
-              label="Disco identificado físicamente"
-              value={reconciliationDiskId}
-              options={reconciliationDiskOptions}
-              placeholder="Busca por clave o número de serie"
-              required
-              className="input mt-1 bg-white"
-              onChange={setReconciliationDiskId}
-            />
-            {reconciliationDiskOptions.length === 0 && <p className="text-xs text-amber-800">No hay discos disponibles asociados a esta unidad. Revisa primero su ficha o solicita apoyo a Administración.</p>}
-            <label className="block text-xs font-semibold text-slate-700">
-              Motivo de la conciliación
-              <textarea
-                className="input mt-1"
-                required
-                minLength={5}
-                maxLength={500}
-                rows={2}
-                value={reconciliationReason}
-                onChange={(event) => setReconciliationReason(event.target.value)}
-                placeholder="Ej. Inventario inicial verificado en sitio"
-              />
-            </label>
-            <label className="flex items-start gap-2 text-xs leading-5 text-slate-700">
-              <input
-                type="checkbox"
-                checked={physicalVerificationConfirmed}
-                onChange={(event) => setPhysicalVerificationConfirmed(event.target.checked)}
-              />
-              Confirmo que leí la etiqueta/serie y verifiqué físicamente que este disco está instalado en esta bandeja.
-            </label>
-            <button
-              type="button"
-              disabled={reconciliationSaving || !reconciliationDiskId || reconciliationReason.trim().length < 5 || !physicalVerificationConfirmed}
-              onClick={() => void reconcileSelectedTray()}
-              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {reconciliationSaving ? "Guardando conciliación…" : "Conciliar bandeja"}
-            </button>
-          </section>}
-        </div>}
         <section aria-labelledby="operation-review-heading" className="space-y-3 border border-slate-200 bg-slate-50 p-4">
           <div>
             <h3 id="operation-review-heading" className="font-bold text-slate-900">4. Confirma los datos antes de guardar</h3>
@@ -658,7 +635,8 @@ function DailyTechnicalOperationsPage() {
             </p>
           </div>
           <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <div><dt className="text-xs text-slate-500">Autobús</dt><dd className="font-semibold text-slate-900">{selectedUnit ? `${selectedUnit.clave} · ${selectedUnit.nombre}` : "Pendiente"}</dd></div>
+            <div><dt className="text-xs text-slate-500">Autobús / número económico</dt><dd className="font-semibold text-slate-900">{selectedUnit ? `${selectedUnit.clave} · ${selectedUnit.nombre}` : "Pendiente"}</dd></div>
+            <div><dt className="text-xs text-slate-500">Placa</dt><dd className="font-semibold text-slate-900">{plate.trim() || "No capturada"}</dd></div>
             <div><dt className="text-xs text-slate-500">Posición</dt><dd className="font-semibold text-slate-900">{diskPosition || "Pendiente"}</dd></div>
             <div><dt className="text-xs text-slate-500">Chofer</dt><dd className="font-semibold text-slate-900">{driver.trim() || "Pendiente"}</dd></div>
             <div><dt className="text-xs text-slate-500">Destino</dt><dd className="font-semibold text-slate-900">{destination.trim() || "Pendiente"}</dd></div>
@@ -668,21 +646,21 @@ function DailyTechnicalOperationsPage() {
           </dl>
         </section>
         <p className="text-xs text-slate-500">El estado de ambos discos se toma del inventario y se guarda como una fotografía del momento del cambio. La posición seleccionada se valida contra la bandeja cuando esta está identificada como D1 o D2.</p>
-        <p className="text-xs text-slate-500">En unidades con bandejas, el disco que baja debe coincidir con la asignación actual de la bandeja identificada; en unidades sin bandejas se conserva el flujo existente. El responsable autenticado queda registrado automáticamente.</p>
+        <p className="text-xs text-slate-500">Cada registro cubre el cambio de una posición D1 o D2. Si el disco aún no está asignado en el sistema, puedes identificarlo por serie y confirmar su instalación física; no se permiten discos asignados a otro autobús o bandeja. El responsable autenticado queda registrado automáticamente.</p>
         <div className="flex justify-end border-t border-slate-100 pt-4">
           <Button type="submit" className="w-full sm:w-auto" disabled={loading || saving || creatingUnit}>
             {creatingUnit ? "Registrando autobús…" : saving ? "Guardando…" : "Guardar operación"}
           </Button>
         </div>
         {!loading && !units.length && <p className="text-sm text-amber-800">No hay autobuses activos en el catálogo de Unidades.</p>}
-        {!loading && unitId && !disksDown.length && <p className="text-sm text-amber-800">El autobús no tiene un disco asignado en el inventario para registrar la baja.</p>}
+        {!loading && unitId && !disksDown.length && (!unitHasTrays || selectedTray) && <p className="text-sm text-amber-800">No hay un disco registrado y elegible para la baja en esta unidad y posición.</p>}
         {!loading && unitId && !disksUp.length && <p className="text-sm text-amber-800">No hay discos disponibles sin asignación para subir.</p>}
       </form>
 
       <section className="border-y border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="font-bold text-slate-900">Historial de operaciones</h2>
-          <p className="mt-1 text-xs text-slate-500">Consulta los intercambios con estados capturados, destino del autobús y resguardo físico del disco retirado. Los registros anteriores a esta mejora pueden no tener ubicación de resguardo.</p>
+          <p className="mt-1 text-xs text-slate-500">Consulta los intercambios con número económico, placa, chofer, destino y resguardo físico del disco retirado.</p>
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <label htmlFor="daily-operation-history-search" className="min-w-[220px] flex-1 text-sm font-semibold text-slate-800">
               Buscar en el historial
@@ -692,7 +670,7 @@ function DailyTechnicalOperationsPage() {
                 type="search"
                 value={historyQuery}
                 onChange={(event) => setHistoryQuery(event.target.value)}
-                placeholder="Autobús, chofer, destino o disco"
+                placeholder="Autobús, placa, chofer, destino o disco"
               />
             </label>
             <p aria-live="polite" className="pb-2 text-sm text-slate-600">{filteredOperations.length} de {operations.length} operaciones</p>
@@ -702,10 +680,11 @@ function DailyTechnicalOperationsPage() {
         {loading ? <p className="p-5 text-sm text-slate-500">Cargando catálogo e historial…</p> : filteredOperations.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1500px] border-collapse text-left text-sm">
-              <thead><tr className="border-b border-slate-200 text-xs text-slate-500"><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Autobús</th><th className="px-4 py-3">Posición</th><th className="px-4 py-3">Chofer</th><th className="px-4 py-3">Destino del autobús</th><th className="px-4 py-3">Bandeja</th><th className="px-4 py-3">Disco que baja</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Resguardo del disco que baja</th><th className="px-4 py-3">Disco que sube</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Observación</th><th className="px-4 py-3">Responsable</th></tr></thead>
+              <thead><tr className="border-b border-slate-200 text-xs text-slate-500"><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Autobús / número económico</th><th className="px-4 py-3">Placa</th><th className="px-4 py-3">Posición</th><th className="px-4 py-3">Chofer</th><th className="px-4 py-3">Destino del autobús</th><th className="px-4 py-3">Bandeja</th><th className="px-4 py-3">Disco que baja</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Resguardo del disco que baja</th><th className="px-4 py-3">Disco que sube</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Observación</th><th className="px-4 py-3">Responsable</th></tr></thead>
               <tbody>{filteredOperations.map((operation) => <tr key={operation.id} className="border-b border-slate-100">
                 <td className="px-4 py-3">{new Date(operation.fecha).toLocaleString("es-MX")}</td>
                 <td className="px-4 py-3">{operation.unidadClave} · {operation.unidadNombre}</td>
+                <td className="px-4 py-3">{operation.placa || "No capturada"}</td>
                 <td className="px-4 py-3 font-semibold">{operation.posicionDisco || "No capturado"}</td>
                 <td className="px-4 py-3">{operation.chofer || "No capturado"}</td>
                 <td className="px-4 py-3">{operation.destino || "No capturado"}</td>

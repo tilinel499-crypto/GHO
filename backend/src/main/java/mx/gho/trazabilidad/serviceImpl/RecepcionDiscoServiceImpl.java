@@ -10,6 +10,7 @@ import mx.gho.trazabilidad.repository.DiscoRepository;
 import mx.gho.trazabilidad.repository.EventoOperativoRepository;
 import mx.gho.trazabilidad.repository.RecepcionDiscoRepository;
 import mx.gho.trazabilidad.service.RecepcionDiscoService;
+import mx.gho.trazabilidad.serviceImpl.TerminalAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,12 +31,17 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 	private final RecepcionDiscoRepository receptionRepository;
 	private final DiscoRepository diskRepository;
 	private final EventoOperativoRepository eventRepository;
+	private final OperationalFeedNotifier operationalFeedNotifier;
+	private final TerminalAccessService terminalAccessService;
 
 	public RecepcionDiscoServiceImpl(RecepcionDiscoRepository receptionRepository,
-			DiscoRepository diskRepository, EventoOperativoRepository eventRepository) {
+			DiscoRepository diskRepository, EventoOperativoRepository eventRepository,
+			OperationalFeedNotifier operationalFeedNotifier, TerminalAccessService terminalAccessService) {
 		this.receptionRepository = receptionRepository;
 		this.diskRepository = diskRepository;
 		this.eventRepository = eventRepository;
+		this.operationalFeedNotifier = operationalFeedNotifier;
+		this.terminalAccessService = terminalAccessService;
 	}
 
 	@Override
@@ -46,6 +52,11 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 
 	@Override
 	public RecepcionDisco create(RecepcionDiscoRequest request) {
+		return create(request, "", true);
+	}
+
+	@Override
+	public RecepcionDisco create(RecepcionDiscoRequest request, String username, boolean globalAccess) {
 		Set<String> completedChecklist = new HashSet<>(request.checklist());
 		if (!completedChecklist.equals(REQUIRED_CHECKLIST)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -53,6 +64,16 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 		}
 		Disco disk = diskRepository.findByIdForUpdate(request.discoId())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Disco no encontrado"));
+		if (!globalAccess) {
+			terminalAccessService.requireDiskAccess(disk, username, false);
+			boolean terminalMatchesDisk = terminalAccessService.requireUserTerminals(username).stream()
+					.anyMatch(terminal -> terminal.getNombre().equalsIgnoreCase(request.terminal().trim())
+							&& terminalAccessService.canAccessDisk(disk, terminal));
+			if (!terminalMatchesDisk) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+						"La recepción debe registrarse en la terminal asignada al disco.");
+			}
+		}
 		if (!disk.isActivo() || "Retirado".equalsIgnoreCase(disk.getEstado()) || "Destruido".equalsIgnoreCase(disk.getEstado())
 				|| "Retirado".equalsIgnoreCase(disk.getEtapaCicloVida())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede recibir un disco retirado o inactivo");
@@ -78,8 +99,15 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 
 	@Override
 	public RecepcionDisco updateChecklist(Long id, ActualizarChecklistRecepcionRequest request, String user) {
+		return updateChecklist(id, request, user, true);
+	}
+
+	@Override
+	public RecepcionDisco updateChecklist(Long id, ActualizarChecklistRecepcionRequest request, String user,
+			boolean globalAccess) {
 		RecepcionDisco receipt = receptionRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recepción no encontrada"));
+		requireReceiptAccess(receipt, user, globalAccess);
 		if (!ACTIVE_STATES.contains(receipt.getEstado())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede modificar el checklist de una recepción concluida");
 		}
@@ -97,11 +125,18 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 
 	@Override
 	public RecepcionDisco changeStatus(Long id, ActualizarEstadoRecepcionRequest request) {
+		return changeStatus(id, request, "", true);
+	}
+
+	@Override
+	public RecepcionDisco changeStatus(Long id, ActualizarEstadoRecepcionRequest request, String user,
+			boolean globalAccess) {
 		if (!VALID_STATES.contains(request.estado())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El estado de recepción no es válido");
 		}
 		RecepcionDisco receipt = receptionRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Recepción no encontrada"));
+		requireReceiptAccess(receipt, user, globalAccess);
 		if (!ACTIVE_STATES.contains(receipt.getEstado())) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "La recepción ya fue concluida");
 		}
@@ -144,6 +179,17 @@ public class RecepcionDiscoServiceImpl implements RecepcionDiscoService {
 		event.setNota(note);
 		event.setFecha(LocalDateTime.now());
 		eventRepository.save(event);
+		operationalFeedNotifier.publishAfterCommit();
+	}
+
+	private void requireReceiptAccess(RecepcionDisco receipt, String username, boolean globalAccess) {
+		if (globalAccess) return;
+		terminalAccessService.requireDiskAccess(receipt.getDisco(), username, false);
+		boolean assignedTerminal = terminalAccessService.requireUserTerminals(username).stream()
+				.anyMatch(terminal -> terminal.getNombre().equalsIgnoreCase(receipt.getTerminal()));
+		if (!assignedTerminal) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recepción no encontrada");
+		}
 	}
 
 	private void updateLifecycle(Disco disk, String nextStage, LocalDateTime startedAt, String user, String note) {

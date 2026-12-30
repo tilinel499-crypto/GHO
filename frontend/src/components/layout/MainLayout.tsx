@@ -22,6 +22,7 @@ function MainLayout({ children }: MainLayoutProps) {
     "/auxiliar/actividad",
     "/auxiliar/correcciones",
     "/operacion-diaria",
+    "/actividad-operativa",
     "/captura-rapida",
     "/ubicaciones-discos",
   ]);
@@ -108,6 +109,7 @@ const pageLabels: Record<string, string> = {
   "solicitudes-correccion": "Solicitudes de corrección",
   sincronizacion: "Sincronización offline",
   "control-corporativo": "Control corporativo", "inteligencia-operativa": "Inteligencia operativa", integridad: "Integridad de datos", respaldos: "Respaldos y recuperación", sla: "SLA y escalamientos", campo: "Campo móvil", recepciones: "Recepción de discos", "operacion-diaria": "Operación diaria técnica", integraciones: "Integraciones",
+  "actividad-operativa": "Centro de actividad operativa",
 };
 
 function getBreadcrumbs(pathname: string) {

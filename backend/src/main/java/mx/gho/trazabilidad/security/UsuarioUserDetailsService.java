@@ -37,7 +37,7 @@ public class UsuarioUserDetailsService implements UserDetailsService {
                 authorities.add("ROLE_Tecnico");
             }
             case "Gerente" -> {
-                authorities.add("ROLE_Supervisor");
+                if (usuario.getJefe() == null) authorities.add("ROLE_Supervisor");
                 authorities.add("ROLE_Tecnico");
                 authorities.add("ROLE_Consulta");
             }

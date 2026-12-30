@@ -907,7 +907,7 @@ public class DiscoController {
 	}
 
 	private boolean hasGlobalReadAccess(Authentication authentication) {
-		return hasGlobalAccess(authentication);
+		return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
 	}
 
 	private boolean hasRole(Authentication authentication, String role) {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { deleteAssetPhoto, listAssetPhotos, type StoredAssetPhoto } from "../../utils/assetPhotoStore";
-import { deleteEvidence, downloadEvidence, fetchEvidence, uploadEvidence, type EvidenceRecord } from "../../services/api";
+import { deleteEvidence, downloadEvidence, fetchEvidence, subscribeToOperationalUpdates, uploadEvidence, type EvidenceRecord } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 
 interface AssetPhotoGalleryProps {
   assetId: string;
   assetLabel: string;
   readOnly?: boolean;
+  allowCollaborationUpload?: boolean;
 }
 
 async function compressPhoto(file: File): Promise<Blob> {
@@ -22,9 +23,12 @@ async function compressPhoto(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("No se pudo comprimir la imagen.")), "image/jpeg", 0.78));
 }
 
-function AssetPhotoGallery({ assetId, assetLabel, readOnly = false }: AssetPhotoGalleryProps) {
+function AssetPhotoGallery({ assetId, assetLabel, readOnly = false, allowCollaborationUpload = false }: AssetPhotoGalleryProps) {
   const { user } = useAuth();
-  const canUpload = !readOnly && (user?.rol === "Administrador" || user?.rol === "Supervisor" || user?.rol === "Tecnico");
+  const canUpload = !readOnly && (
+    user?.rol === "Administrador" || user?.rol === "Supervisor" || user?.rol === "Tecnico"
+    || (allowCollaborationUpload && ["Auxiliar", "Coordinador", "Jefe"].includes(user?.rol ?? ""))
+  );
   const canDelete = !readOnly && (user?.rol === "Administrador" || user?.rol === "Supervisor");
   const [photos, setPhotos] = useState<StoredAssetPhoto[]>([]);
   const [serverEvidence, setServerEvidence] = useState<(EvidenceRecord & { blob: Blob })[]>([]);
@@ -40,12 +44,18 @@ function AssetPhotoGallery({ assetId, assetLabel, readOnly = false }: AssetPhoto
     listAssetPhotos(assetId).then((items) => { if (active) setPhotos(items); }).catch((loadError: unknown) => {
       if (active) setError(loadError instanceof Error ? loadError.message : "No fue posible cargar la evidencia local.");
     });
-    fetchEvidence(target.type, target.id).then(async (items) => Promise.all(items.map(async (item) => ({ ...item, blob: await downloadEvidence(item.id) })))).then((items) => {
-      if (active) setServerEvidence(items);
-    }).catch((loadError: unknown) => {
-      if (active) setError(loadError instanceof Error ? `No se pudo cargar evidencia del servidor: ${loadError.message}` : "No se pudo cargar evidencia del servidor.");
-    });
-    return () => { active = false; };
+    async function loadServerEvidence() {
+      try {
+        const items = await fetchEvidence(target.type, target.id);
+        const downloaded = await Promise.all(items.map(async (item) => ({ ...item, blob: await downloadEvidence(item.id) })));
+        if (active) setServerEvidence(downloaded);
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? `No se pudo cargar evidencia del servidor: ${loadError.message}` : "No se pudo cargar evidencia del servidor.");
+      }
+    }
+    void loadServerEvidence();
+    const unsubscribe = subscribeToOperationalUpdates(() => { void loadServerEvidence(); });
+    return () => { active = false; unsubscribe(); };
   }, [assetId, target.id, target.type]);
 
   async function addFiles(files: FileList | null) {

@@ -171,6 +171,8 @@ describe("buildDiskActivityItems", () => {
       discoSubeClave: "HDO-002",
       estadoDiscoSube: "Nuevo",
       posicionDisco: "D1",
+      placa: null,
+      discoBajaVerificadoFisicamente: false,
       chofer: "Chofer 1",
       destino: "Toluca",
       ubicacionResguardo: "Almacen / Area A / Estante 1",

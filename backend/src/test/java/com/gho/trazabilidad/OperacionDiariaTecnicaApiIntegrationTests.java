@@ -95,6 +95,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
                                   "discoBajaId": %d,
                                   "discoSubeId": %d,
                                   "posicionDisco": "D1",
+                                  "placa": "ABC-123-A",
                                   "chofer": "Chofer de prueba",
                                   "destino": "Centro",
                                   "ubicacionResguardo": "Almacen / Area A / Estante 1",
@@ -106,6 +107,8 @@ class OperacionDiariaTecnicaApiIntegrationTests {
                 .andExpect(jsonPath("$.discoBajaClave").value(diskDown.getClave()))
                 .andExpect(jsonPath("$.discoSubeClave").value(diskUp.getClave()))
                 .andExpect(jsonPath("$.posicionDisco").value("D1"))
+                .andExpect(jsonPath("$.placa").value("ABC-123-A"))
+                .andExpect(jsonPath("$.discoBajaVerificadoFisicamente").value(false))
                 .andExpect(jsonPath("$.chofer").value("Chofer de prueba"))
                 .andExpect(jsonPath("$.destino").value("Centro"))
                 .andExpect(jsonPath("$.ubicacionResguardo").value("Almacen / Area A / Estante 1"))
@@ -127,6 +130,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("REEMPLAZO_POR_FALLA")))
                 .andExpect(jsonPath("$[0].posicionDisco").value("D1"))
+                .andExpect(jsonPath("$[0].placa").value("ABC-123-A"))
                 .andExpect(jsonPath("$[0].chofer").value("Chofer de prueba"))
                 .andExpect(jsonPath("$[0].destino").value("Centro"))
                 .andExpect(jsonPath("$[0].ubicacionResguardo").value("Almacen / Area A / Estante 1"));
@@ -140,6 +144,26 @@ class OperacionDiariaTecnicaApiIntegrationTests {
                 .findByEntidadTipoAndEntidadIdOrderByFechaDesc("DISCO", diskDown.getId().toString()).size());
         org.junit.jupiter.api.Assertions.assertEquals(1, eventRepository
                 .findByEntidadTipoAndEntidadIdOrderByFechaDesc("DISCO", diskUp.getId().toString()).size());
+    }
+
+    @Test
+    void chiefSeesOnlyDailyOperationsMadeByTheirTeam() throws Exception {
+        Terminal terminal = terminalDefaultService.requireDefaultTerminal();
+        Usuario chief = createChief("jefe-daily-" + UUID.randomUUID(), terminal);
+        Usuario teamMember = createTechnician("tech-team-daily-" + UUID.randomUUID(), terminal);
+        teamMember.setJefe(chief);
+        usuarioRepository.saveAndFlush(teamMember);
+        Usuario otherTechnician = createTechnician("tech-other-daily-" + UUID.randomUUID(), terminal);
+
+        createDailyOperation(teamMember.getUsername(), "TEAM-" + UUID.randomUUID());
+        createDailyOperation(otherTechnician.getUsername(), "OTHER-" + UUID.randomUUID());
+
+        mockMvc.perform(get("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Jefe")
+                        .header("X-Test-User", chief.getUsername()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)))
+                .andExpect(jsonPath("$[0].responsable").value(teamMember.getUsername()));
     }
 
     @Test
@@ -296,6 +320,126 @@ class OperacionDiariaTecnicaApiIntegrationTests {
     }
 
     @Test
+    void registersAnUnassignedDiskRemovedFromTheSelectedBusAfterPhysicalVerification() throws Exception {
+        Unidad unit = createUnit("BUS-PHYSICAL-" + System.nanoTime(), true);
+        Usuario technician = createTechnician("tech-physical-" + UUID.randomUUID(),
+                terminalDefaultService.requireDefaultTerminal());
+        Disco diskDown = createDisk("DISK-PHYSICAL-DOWN-" + System.nanoTime(), null);
+        Disco diskUp = createDisk("DISK-PHYSICAL-UP-" + System.nanoTime(), null);
+
+        mockMvc.perform(post("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-User", technician.getUsername())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unidadId": %d,
+                                  "discoBajaId": %d,
+                                  "discoSubeId": %d,
+                                  "posicionDisco": "D2",
+                                  "placa": "XYZ-987-B",
+                                  "confirmacionFisicaDiscoBaja": true,
+                                  "chofer": "Chofer de prueba",
+                                  "destino": "Centro",
+                                  "ubicacionResguardo": "Almacen / Area A / Estante 1",
+                                  "observacion": "REEMPLAZO_POR_FALLA"
+                                }
+                                """.formatted(unit.getId(), diskDown.getId(), diskUp.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.placa").value("XYZ-987-B"))
+                .andExpect(jsonPath("$.discoBajaVerificadoFisicamente").value(true))
+                .andExpect(jsonPath("$.discoBajaId").value(diskDown.getId()));
+
+        org.junit.jupiter.api.Assertions.assertNull(
+                discoRepository.findById(diskDown.getId()).orElseThrow().getUnidadActual());
+        org.junit.jupiter.api.Assertions.assertEquals(unit.getId(),
+                discoRepository.findById(diskUp.getId()).orElseThrow().getUnidadActual().getId());
+        org.junit.jupiter.api.Assertions.assertTrue(eventRepository
+                .findByEntidadTipoAndEntidadIdOrderByFechaDesc("DISCO", diskDown.getId().toString()).get(0)
+                .getNota().contains("verificación física de serie confirmada"));
+    }
+
+    @Test
+    void rejectsUnassignedDiskRemovalWithoutPhysicalVerification() throws Exception {
+        Unidad unit = createUnit("BUS-NO-PHYSICAL-" + System.nanoTime(), true);
+        Disco diskDown = createDisk("DISK-NO-PHYSICAL-DOWN-" + System.nanoTime(), null);
+        Disco diskUp = createDisk("DISK-NO-PHYSICAL-UP-" + System.nanoTime(), null);
+
+        mockMvc.perform(post("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Administrador")
+                        .header("X-Test-User", "tecnico-turno")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unidadId": %d,
+                                  "discoBajaId": %d,
+                                  "discoSubeId": %d,
+                                  "posicionDisco": "D1",
+                                  "chofer": "Chofer de prueba",
+                                  "destino": "Centro",
+                                  "ubicacionResguardo": "Almacen / Area A / Estante 1",
+                                  "observacion": "INSTALACION_NORMAL"
+                                }
+                                """.formatted(unit.getId(), diskDown.getId(), diskUp.getId())))
+                .andExpect(status().isConflict());
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, operationRepository.count());
+    }
+
+    @Test
+    void rejectsPhysicalDiskRemovalFromAnotherUnitOrTerminal() throws Exception {
+        Unidad unit = createUnit("BUS-PHYSICAL-OWNED-" + System.nanoTime(), true);
+        Unidad otherUnit = createUnit("BUS-PHYSICAL-OTHER-" + System.nanoTime(), true);
+        Disco diskAssignedElsewhere = createDisk("DISK-PHYSICAL-OTHER-" + System.nanoTime(), otherUnit);
+        Disco availableDisk = createDisk("DISK-PHYSICAL-AVAILABLE-" + System.nanoTime(), null);
+
+        mockMvc.perform(post("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Administrador")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unidadId": %d,
+                                  "discoBajaId": %d,
+                                  "discoSubeId": %d,
+                                  "posicionDisco": "D1",
+                                  "confirmacionFisicaDiscoBaja": true,
+                                  "chofer": "Chofer",
+                                  "destino": "Centro",
+                                  "ubicacionResguardo": "Almacen / Area A / Estante 1",
+                                  "observacion": "INSTALACION_NORMAL"
+                                }
+                                """.formatted(unit.getId(), diskAssignedElsewhere.getId(), availableDisk.getId())))
+                .andExpect(status().isConflict());
+
+        Terminal otherTerminal = createTerminal();
+        Disco diskFromOtherTerminal = createDisk("DISK-PHYSICAL-TERMINAL-" + System.nanoTime(), null);
+        diskFromOtherTerminal.setTerminalActual(otherTerminal);
+        diskFromOtherTerminal.setTerminalNombre(otherTerminal.getNombre());
+        diskFromOtherTerminal = discoRepository.saveAndFlush(diskFromOtherTerminal);
+        Disco secondAvailableDisk = createDisk("DISK-PHYSICAL-AVAILABLE-2-" + System.nanoTime(), null);
+
+        mockMvc.perform(post("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Administrador")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unidadId": %d,
+                                  "discoBajaId": %d,
+                                  "discoSubeId": %d,
+                                  "posicionDisco": "D1",
+                                  "confirmacionFisicaDiscoBaja": true,
+                                  "chofer": "Chofer",
+                                  "destino": "Centro",
+                                  "ubicacionResguardo": "Almacen / Area A / Estante 1",
+                                  "observacion": "INSTALACION_NORMAL"
+                                }
+                                """.formatted(unit.getId(), diskFromOtherTerminal.getId(), secondAvailableDisk.getId())))
+                .andExpect(status().isConflict());
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, operationRepository.count());
+    }
+
+    @Test
     void registersTrayMovementAndUpdatesCurrentTrayAssignment() throws Exception {
         Unidad unit = createUnit("BUS-TRAY-" + System.nanoTime(), true);
         Bandeja tray = createTray(unit);
@@ -353,7 +497,7 @@ class OperacionDiariaTecnicaApiIntegrationTests {
     }
 
     @Test
-    void requiresTrayQrAndReconciledAssignmentForConfiguredUnits() throws Exception {
+    void requiresTrayQrAndPhysicalVerificationForUnassignedTrayDisks() throws Exception {
         Unidad unit = createUnit("BUS-TRAY-REQUIRED-" + System.nanoTime(), true);
         Bandeja tray = createTray(unit);
         Disco diskDown = createDisk("DISK-TRAY-REQUIRED-" + System.nanoTime(), unit);
@@ -386,6 +530,43 @@ class OperacionDiariaTecnicaApiIntegrationTests {
                 .andExpect(status().isConflict());
 
         org.junit.jupiter.api.Assertions.assertEquals(0, operationRepository.count());
+    }
+
+    @Test
+    void registersAnUnreconciledTraySwapInlineAfterPhysicalVerification() throws Exception {
+        Unidad unit = createUnit("BUS-TRAY-PHYSICAL-" + System.nanoTime(), true);
+        Usuario technician = createTechnician("tech-tray-physical-" + UUID.randomUUID(),
+                terminalDefaultService.requireDefaultTerminal());
+        Bandeja tray = createTray(unit);
+        Disco diskDown = createDisk("DISK-TRAY-PHYSICAL-DOWN-" + System.nanoTime(), null);
+        Disco diskUp = createDisk("DISK-TRAY-PHYSICAL-UP-" + System.nanoTime(), null);
+
+        mockMvc.perform(post("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-User", technician.getUsername())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unidadId": %d,
+                                  "discoBajaId": %d,
+                                  "discoSubeId": %d,
+                                  "posicionDisco": "D1",
+                                  "confirmacionFisicaDiscoBaja": true,
+                                  "chofer": "Chofer de prueba",
+                                  "destino": "Centro",
+                                  "ubicacionResguardo": "Almacen / Area A / Estante 1",
+                                  "observacion": "REEMPLAZO_POR_FALLA",
+                                  "bandejaCodigoQr": "%s"
+                                }
+                                """.formatted(unit.getId(), diskDown.getId(), diskUp.getId(), tray.getCodigoQr())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.bandejaCodigoQr").value(tray.getCodigoQr()))
+                .andExpect(jsonPath("$.discoBajaVerificadoFisicamente").value(true));
+
+        org.junit.jupiter.api.Assertions.assertEquals(diskUp.getId(),
+                assignmentRepository.findByBandejaId(tray.getId()).orElseThrow().getDisco().getId());
+        org.junit.jupiter.api.Assertions.assertNull(
+                discoRepository.findById(diskDown.getId()).orElseThrow().getUnidadActual());
     }
 
     @Test
@@ -652,6 +833,48 @@ class OperacionDiariaTecnicaApiIntegrationTests {
         user.setActivo(true);
         user.setFechaCreacion(LocalDateTime.now());
         return usuarioRepository.saveAndFlush(user);
+    }
+
+    private Usuario createChief(String username, Terminal terminal) {
+        Rol role = rolRepository.findByNombre("Jefe").orElseGet(() -> {
+            Rol created = new Rol();
+            created.setNombre("Jefe");
+            created.setDescripcion("Jefatura de terminal");
+            return rolRepository.saveAndFlush(created);
+        });
+        Usuario user = new Usuario();
+        user.setNombre(username);
+        user.setUsername(username);
+        user.setPassword("test-password");
+        user.setRol(role);
+        user.setTerminal(terminal);
+        user.getTerminalesACargo().add(terminal);
+        user.setActivo(true);
+        user.setFechaCreacion(LocalDateTime.now());
+        return usuarioRepository.saveAndFlush(user);
+    }
+
+    private void createDailyOperation(String username, String key) throws Exception {
+        Unidad unit = createUnit("BUS-" + key, true);
+        Disco diskDown = createDisk("DISK-DOWN-" + key, unit);
+        Disco diskUp = createDisk("DISK-UP-" + key, null);
+        mockMvc.perform(post("/api/operaciones-diarias")
+                        .header("X-Test-Role", "Tecnico")
+                        .header("X-Test-User", username)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "unidadId": %d,
+                                  "discoBajaId": %d,
+                                  "discoSubeId": %d,
+                                  "posicionDisco": "D1",
+                                  "chofer": "Chofer de prueba",
+                                  "destino": "Centro",
+                                  "ubicacionResguardo": "Almacen / Area A / Estante 1",
+                                  "observacion": "INSTALACION_NORMAL"
+                                }
+                                """.formatted(unit.getId(), diskDown.getId(), diskUp.getId())))
+                .andExpect(status().isCreated());
     }
 
     private Rol ensureTechnicianRole() {

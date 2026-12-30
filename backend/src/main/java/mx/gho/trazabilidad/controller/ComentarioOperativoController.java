@@ -9,6 +9,8 @@ import mx.gho.trazabilidad.entity.NotificacionMencion;
 import mx.gho.trazabilidad.repository.ComentarioOperativoRepository;
 import mx.gho.trazabilidad.repository.NotificacionMencionRepository;
 import mx.gho.trazabilidad.repository.UsuarioRepository;
+import mx.gho.trazabilidad.serviceImpl.SeguimientoOperativoService;
+import mx.gho.trazabilidad.serviceImpl.OperationalFeedNotifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -35,17 +37,22 @@ import java.util.Set;
 @PreAuthorize("isAuthenticated()")
 public class ComentarioOperativoController {
 	private static final Set<String> TARGET_TYPES = Set.of("DISCO", "MOVIMIENTO", "INCIDENCIA", "REEMPLAZO",
-			"ORDEN_TRABAJO", "UNIDAD", "RECEPCION", "REVISION", "SOLICITUD");
+			"ORDEN_TRABAJO", "UNIDAD", "RECEPCION", "REVISION", "SOLICITUD", "SEGUIMIENTO_OPERATIVO");
 	private static final Pattern MENTION_PATTERN = Pattern.compile("@([A-Za-z0-9._-]{1,100})");
 	private final ComentarioOperativoRepository repository;
 	private final NotificacionMencionRepository notificationRepository;
 	private final UsuarioRepository userRepository;
+	private final SeguimientoOperativoService followupService;
+	private final OperationalFeedNotifier operationalFeedNotifier;
 
 	public ComentarioOperativoController(ComentarioOperativoRepository repository,
-			NotificacionMencionRepository notificationRepository, UsuarioRepository userRepository) {
+			NotificacionMencionRepository notificationRepository, UsuarioRepository userRepository,
+			SeguimientoOperativoService followupService, OperationalFeedNotifier operationalFeedNotifier) {
 		this.repository = repository;
 		this.notificationRepository = notificationRepository;
 		this.userRepository = userRepository;
+		this.followupService = followupService;
+		this.operationalFeedNotifier = operationalFeedNotifier;
 	}
 
 	@GetMapping
@@ -55,6 +62,7 @@ public class ComentarioOperativoController {
 		if (id == null || !id.trim().matches("[A-Za-z0-9._:-]{1,100}")) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador de registro no válido");
 		}
+		requireFollowupAccess(normalizedType, id, authentication);
 		return repository.findByTipoObjetivoAndIdObjetivoOrderByFechaDesc(normalizedType, id.trim()).stream()
 				.filter(comment -> !comment.isPrivado() || isModerator(authentication))
 				.map(ComentarioOperativoResponse::from).toList();
@@ -69,6 +77,7 @@ public class ComentarioOperativoController {
 		if (!request.id().trim().matches("[A-Za-z0-9._:-]{1,100}")) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador de registro no válido");
 		}
+		requireFollowupAccess(normalizedType, request.id(), authentication);
 		if ((request.privado() || request.importante()) && !isModerator(authentication)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
 					"Solo Administradores y Supervisores pueden crear notas privadas o marcadas como importantes");
@@ -93,6 +102,7 @@ public class ComentarioOperativoController {
 		comment.setPrivado(request.privado());
 		ComentarioOperativo saved = repository.saveAndFlush(comment);
 		createMentionNotifications(saved, authentication.getName());
+		operationalFeedNotifier.publishAfterCommit();
 		return ComentarioOperativoResponse.from(saved);
 	}
 
@@ -120,8 +130,21 @@ public class ComentarioOperativoController {
 	}
 
 	private boolean isModerator(Authentication authentication) {
-		return authentication != null && authentication.getAuthorities().stream()
-				.anyMatch(authority -> Set.of("ROLE_Administrador", "ROLE_Supervisor").contains(authority.getAuthority()));
+		return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
+	}
+
+	private void requireFollowupAccess(String normalizedType, String id, Authentication authentication) {
+		if (!"SEGUIMIENTO_OPERATIVO".equals(normalizedType)) return;
+		try {
+			followupService.requireFollowupAccess(Long.parseLong(id.trim()), authentication.getName(),
+					isGlobalFollowupReader(authentication));
+		} catch (NumberFormatException exception) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador de seguimiento no válido");
+		}
+	}
+
+	private boolean isGlobalFollowupReader(Authentication authentication) {
+		return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
 	}
 
 	private void createMentionNotifications(ComentarioOperativo comment, String author) {
@@ -134,6 +157,14 @@ public class ComentarioOperativoController {
 					.filter(existing -> existing.isActivo())
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
 							"No existe un usuario activo llamado @" + username));
+			if ("SEGUIMIENTO_OPERATIVO".equals(comment.getTipoObjetivo())) {
+				try {
+					followupService.requireFollowupAccess(Long.parseLong(comment.getIdObjetivo()), user.getUsername(),
+							user.getRol() != null && Set.of("Administrador", "Supervisor").contains(user.getRol().getNombre()));
+				} catch (NumberFormatException exception) {
+					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador de seguimiento no válido");
+				}
+			}
 			if (comment.isPrivado() && !Set.of("Administrador", "Supervisor").contains(user.getRol().getNombre())) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
 						"Las notas privadas solo pueden mencionar Administradores o Supervisores");

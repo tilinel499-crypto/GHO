@@ -1,5 +1,6 @@
 const technicalRoutes = [
   "/dashboard",
+  "/actividad-operativa",
   "/mi-jornada",
   "/calendario",
   "/operacion-rapida",
@@ -36,6 +37,7 @@ const technicalRoutes = [
 
 const managerRoutes = [
   "/dashboard",
+  "/actividad-operativa",
   "/reportes/ejecutivos",
   "/reportes/tecnicos",
   "/reportes/semanales",
@@ -54,6 +56,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
     "/auxiliar/actividad",
     "/auxiliar/correcciones",
     "/operacion-diaria",
+    "/actividad-operativa",
     "/captura-rapida",
     "/ubicaciones-discos",
   ]),
@@ -91,6 +94,7 @@ export const roleRoutes: Record<string, ReadonlySet<string>> = {
   ]),
   Consulta: new Set([
     "/dashboard",
+    "/actividad-operativa",
     "/sincronizacion",
     "/roles",
     "/inventario",

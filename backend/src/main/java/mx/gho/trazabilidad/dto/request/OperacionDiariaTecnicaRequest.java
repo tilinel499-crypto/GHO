@@ -11,6 +11,8 @@ public record OperacionDiariaTecnicaRequest(
         @NotNull @Positive Long discoBajaId,
         @NotNull @Positive Long discoSubeId,
         @NotBlank @Pattern(regexp = "D1|D2") String posicionDisco,
+        @Size(max = 20) String placa,
+        boolean confirmacionFisicaDiscoBaja,
         @NotBlank @Size(max = 150) String chofer,
         @NotBlank @Size(max = 150) String destino,
         @NotBlank @Size(max = 150) String ubicacionResguardo,

@@ -13,6 +13,8 @@ import mx.gho.trazabilidad.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -241,6 +243,20 @@ class UsuarioServiceImplTest {
     }
 
     @Test
+    void chiefCanAssignAllFourOperationalRoles() {
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setUsername("jefe-norte");
+        chief.setRol(chiefRole);
+        chief.setActivo(true);
+        when(usuarioRepository.findByUsername("jefe-norte")).thenReturn(Optional.of(chief));
+
+        assertEquals(List.of("Tecnico", "Auxiliar", "Gerente", "Coordinador"),
+                service.availableRoles("jefe-norte"));
+    }
+
+    @Test
     void coordinatorCannotAssignCreatedUserToAnotherTerminal() {
         when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
 
@@ -279,6 +295,64 @@ class UsuarioServiceImplTest {
         assertEquals(assignedTerminal, created.getTerminal());
         assertEquals(chief, created.getJefe());
         assertEquals("Tecnico", created.getRol().getNombre());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Gerente", "Coordinador"})
+    void chiefCanCreateManagerAndCoordinatorForAssignedTerminal(String roleName) {
+        Rol chiefRole = new Rol();
+        chiefRole.setNombre("Jefe");
+        Usuario chief = new Usuario();
+        chief.setUsername("jefe-norte");
+        chief.setRol(chiefRole);
+        chief.setActivo(true);
+        chief.getTerminalesACargo().add(assignedTerminal);
+        Region region = new Region();
+        region.setId(3L);
+        region.setNombre("Norte");
+        assignedTerminal.setRegion(region);
+
+        Rol requestedRole = new Rol();
+        requestedRole.setNombre(roleName);
+        String username = roleName.toLowerCase() + "-norte";
+        when(usuarioRepository.findByUsername("jefe-norte")).thenReturn(Optional.of(chief));
+        when(usuarioRepository.findByUsername(username)).thenReturn(Optional.empty());
+        when(rolRepository.findByNombre(roleName)).thenReturn(Optional.of(requestedRole));
+        when(passwordEncoder.encode("temporary-pass")).thenReturn("encoded");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario created = service.create(
+                new UsuarioRequest(roleName + " Norte", username, "temporary-pass", roleName, 7L),
+                "jefe-norte");
+
+        assertEquals(roleName, created.getRol().getNombre());
+        assertEquals(assignedTerminal, created.getTerminal());
+        assertEquals(chief, created.getJefe());
+    }
+
+    @Test
+    void coordinatorCreatedStaffRemainsLinkedToTheAssignedChief() {
+        Usuario chief = user(41L, "jefe-norte", "Jefe Norte", "Jefe");
+        chief.setTerminal(assignedTerminal);
+        Region region = new Region();
+        region.setId(3L);
+        region.setNombre("Norte");
+        assignedTerminal.setRegion(region);
+        coordinator.setJefe(chief);
+        Rol auxiliaryRole = new Rol();
+        auxiliaryRole.setNombre("Auxiliar");
+        when(usuarioRepository.findByUsername("coordinacion")).thenReturn(Optional.of(coordinator));
+        when(usuarioRepository.findByUsername("aux-norte")).thenReturn(Optional.empty());
+        when(usuarioRepository.findById(41L)).thenReturn(Optional.of(chief));
+        when(rolRepository.findByNombre("Auxiliar")).thenReturn(Optional.of(auxiliaryRole));
+        when(passwordEncoder.encode("temporary-pass")).thenReturn("encoded");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario created = service.create(
+                new UsuarioRequest("Auxiliar Norte", "aux-norte", "temporary-pass", "Auxiliar", null),
+                "coordinacion");
+
+        assertEquals(chief, created.getJefe());
     }
 
     @Test

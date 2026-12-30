@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { createOperationalComment, fetchOperationalComments, type OperationalComment } from "../../services/api";
+import { createOperationalComment, fetchOperationalComments, subscribeToOperationalUpdates, type OperationalComment } from "../../services/api";
 import AssetPhotoGallery from "./AssetPhotoGallery";
 
 export default function OperationalCommentsPanel({ tipo, id, onActivityChanged }: { tipo: string; id: string; onActivityChanged?: () => void }) {
@@ -17,12 +17,20 @@ export default function OperationalCommentsPanel({ tipo, id, onActivityChanged }
 
   useEffect(() => {
     let active = true;
-    fetchOperationalComments(tipo, id).then((loaded) => {
-      if (active) setComments(loaded);
-    }).catch((loadError: unknown) => {
-      if (active) setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los comentarios.");
-    });
-    return () => { active = false; };
+    async function loadComments() {
+      try {
+        const loaded = await fetchOperationalComments(tipo, id);
+        if (active) {
+          setComments(loaded);
+          setError("");
+        }
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los comentarios.");
+      }
+    }
+    void loadComments();
+    const unsubscribe = subscribeToOperationalUpdates(() => { void loadComments(); });
+    return () => { active = false; unsubscribe(); };
   }, [id, tipo]);
 
   async function submitComment(event: FormEvent<HTMLFormElement>, parentId?: number) {
@@ -63,7 +71,7 @@ export default function OperationalCommentsPanel({ tipo, id, onActivityChanged }
         {comment.privado && <span className="bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">Solo supervisión</span>}
       </div>
       <p className="mt-1 whitespace-pre-wrap text-xs text-slate-700">{comment.contenido}</p>
-      <AssetPhotoGallery assetId={`comentario:${comment.id}`} assetLabel={`comentario ${comment.id}`} />
+      <AssetPhotoGallery assetId={`comentario:${comment.id}`} assetLabel={`comentario ${comment.id}`} allowCollaborationUpload={tipo === "SEGUIMIENTO_OPERATIVO"} />
       {!nested && <button type="button" className="mt-2 text-[10px] font-semibold text-blue-700 underline" onClick={() => { setReplyTo(replyTo === comment.id ? null : comment.id); setReplyDraft(""); }}>Responder</button>}
       {!nested && replyTo === comment.id && <form className="mt-2 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void submitComment(event, comment.id)}>
         <textarea className="input min-h-14 flex-1 text-xs" maxLength={5000} required value={replyDraft} onChange={(event) => setReplyDraft(event.target.value)} placeholder="Escribe una respuesta. Usa @usuario para mencionar…" />

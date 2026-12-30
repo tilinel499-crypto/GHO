@@ -42,6 +42,7 @@ public class MovimientoActivoController {
 	public List<MovimientoActivoResponse> findAll(@RequestParam(required = false) Long discoId,
 			Authentication authentication) {
 		List<MovimientoActivoResponse> movements = movimientoService.findAll(discoId);
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
 		if (hasGlobalAccess(authentication)) return movements;
 		var terminals = terminalAccessService.requireUserTerminals(authentication.getName());
 		List<Disco> candidates = new ArrayList<>();
@@ -56,7 +57,14 @@ public class MovimientoActivoController {
 				accessibleDiskIds.add(disk.getId());
 			}
 		}
-		return movements.stream().filter(movement -> accessibleDiskIds.contains(movement.discoId())).toList();
+		Set<String> teamAliases = jefe
+				? terminalAccessService.jefeTeamAliases(authentication.getName())
+				: Set.of();
+		return movements.stream()
+				.filter(movement -> accessibleDiskIds.contains(movement.discoId()))
+				.filter(movement -> !jefe
+						|| terminalAccessService.isResponsibleForJefeTeam(teamAliases, movement.responsable()))
+				.toList();
 	}
 
 	@PostMapping
@@ -69,7 +77,6 @@ public class MovimientoActivoController {
 	}
 
 	private boolean hasGlobalAccess(Authentication authentication) {
-		return authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority)
-				.anyMatch("ROLE_Administrador"::equals);
+		return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
 	}
 }

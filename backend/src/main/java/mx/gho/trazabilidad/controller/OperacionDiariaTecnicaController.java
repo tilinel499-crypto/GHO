@@ -27,7 +27,7 @@ public class OperacionDiariaTecnicaController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Jefe','Coordinador','Gerente')")
     public List<OperacionDiariaTecnicaResponse> findAll(Authentication authentication) {
         return operationService.findAll(authentication.getName(), hasGlobalReadAccess(authentication));
     }
@@ -46,7 +46,7 @@ public class OperacionDiariaTecnicaController {
     }
 
     private boolean hasGlobalReadAccess(Authentication authentication) {
-        return hasGlobalAccess(authentication);
+        return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
     }
 
     private boolean hasRole(Authentication authentication, String role) {

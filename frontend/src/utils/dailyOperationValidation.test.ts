@@ -6,9 +6,9 @@ const validDraft: DailyOperationDraft = {
   unitHasTrays: false,
   activeTrayCount: 0,
   selectedTray: false,
-  trayHasDisk: false,
   diskDownId: "disk-down",
   diskDownAssigned: true,
+  physicalDiskDownConfirmed: false,
   diskUpId: "disk-up",
   diskUpAvailable: true,
   diskPosition: "D1",
@@ -41,16 +41,30 @@ describe("validateDailyOperationDraft", () => {
     expect(issues.map(({ field }) => field)).toEqual(["unit", "driver", "storageLocation"]);
   });
 
-  it("requires a tray and a reconciled disk when the unit uses trays", () => {
+  it("requires a selected tray and disk when the unit uses trays", () => {
     const issues = validateDailyOperationDraft({
       ...validDraft,
       unitHasTrays: true,
       activeTrayCount: 2,
       selectedTray: true,
-      trayHasDisk: false,
+      diskDownId: "",
     });
 
-    expect(issues).toContainEqual(expect.objectContaining({ field: "tray" }));
+    expect(issues).toContainEqual(expect.objectContaining({ field: "diskDown" }));
+  });
+
+  it("allows an unassigned disk only after physical verification", () => {
+    const issues = validateDailyOperationDraft({
+      ...validDraft,
+      diskDownAssigned: false,
+    });
+
+    expect(issues).toContainEqual(expect.objectContaining({ field: "physicalVerification" }));
+    expect(validateDailyOperationDraft({
+      ...validDraft,
+      diskDownAssigned: false,
+      physicalDiskDownConfirmed: true,
+    })).toEqual([]);
   });
 
   it("rejects a stale replacement disk and a position that conflicts with the tray", () => {
@@ -59,7 +73,6 @@ describe("validateDailyOperationDraft", () => {
       unitHasTrays: true,
       activeTrayCount: 2,
       selectedTray: true,
-      trayHasDisk: true,
       diskUpAvailable: false,
       expectedTrayPosition: "D2",
     });

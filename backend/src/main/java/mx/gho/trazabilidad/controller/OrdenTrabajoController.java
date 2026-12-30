@@ -116,9 +116,7 @@ public class OrdenTrabajoController {
 	}
 
 	private boolean isNationalAdministrator(Authentication authentication) {
-		return authentication.getAuthorities().stream()
-				.map(GrantedAuthority::getAuthority)
-				.anyMatch("ROLE_Administrador"::equals);
+		return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
 	}
 
 	private OrdenTrabajoResponse toResponse(OrdenTrabajo order) {

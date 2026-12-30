@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/auditoria")
@@ -59,13 +60,19 @@ public class AuditoriaController {
 				PageRequest.of(0, boundedLimit)).getContent().stream().map(EventoOperativoResponse::from).toList();
 		if (hasGlobalAccess(authentication)) return events;
 		List<Terminal> terminals = terminalAccessService.requireUserTerminals(authentication.getName());
-		return events.stream().filter(event -> eventInTerminalScope(event, terminals)).toList();
+		boolean jefe = terminalAccessService.isJefe(authentication.getName());
+		Set<String> teamAliases = jefe
+				? terminalAccessService.jefeTeamAliases(authentication.getName())
+				: Set.of();
+		return events.stream()
+				.filter(event -> !jefe
+						|| terminalAccessService.isResponsibleForJefeTeam(teamAliases, event.usuario()))
+				.filter(event -> eventInTerminalScope(event, terminals))
+				.toList();
 	}
 
 	private boolean hasGlobalAccess(Authentication authentication) {
-		return authentication.getAuthorities().stream()
-				.anyMatch(authority -> authority.getAuthority().equals("ROLE_Administrador")
-						|| authority.getAuthority().equals("ROLE_Supervisor"));
+		return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
 	}
 
 	private boolean eventInTerminalScope(EventoOperativoResponse event, List<Terminal> terminals) {

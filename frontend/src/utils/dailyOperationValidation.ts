@@ -2,6 +2,7 @@ export type DailyOperationField =
   | "unit"
   | "tray"
   | "diskDown"
+  | "physicalVerification"
   | "diskUp"
   | "position"
   | "driver"
@@ -14,9 +15,9 @@ export interface DailyOperationDraft {
   unitHasTrays: boolean;
   activeTrayCount: number;
   selectedTray: boolean;
-  trayHasDisk: boolean;
   diskDownId: string;
   diskDownAssigned: boolean;
+  physicalDiskDownConfirmed: boolean;
   diskUpId: string;
   diskUpAvailable: boolean;
   diskPosition: "D1" | "D2" | "";
@@ -52,13 +53,15 @@ export function validateDailyOperationDraft(draft: DailyOperationDraft): DailyOp
         addIssue("tray", "daily-operation-tray", "Este autobús no tiene bandejas activas. Solicita regularizar el catálogo antes de continuar.");
       } else if (!draft.selectedTray) {
         addIssue("tray", "daily-operation-tray", "Selecciona o escanea la bandeja física del autobús.");
-      } else if (!draft.trayHasDisk) {
-        addIssue("tray", "daily-operation-tray", "La bandeja no tiene un disco conciliado. Solicita la verificación física de Supervisión o Administración.");
+      } else if (!draft.diskDownId) {
+        addIssue("diskDown", "daily-operation-disk-down", "Busca y selecciona por serie el disco instalado en esta bandeja.");
       }
     } else if (!draft.diskDownId) {
       addIssue("diskDown", "daily-operation-disk-down", "Selecciona el disco que está instalado actualmente.");
-    } else if (!draft.diskDownAssigned) {
-      addIssue("diskDown", "daily-operation-disk-down", "El disco seleccionado no coincide con la asignación actual de este autobús.");
+    }
+
+    if (draft.diskDownId && !draft.diskDownAssigned && !draft.physicalDiskDownConfirmed) {
+      addIssue("physicalVerification", "daily-operation-physical-verification", "Confirma que verificaste físicamente la serie del disco que está instalado.");
     }
 
     if (!draft.diskUpId) {

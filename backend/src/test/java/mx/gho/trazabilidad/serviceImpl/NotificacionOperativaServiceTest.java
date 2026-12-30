@@ -39,18 +39,27 @@ class NotificacionOperativaServiceTest {
 	}
 
 	@Test
-	void diskRegistrationNotifiesAllManagersAndOnlyChiefsAssignedToItsTerminal() {
+	void diskRegistrationNotifiesGlobalAndSameTerminalManagersAndOnlyChiefsAssignedToItsTerminal() {
 		Terminal terminal = new Terminal();
 		terminal.setId(7L);
 		terminal.setNombre("Terminal Norte");
+		Terminal otherTerminal = new Terminal();
+		otherTerminal.setId(8L);
+		otherTerminal.setNombre("Terminal Sur");
 		Disco disk = new Disco();
 		disk.setId(23L);
 		disk.setClave("GHO-023");
 		disk.setTerminalActual(terminal);
 		Usuario manager = user("gerente", "Gerente");
+		Usuario scopedManager = user("gerente-norte", "Gerente");
+		scopedManager.setJefe(user("jefe-norte", "Jefe"));
+		scopedManager.setTerminal(terminal);
+		Usuario managerOutsideScope = user("gerente-sur", "Gerente");
+		managerOutsideScope.setJefe(user("jefe-sur", "Jefe"));
+		managerOutsideScope.setTerminal(otherTerminal);
 		Usuario chief = user("jefa-norte", "Jefe");
 		when(usuarioRepository.findByActivoTrueAndRol_NombreOrderByNombreAsc("Gerente"))
-				.thenReturn(List.of(manager));
+				.thenReturn(List.of(manager, scopedManager, managerOutsideScope));
 		when(usuarioRepository.findByActivoTrueAndRol_NombreAndTerminal_IdOrderByNombreAsc("Jefe", 7L))
 				.thenReturn(List.of(chief));
 		when(usuarioRepository.findDistinctByActivoTrueAndRol_NombreAndTerminalesACargo_IdOrderByNombreAsc(
@@ -61,8 +70,8 @@ class NotificacionOperativaServiceTest {
 		service.notifyDiskRegistered(disk, 91L, "tecnico");
 
 		ArgumentCaptor<NotificacionOperativa> notifications = ArgumentCaptor.forClass(NotificacionOperativa.class);
-		verify(notificationRepository, org.mockito.Mockito.times(2)).save(notifications.capture());
-		assertEquals(List.of("gerente", "jefa-norte"),
+		verify(notificationRepository, org.mockito.Mockito.times(3)).save(notifications.capture());
+		assertEquals(List.of("gerente", "gerente-norte", "jefa-norte"),
 				notifications.getAllValues().stream().map(NotificacionOperativa::getDestinatario).toList());
 		assertEquals(91L, notifications.getAllValues().get(0).getEventoId());
 		assertEquals(23L, notifications.getAllValues().get(1).getDiscoId());

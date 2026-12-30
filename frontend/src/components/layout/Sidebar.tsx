@@ -38,6 +38,7 @@ const menuGroups: Array<{
     items: [
       { label: "Mi jornada", to: "/mi-jornada", icon: "◷" },
       { label: "Operación rápida", to: "/operacion-rapida", icon: "⌖" },
+      { label: "Centro de actividad", to: "/actividad-operativa", icon: "◉" },
       { label: "Calendario operativo", to: "/calendario", icon: "▦" },
       { label: "Mi trabajo", to: "/campo", icon: "⌖" },
       { label: "Sincronización", to: "/sincronizacion", icon: "↻" },

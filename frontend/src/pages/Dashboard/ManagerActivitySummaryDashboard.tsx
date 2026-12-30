@@ -38,7 +38,7 @@ const emptyData: SummaryData = {
   operations: [],
 };
 
-const supervisedRoles = new Set(["Jefe", "Coordinador", "Supervisor", "Tecnico", "Auxiliar"]);
+const supervisedRoles = new Set(["Jefe", "Gerente", "Coordinador", "Supervisor", "Tecnico", "Auxiliar"]);
 
 export default function ManagerActivitySummaryDashboard() {
   const [data, setData] = useState(emptyData);
@@ -72,8 +72,11 @@ export default function ManagerActivitySummaryDashboard() {
   const supervisedPeople = data.users.filter((person) =>
     person.activo && supervisedRoles.has(person.rol) && Boolean(person.terminalNombre));
   const supervisedTerminalNames = useMemo(
-    () => new Set(supervisedPeople.map((person) => person.terminalNombre).filter((name): name is string => Boolean(name))),
-    [supervisedPeople],
+    () => new Set([
+      ...supervisedPeople.map((person) => person.terminalNombre).filter((name): name is string => Boolean(name)),
+      ...data.terminals.map((terminal) => terminal.nombre),
+    ]),
+    [data.terminals, supervisedPeople],
   );
   const visibleTerminals = data.terminals.filter((terminal) => supervisedTerminalNames.has(terminal.nombre));
   const visibleDisks = data.disks.filter((disk) => supervisedTerminalNames.has(disk.terminal));

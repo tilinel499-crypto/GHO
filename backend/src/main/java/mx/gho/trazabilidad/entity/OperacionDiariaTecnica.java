@@ -47,6 +47,13 @@ public class OperacionDiariaTecnica {
     @Column(name = "posicion_disco", nullable = false, length = 20)
     private String posicionDisco;
 
+    @Column(length = 20)
+    private String placa;
+
+    @Column(name = "disco_baja_verificado_fisicamente", nullable = false,
+            columnDefinition = "boolean not null default false")
+    private boolean discoBajaVerificadoFisicamente;
+
     @Column(nullable = false, length = 150)
     private String chofer;
 
@@ -84,6 +91,12 @@ public class OperacionDiariaTecnica {
     public void setObservacion(String observacion) { this.observacion = observacion; }
     public String getPosicionDisco() { return posicionDisco; }
     public void setPosicionDisco(String posicionDisco) { this.posicionDisco = posicionDisco; }
+    public String getPlaca() { return placa; }
+    public void setPlaca(String placa) { this.placa = placa; }
+    public boolean isDiscoBajaVerificadoFisicamente() { return discoBajaVerificadoFisicamente; }
+    public void setDiscoBajaVerificadoFisicamente(boolean discoBajaVerificadoFisicamente) {
+        this.discoBajaVerificadoFisicamente = discoBajaVerificadoFisicamente;
+    }
     public String getChofer() { return chofer; }
     public void setChofer(String chofer) { this.chofer = chofer; }
     public String getDestino() { return destino; }

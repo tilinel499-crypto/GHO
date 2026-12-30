@@ -1,6 +1,7 @@
 package com.gho.trazabilidad;
 
 import mx.gho.trazabilidad.entity.Disco;
+import mx.gho.trazabilidad.entity.MovimientoActivo;
 import mx.gho.trazabilidad.entity.Region;
 import mx.gho.trazabilidad.entity.Rol;
 import mx.gho.trazabilidad.entity.Terminal;
@@ -264,6 +265,32 @@ class MovimientoActivoApiIntegrationTests {
 		org.junit.jupiter.api.Assertions.assertEquals(1, movimientoRepository.findByDiscoIdOrderByFechaDesc(diskId).size());
 	}
 
+	@Test
+	void chiefSeesOnlyTeamMovementsWithinAssignedTerminals() throws Exception {
+		Region region = createRegion("MS" + System.nanoTime());
+		Terminal assignedTerminal = createTerminal("Terminal jefe " + System.nanoTime(), region);
+		Terminal otherTerminal = createTerminal("Terminal ajena " + System.nanoTime(), region);
+		String suffix = Long.toString(System.nanoTime());
+
+		Usuario chief = createUser("Jefe", "jefe-mov-" + suffix, assignedTerminal, null);
+		chief.getTerminalesACargo().add(assignedTerminal);
+		chief = usuarioRepository.saveAndFlush(chief);
+		Usuario teamMember = createUser("Tecnico", "tecnico-mov-" + suffix, assignedTerminal, chief);
+		Disco teamDisk = createDisk("MOV-TEAM-" + suffix, assignedTerminal);
+		Disco unrelatedStaffDisk = createDisk("MOV-STAFF-" + suffix, assignedTerminal);
+		Disco otherTerminalDisk = createDisk("MOV-OTHER-" + suffix, otherTerminal);
+		createMovement(teamDisk, teamMember.getUsername());
+		createMovement(unrelatedStaffDisk, "tecnico-ajeno-" + suffix);
+		createMovement(otherTerminalDisk, teamMember.getUsername());
+
+		mockMvc.perform(get("/api/movimientos")
+						.header("X-Test-User", chief.getUsername())
+						.header("X-Test-Role", "Jefe"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].discoClave").value(teamDisk.getClave()));
+	}
+
 	private Region createRegion(String code) {
 		Region region = new Region();
 		region.setCodigo(code);
@@ -298,5 +325,46 @@ class MovimientoActivoApiIntegrationTests {
 		coordinator.setActivo(true);
 		coordinator.setFechaCreacion(LocalDateTime.now());
 		return usuarioRepository.saveAndFlush(coordinator);
+	}
+
+	private Usuario createUser(String roleName, String username, Terminal terminal, Usuario chief) {
+		Rol role = rolRepository.findByNombre(roleName).orElseGet(() -> {
+			Rol created = new Rol();
+			created.setNombre(roleName);
+			created.setDescripcion(roleName);
+			return rolRepository.saveAndFlush(created);
+		});
+		Usuario user = new Usuario();
+		user.setNombre(username);
+		user.setUsername(username);
+		user.setPassword("test-password");
+		user.setRol(role);
+		user.setTerminal(terminal);
+		user.setJefe(chief);
+		user.setActivo(true);
+		user.setFechaCreacion(LocalDateTime.now());
+		return usuarioRepository.saveAndFlush(user);
+	}
+
+	private Disco createDisk(String key, Terminal terminal) {
+		Disco disk = new Disco();
+		disk.setClave(key);
+		disk.setEstado("Operativo");
+		disk.setActivo(true);
+		disk.setTerminalNombre(terminal.getNombre());
+		disk.setTerminalActual(terminal);
+		return discoRepository.saveAndFlush(disk);
+	}
+
+	private void createMovement(Disco disk, String responsible) {
+		MovimientoActivo movement = new MovimientoActivo();
+		movement.setDisco(disk);
+		movement.setTipo("TRASLADO");
+		movement.setAntes("Ubicación anterior");
+		movement.setDespues("Ubicación actual");
+		movement.setResponsable(responsible);
+		movement.setMotivo("Movimiento de prueba");
+		movement.setFecha(LocalDate.now());
+		movimientoRepository.saveAndFlush(movement);
 	}
 }

@@ -47,6 +47,9 @@ public class TerminalAccessService {
         LinkedHashMap<Long, Terminal> terminals = new LinkedHashMap<>();
         String role = user.getRol() == null ? null : user.getRol().getNombre();
         if ("Gerente".equals(role)) {
+            if (user.getTerminal() != null) {
+                terminals.put(user.getTerminal().getId(), user.getTerminal());
+            }
             collectSupervisedTerminals(user, terminals);
         } else if (user.getTerminal() != null) {
             terminals.put(user.getTerminal().getId(), user.getTerminal());

@@ -28,12 +28,15 @@ import java.util.Set;
 public class UsuarioServiceImpl implements UsuarioService {
 	private static final List<String> ADMIN_CREATABLE_ROLES = List.of(
 			"Administrador", "Coordinador", "Tecnico", "Auxiliar", "Jefe", "Gerente");
-	private static final List<String> TERMINAL_MANAGER_CREATABLE_ROLES = List.of("Tecnico", "Auxiliar");
+	private static final List<String> CHIEF_CREATABLE_ROLES = List.of(
+			"Tecnico", "Auxiliar", "Gerente", "Coordinador");
+	private static final List<String> COORDINATOR_CREATABLE_ROLES = List.of("Tecnico", "Auxiliar");
 	private static final Set<String> TERMINAL_SCOPED_ROLES = Set.of(
-			"Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Consulta");
+			"Supervisor", "Tecnico", "Auxiliar", "Coordinador", "Jefe", "Gerente", "Consulta");
 	private static final Set<String> TERMINAL_REQUIRED_ROLES = Set.of(
 			"Tecnico", "Auxiliar", "Coordinador", "Jefe");
-	private static final Set<String> STAFF_ROLES = Set.of("Tecnico", "Auxiliar");
+	private static final Set<String> CHIEF_MANAGED_ROLES = Set.of(
+			"Tecnico", "Auxiliar", "Gerente", "Coordinador");
 
 	private final UsuarioRepository usuarioRepository;
 	private final RolRepository rolRepository;
@@ -88,11 +91,11 @@ public class UsuarioServiceImpl implements UsuarioService {
 	@Transactional(readOnly = true)
 	public List<String> availableRoles(String requesterUsername) {
 		Usuario requester = requireRequester(requesterUsername);
-		List<String> allowedRoles = "Administrador".equals(requester.getRol().getNombre())
+		String role = requester.getRol().getNombre();
+		List<String> allowedRoles = "Administrador".equals(role)
 				? ADMIN_CREATABLE_ROLES
-				: Set.of("Coordinador", "Jefe").contains(requester.getRol().getNombre())
-						? TERMINAL_MANAGER_CREATABLE_ROLES
-						: List.of();
+				: "Jefe".equals(role) ? CHIEF_CREATABLE_ROLES
+						: "Coordinador".equals(role) ? COORDINATOR_CREATABLE_ROLES : List.of();
 		if (allowedRoles.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes permiso para dar de alta cuentas.");
 		}
@@ -142,9 +145,8 @@ public class UsuarioServiceImpl implements UsuarioService {
 		String requestedRole = request.rol().trim();
 		List<String> allowedRoles = "Administrador".equals(requesterRole)
 				? ADMIN_CREATABLE_ROLES
-				: Set.of("Coordinador", "Jefe").contains(requesterRole)
-						? TERMINAL_MANAGER_CREATABLE_ROLES
-						: List.of();
+				: "Jefe".equals(requesterRole) ? CHIEF_CREATABLE_ROLES
+						: "Coordinador".equals(requesterRole) ? COORDINATOR_CREATABLE_ROLES : List.of();
 		if (!allowedRoles.contains(requestedRole)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
 					"No tienes permiso para crear una cuenta con ese perfil.");
@@ -158,14 +160,21 @@ public class UsuarioServiceImpl implements UsuarioService {
 				throw new ResponseStatusException(HttpStatus.FORBIDDEN,
 						"Solo puedes crear cuentas para tu terminal asignada.");
 			}
+			if (requester.getJefe() != null) {
+				jefe = validateChiefAssignment(requester.getJefe().getId(), requestedRole, terminal);
+			}
 		} else if ("Jefe".equals(requesterRole)) {
 			terminal = resolveChiefTerminal(requester, request.terminalId());
 			jefe = requester;
+		} else if (request.jefeId() != null && CHIEF_MANAGED_ROLES.contains(requestedRole)) {
+			if (request.terminalId() == null) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+						"Asigna una terminal para vincular esta cuenta a un Jefe.");
+			}
+			terminal = resolveActiveTerminal(request.terminalId());
+			jefe = validateChiefAssignment(request.jefeId(), requestedRole, terminal);
 		} else {
 			terminal = resolveTerminalForRole(requestedRole, request.terminalId());
-			if (request.jefeId() != null) {
-				jefe = validateChiefAssignment(request.jefeId(), requestedRole, terminal);
-			}
 		}
 
 		String username = request.username().trim();
@@ -272,9 +281,9 @@ public class UsuarioServiceImpl implements UsuarioService {
 	}
 
 	private Usuario validateChiefAssignment(Long jefeId, String staffRole, Terminal terminal) {
-		if (!STAFF_ROLES.contains(staffRole)) {
+		if (!CHIEF_MANAGED_ROLES.contains(staffRole)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"Solo Técnico y Auxiliar pueden vincularse a un Jefe.");
+					"Solo Técnico, Auxiliar, Gerente y Coordinador pueden vincularse a un Jefe.");
 		}
 		Usuario chief = usuarioRepository.findById(jefeId)
 				.filter(Usuario::isActivo)
@@ -298,6 +307,9 @@ public class UsuarioServiceImpl implements UsuarioService {
 	}
 
 	private Terminal resolveTerminalForRole(String role, Long terminalId) {
+		if ("Gerente".equals(role)) {
+			return resolveActiveTerminal(terminalId);
+		}
 		if (TERMINAL_REQUIRED_ROLES.contains(role)) {
 			if (terminalId == null) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

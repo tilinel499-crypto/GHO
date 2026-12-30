@@ -306,9 +306,11 @@ public class ProyectoInternoController {
 	}
 
 	private boolean hasGlobalAccess(Authentication authentication) {
-		return authentication.getAuthorities().stream()
-				.anyMatch(authority -> authority.getAuthority().equals("ROLE_Administrador")
-						|| authority.getAuthority().equals("ROLE_Gerente"));
+		Set<String> authorities = authentication.getAuthorities().stream()
+				.map(authority -> authority.getAuthority())
+				.collect(java.util.stream.Collectors.toSet());
+		return authorities.contains("ROLE_Administrador")
+				|| (authorities.contains("ROLE_Gerente") && authorities.contains("ROLE_Supervisor"));
 	}
 
 	private mx.gho.trazabilidad.entity.Terminal resolveProjectTerminal(Long terminalId,

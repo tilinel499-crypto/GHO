@@ -34,13 +34,16 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 	private final DiscoRepository discoRepository;
 	private final EventoOperativoRepository eventoRepository;
 	private final OrdenTrabajoService ordenTrabajoService;
+	private final OperationalFeedNotifier operationalFeedNotifier;
 
 	public IncidenciaServiceImpl(IncidenciaRepository incidenciaRepository, DiscoRepository discoRepository,
-			EventoOperativoRepository eventoRepository, OrdenTrabajoService ordenTrabajoService) {
+			EventoOperativoRepository eventoRepository, OrdenTrabajoService ordenTrabajoService,
+			OperationalFeedNotifier operationalFeedNotifier) {
 		this.incidenciaRepository = incidenciaRepository;
 		this.discoRepository = discoRepository;
 		this.eventoRepository = eventoRepository;
 		this.ordenTrabajoService = ordenTrabajoService;
+		this.operationalFeedNotifier = operationalFeedNotifier;
 	}
 
 	@Override
@@ -174,6 +177,7 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 		event.setNota(note);
 		event.setFecha(LocalDateTime.now());
 		eventoRepository.save(event);
+		operationalFeedNotifier.publishAfterCommit();
 	}
 
 	private String normalize(String value) {

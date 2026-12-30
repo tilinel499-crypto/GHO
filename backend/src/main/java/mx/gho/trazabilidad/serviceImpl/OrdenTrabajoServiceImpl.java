@@ -40,17 +40,20 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 	private final PoliticaSlaRepository politicaSlaRepository;
 	private final EscalamientoSlaRepository escalamientoSlaRepository;
 	private final ReservaRefaccionRepository reservaRefaccionRepository;
+	private final OperationalFeedNotifier operationalFeedNotifier;
 
 	public OrdenTrabajoServiceImpl(OrdenTrabajoRepository ordenRepository, EventoOperativoRepository eventoRepository,
 			IncidenciaRepository incidenciaRepository, PoliticaSlaRepository politicaSlaRepository,
 			EscalamientoSlaRepository escalamientoSlaRepository,
-			ReservaRefaccionRepository reservaRefaccionRepository) {
+			ReservaRefaccionRepository reservaRefaccionRepository,
+			OperationalFeedNotifier operationalFeedNotifier) {
 		this.ordenRepository = ordenRepository;
 		this.eventoRepository = eventoRepository;
 		this.incidenciaRepository = incidenciaRepository;
 		this.politicaSlaRepository = politicaSlaRepository;
 		this.escalamientoSlaRepository = escalamientoSlaRepository;
 		this.reservaRefaccionRepository = reservaRefaccionRepository;
+		this.operationalFeedNotifier = operationalFeedNotifier;
 	}
 
 	@Override
@@ -198,6 +201,7 @@ public class OrdenTrabajoServiceImpl implements OrdenTrabajoService {
 		event.setNota(note);
 		event.setFecha(LocalDateTime.now());
 		eventoRepository.save(event);
+		operationalFeedNotifier.publishAfterCommit();
 	}
 
 	@Override

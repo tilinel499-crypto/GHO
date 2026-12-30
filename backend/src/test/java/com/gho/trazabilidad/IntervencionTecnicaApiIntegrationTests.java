@@ -2,11 +2,16 @@ package com.gho.trazabilidad;
 
 import mx.gho.trazabilidad.entity.IntervencionTecnica;
 import mx.gho.trazabilidad.entity.Disco;
+import mx.gho.trazabilidad.entity.Rol;
+import mx.gho.trazabilidad.entity.Terminal;
 import mx.gho.trazabilidad.entity.Unidad;
 import mx.gho.trazabilidad.repository.DiscoRepository;
 import mx.gho.trazabilidad.repository.IntervencionTecnicaRepository;
+import mx.gho.trazabilidad.repository.RolRepository;
 import mx.gho.trazabilidad.repository.UnidadRepository;
+import mx.gho.trazabilidad.repository.UsuarioRepository;
 import mx.gho.trazabilidad.serviceImpl.TerminalDefaultService;
+import mx.gho.trazabilidad.entity.Usuario;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -34,7 +39,29 @@ class IntervencionTecnicaApiIntegrationTests {
     @Autowired private UnidadRepository unidadRepository;
     @Autowired private DiscoRepository diskRepository;
     @Autowired private IntervencionTecnicaRepository interventionRepository;
+    @Autowired private UsuarioRepository usuarioRepository;
+    @Autowired private RolRepository rolRepository;
         @Autowired private TerminalDefaultService terminalDefaultService;
+
+    @Test
+    void chiefSeesOnlyInterventionsOwnedByTheirTeam() throws Exception {
+        Terminal terminal = terminalDefaultService.requireDefaultTerminal();
+        Usuario chief = createUser("Jefe", "jefe-intervention-" + System.nanoTime(), terminal, null);
+        chief.getTerminalesACargo().add(terminal);
+        chief = usuarioRepository.saveAndFlush(chief);
+        Usuario teamMember = createUser("Tecnico", "tech-team-intervention-" + System.nanoTime(),
+                terminal, chief);
+        Unidad unit = createUnit();
+        createIntervention(unit, teamMember.getUsername());
+        createIntervention(unit, "tech-unrelated-" + System.nanoTime());
+
+        mockMvc.perform(get("/api/intervenciones")
+                        .header("X-Test-Role", "Jefe")
+                        .header("X-Test-User", chief.getUsername()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].tecnico").value(teamMember.getUsername()));
+    }
 
     @Test
     void technicianSeesOwnInterventionsAndCannotChangeAnotherTechniciansWork() throws Exception {
@@ -207,5 +234,24 @@ class IntervencionTecnicaApiIntegrationTests {
         disk.setTerminalActual(terminalDefaultService.requireDefaultTerminal());
         disk.setTerminalNombre("Atlacomulco");
         return diskRepository.saveAndFlush(disk);
+    }
+
+    private Usuario createUser(String roleName, String username, Terminal terminal, Usuario chief) {
+        Rol role = rolRepository.findByNombre(roleName).orElseGet(() -> {
+            Rol created = new Rol();
+            created.setNombre(roleName);
+            created.setDescripcion(roleName);
+            return rolRepository.saveAndFlush(created);
+        });
+        Usuario user = new Usuario();
+        user.setNombre(username);
+        user.setUsername(username);
+        user.setPassword("test-password");
+        user.setRol(role);
+        user.setTerminal(terminal);
+        user.setJefe(chief);
+        user.setActivo(true);
+        user.setFechaCreacion(LocalDateTime.now());
+        return usuarioRepository.saveAndFlush(user);
     }
 }

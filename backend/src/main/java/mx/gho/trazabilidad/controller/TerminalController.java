@@ -43,7 +43,7 @@ public class TerminalController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('Administrador','Coordinador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Coordinador','Supervisor','Tecnico','Auxiliar','Consulta','Gerente')")
     public List<TerminalResponse> findAll(@RequestParam(required = false) String estado, Authentication authentication) {
         List<Terminal> terminals = estado == null ? terminalService.findAll() : terminalService.findByEstado(estado);
         return accessibleTerminals(terminals, authentication).stream().map(TerminalResponse::from).toList();
@@ -51,7 +51,7 @@ public class TerminalController {
 
     @GetMapping("/opciones")
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('Administrador','Jefe','Coordinador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Jefe','Coordinador','Supervisor','Tecnico','Auxiliar','Consulta','Gerente')")
     public List<TerminalResponse> findOptions(Authentication authentication) {
         return accessibleTerminals(terminalService.findAll(), authentication).stream()
                 .map(TerminalResponse::from)
@@ -59,7 +59,7 @@ public class TerminalController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Gerente')")
     public TerminalResponse findById(@PathVariable Long id, Authentication authentication) {
         Terminal terminal = terminalService.findById(id);
         if (terminal == null) {

@@ -40,7 +40,7 @@ public class IntervencionTecnicaController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Consulta','Jefe','Coordinador')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Jefe','Coordinador','Gerente')")
     public List<IntervencionTecnicaResponse> findAll(Authentication authentication,
             @RequestParam(required = false) String tecnico,
             @RequestParam(required = false) String terminal,
@@ -55,7 +55,9 @@ public class IntervencionTecnicaController {
             @RequestParam(defaultValue = "500") @Min(1) @Max(500) int size) {
         boolean technicianRole = hasRole(authentication, "Tecnico")
             && !hasRole(authentication, "Supervisor")
-            && !hasRole(authentication, "Coordinador");
+            && !hasRole(authentication, "Coordinador")
+            && !hasRole(authentication, "Gerente")
+            && !terminalAccessService.isJefe(authentication.getName());
         if (hasGlobalAccess(authentication)) {
             return service.findAll(authentication.getName(), technicianRole, tecnico, terminal,
                     unidadId, bandejaId, discoId, actividad, estado, desde, hasta, page, size);
@@ -66,8 +68,14 @@ public class IntervencionTecnicaController {
                         .contains(terminal.trim().toLowerCase(java.util.Locale.ROOT)))
                 .toList();
         if (assignedTerminals.isEmpty()) return List.of();
-        return service.findAllWithinTerminals(authentication.getName(), technicianRole, tecnico, assignedTerminals,
+        List<IntervencionTecnicaResponse> interventions = service.findAllWithinTerminals(authentication.getName(), technicianRole, tecnico, assignedTerminals,
                 unidadId, bandejaId, discoId, actividad, estado, desde, hasta, page, size);
+        if (!terminalAccessService.isJefe(authentication.getName())) return interventions;
+        var teamAliases = terminalAccessService.jefeTeamAliases(authentication.getName());
+        return interventions.stream()
+                .filter(intervention -> terminalAccessService.isResponsibleForJefeTeam(
+                        teamAliases, intervention.tecnico()))
+                .toList();
     }
 
     @PostMapping
@@ -92,7 +100,7 @@ public class IntervencionTecnicaController {
     }
 
     private boolean hasGlobalAccess(Authentication authentication) {
-        return hasRole(authentication, "Administrador");
+        return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
     }
 
     public record EstadoIntervencionRequest(

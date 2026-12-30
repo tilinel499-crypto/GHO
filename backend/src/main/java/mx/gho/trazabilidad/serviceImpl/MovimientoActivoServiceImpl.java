@@ -34,10 +34,12 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 	private final UnidadRepository unidadRepository;
 	private final ReservaInventarioRepository reservationRepository;
 	private final TerminalAccessService terminalAccessService;
+	private final OperationalFeedNotifier operationalFeedNotifier;
 
 	public MovimientoActivoServiceImpl(MovimientoActivoRepository movimientoRepository, DiscoRepository discoRepository,
 			EventoOperativoRepository eventoRepository, TerminalRepository terminalRepository, UnidadRepository unidadRepository,
-			ReservaInventarioRepository reservationRepository, TerminalAccessService terminalAccessService) {
+			ReservaInventarioRepository reservationRepository, TerminalAccessService terminalAccessService,
+			OperationalFeedNotifier operationalFeedNotifier) {
 		this.movimientoRepository = movimientoRepository;
 		this.discoRepository = discoRepository;
 		this.eventoRepository = eventoRepository;
@@ -45,6 +47,7 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 		this.unidadRepository = unidadRepository;
 		this.reservationRepository = reservationRepository;
 		this.terminalAccessService = terminalAccessService;
+		this.operationalFeedNotifier = operationalFeedNotifier;
 	}
 
 	@Override
@@ -219,6 +222,7 @@ public class MovimientoActivoServiceImpl implements MovimientoActivoService {
 		event.setNota(note.trim());
 		event.setFecha(LocalDateTime.now());
 		eventoRepository.save(event);
+		operationalFeedNotifier.publishAfterCommit();
 	}
 
 	private String value(String value) { return value == null || value.isBlank() ? "—" : value.trim(); }

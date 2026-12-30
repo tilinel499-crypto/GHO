@@ -41,9 +41,9 @@ public class UnidadController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta')")
+    @PreAuthorize("hasAnyRole('Administrador','Supervisor','Tecnico','Auxiliar','Consulta','Jefe','Coordinador','Gerente')")
     public List<UnidadOpcionResponse> findActive(Authentication authentication) {
-        boolean globalAccess = hasGlobalAccess(authentication);
+        boolean globalAccess = hasGlobalReadAccess(authentication);
         List<mx.gho.trazabilidad.entity.Unidad> units = !globalAccess
                 ? unidadRepository.findByTerminalIdInAndActivoTrueOrderByClaveAsc(
                         terminalAccessService.requireUserTerminals(authentication.getName()).stream()
@@ -86,6 +86,10 @@ public class UnidadController {
 
     private boolean hasGlobalAccess(Authentication authentication) {
         return hasRole(authentication, "Administrador");
+    }
+
+    private boolean hasGlobalReadAccess(Authentication authentication) {
+        return mx.gho.trazabilidad.security.RoleScopeAccess.hasGlobalOperationalAccess(authentication);
     }
 
     private boolean hasRole(Authentication authentication, String role) {

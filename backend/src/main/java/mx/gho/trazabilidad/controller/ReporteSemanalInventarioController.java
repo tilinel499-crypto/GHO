@@ -20,7 +20,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/reportes/inventario-semanal")
-@PreAuthorize("hasAnyRole('Administrador','Gerente')")
+@PreAuthorize("hasRole('Administrador') or (hasRole('Gerente') and hasRole('Supervisor'))")
 public class ReporteSemanalInventarioController {
 	private final ReporteSemanalInventarioService service;
 

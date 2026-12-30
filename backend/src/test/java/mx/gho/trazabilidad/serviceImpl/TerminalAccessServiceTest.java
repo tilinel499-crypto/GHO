@@ -46,6 +46,22 @@ class TerminalAccessServiceTest {
     }
 
     @Test
+    void gerenteCreatedByChiefCanReadOnlyItsAssignedTerminal() {
+        Terminal assigned = terminal(3L, "Occidente");
+        Usuario chief = user("jefe", "Jefe");
+        Usuario manager = user("gerente", "Gerente");
+        manager.setId(10L);
+        manager.setTerminal(assigned);
+        manager.setJefe(chief);
+        when(usuarioRepository.findByUsername("gerente")).thenReturn(Optional.of(manager));
+        when(usuarioRepository.findAllByJefe_IdOrderByNombreAsc(10L)).thenReturn(List.of());
+
+        List<Terminal> accessible = service().requireUserTerminals("gerente");
+
+        assertEquals(List.of(3L), accessible.stream().map(Terminal::getId).toList());
+    }
+
+    @Test
     void jefeCanReadOnlyTheirAssignedTerminals() {
         Terminal home = terminal(1L, "Norte");
         Terminal managed = terminal(2L, "Sur");

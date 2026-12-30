@@ -32,17 +32,20 @@ public class IntervencionTecnicaServiceImpl {
     private final DiscoRepository discoRepository;
     private final EventoOperativoRepository eventoRepository;
     private final TerminalAccessService terminalAccessService;
+    private final OperationalFeedNotifier operationalFeedNotifier;
 
     public IntervencionTecnicaServiceImpl(IntervencionTecnicaRepository interventionRepository,
             UnidadRepository unidadRepository, BandejaRepository bandejaRepository,
             DiscoRepository discoRepository, EventoOperativoRepository eventoRepository,
-            TerminalAccessService terminalAccessService) {
+            TerminalAccessService terminalAccessService,
+            OperationalFeedNotifier operationalFeedNotifier) {
         this.interventionRepository = interventionRepository;
         this.unidadRepository = unidadRepository;
         this.bandejaRepository = bandejaRepository;
         this.discoRepository = discoRepository;
         this.eventoRepository = eventoRepository;
         this.terminalAccessService = terminalAccessService;
+        this.operationalFeedNotifier = operationalFeedNotifier;
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +132,7 @@ public class IntervencionTecnicaServiceImpl {
                 + " · " + intervention.getMotivo());
         event.setFecha(LocalDateTime.now());
         eventoRepository.save(event);
+        operationalFeedNotifier.publishAfterCommit();
         return IntervencionTecnicaResponse.from(intervention);
     }
 
@@ -166,6 +170,7 @@ public class IntervencionTecnicaServiceImpl {
         event.setNota(hasText(observaciones) ? observaciones.trim() : "Cambio de estado de intervención");
         event.setFecha(LocalDateTime.now());
         eventoRepository.save(event);
+        operationalFeedNotifier.publishAfterCommit();
         return IntervencionTecnicaResponse.from(intervention);
     }
 

@@ -293,7 +293,7 @@ function TechnicalInterventionsPage() {
       <header>
         <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Operación en campo</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Bitácora de intervención técnica</h1>
-        <p className="mt-2 text-sm text-slate-600">Inicia y documenta intervenciones; el supervisor consulta los trabajos del equipo con actualización periódica.</p>
+        <p className="mt-2 text-sm text-slate-600">Registra la unidad, el trabajo realizado y el resultado.</p>
       </header>
       {error && <p role="alert" className="border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="border-l-4 border-emerald-500 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}

@@ -76,7 +76,7 @@ function AuxiliaryActivityPage() {
 
   return <div className="mx-auto max-w-5xl space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Seguimiento personal</p><h1 className="mt-1 text-3xl font-black text-slate-950">Mi actividad</h1><p className="mt-2 text-sm text-slate-600">Operaciones, inspecciones y solicitudes registradas con tu cuenta.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Seguimiento personal</p><h1 className="mt-1 text-3xl font-black text-slate-950">Mi actividad</h1><p className="mt-2 text-sm text-slate-600">Revisa tus operaciones e inspecciones y el estado de tus solicitudes.</p></div>
       <Link to="/auxiliar" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800">Volver a mi espacio</Link>
     </header>
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}

@@ -77,7 +77,7 @@ function TechnicalReportsPage() {
 
   return <div className="mx-auto max-w-7xl">
     <header className="no-print mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Reportes · evidencia técnica</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Reportes técnicos</h1><p className="mt-2 text-sm text-slate-500">Consulta e imprime el historial de revisiones con mediciones, responsable, observaciones y evidencia adjunta.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Reportes · evidencia técnica</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Reportes técnicos</h1><p className="mt-2 text-sm text-slate-500">Consulta e imprime revisiones, mediciones, observaciones y evidencias.</p></div>
       <div className="flex flex-wrap gap-2">
         {reports.length > 0 && <Button type="button" onClick={exportReports}>Exportar resultados CSV</Button>}
         {selected && <Button type="button" onClick={() => window.print()}>Imprimir / Guardar PDF</Button>}

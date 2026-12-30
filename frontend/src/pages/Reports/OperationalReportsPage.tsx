@@ -100,7 +100,7 @@ function OperationalReportsPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Control y reportes · Operación</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Corte de actividad</h1>
-        <p className="mt-2 text-sm text-slate-600">Revisiones, incidencias, órdenes, intercambios y entregas de turno en un solo reporte.</p>
+        <p className="mt-2 text-sm text-slate-600">Filtra por terminal y periodo para consultar la actividad operativa.</p>
       </div>
       <button type="button" onClick={exportReport} disabled={loading || Boolean(error) || invalidRange} className="bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
         Descargar CSV

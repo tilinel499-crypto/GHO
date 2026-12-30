@@ -53,7 +53,7 @@ export default function OperationalCalendarPage() {
   return (
     <div className="mx-auto max-w-[1500px]">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Planificación operativa</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Calendario HDO</h1><p className="mt-2 text-sm text-slate-600">Revisiones, vencimientos de tareas y órdenes en una sola vista.</p></div>
+        <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Planificación operativa</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Calendario HDO</h1><p className="mt-2 text-sm text-slate-600">Revisa vencimientos y órdenes por fecha.</p></div>
         <select aria-label="Tipo de calendario" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="input max-w-52">
           {["Todos", "Revisión", "Tarea", "Orden"].map((type) => <option key={type}>{type}</option>)}
         </select>

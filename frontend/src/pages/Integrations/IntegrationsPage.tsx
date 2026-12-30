@@ -10,7 +10,7 @@ const integrations = [
 
 function IntegrationsPage() {
   return <div className="mx-auto max-w-6xl">
-    <header className="mb-7"><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Plataforma · conectividad</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Integraciones y exportación</h1><p className="mt-2 text-sm text-slate-500">Estado de conectores empresariales y salidas disponibles con los datos actuales.</p></header>
+    <header className="mb-7"><p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Plataforma · conectividad</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Integraciones y exportación</h1><p className="mt-2 text-sm text-slate-500">Revisa conexiones y exporta reportes en CSV o PDF.</p></header>
 
     <section className="mb-5 border-y border-slate-200 bg-white p-5"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Disponible ahora</p><h2 className="mt-1 text-lg font-bold">Exportar reportes</h2><p className="mt-1 text-sm text-slate-500">CSV compatible con Excel y diálogo de impresión para generar PDF.</p></div><div className="flex flex-wrap gap-2"><Link className="border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50" to="/reportes/exportaciones">CSV / impresión PDF</Link><Link className="bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800" to="/reportes/ejecutivos">Reporte ejecutivo</Link></div></div></section>
 

@@ -91,7 +91,7 @@ export default function WeeklyInventoryReportsPage() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Reportes · inventario</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Reportes semanales</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-500">Se genera automáticamente cada lunes a las 08:00, hora del centro de México. El reporte queda dentro de la aplicación y puede descargarse en CSV; no se envía por correo.</p>
+        <p className="mt-2 max-w-3xl text-sm text-slate-500">Consulta aquí el corte semanal, actualizado los lunes a las 08:00 (hora del centro de México); descárgalo en CSV.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {!isManager && <button type="button" className="bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" disabled={busy} onClick={() => void generateReport()}>{busy ? "Procesando…" : "Generar semana actual"}</button>}

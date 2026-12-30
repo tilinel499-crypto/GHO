@@ -135,7 +135,7 @@ function SupportRequestsPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Operaciones conectadas</p>
           <h1 className="mt-1 text-2xl font-black text-slate-950">Mesa de ayuda y autorizaciones</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-600">Una solicitud aprobada genera una orden de trabajo vinculada para dar seguimiento a la revisión del disco.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">Solicita la revisión de un disco; al aprobarse, se crea una orden de trabajo.</p>
         </div>
         <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{requests.filter((request) => request.estado === "PENDIENTE_APROBACION").length} pendientes</span>
       </header>

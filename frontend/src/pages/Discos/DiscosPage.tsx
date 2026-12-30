@@ -706,7 +706,7 @@ export function DiscosPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <header className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Inventario técnico · {data.discos.length} registros</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Discos de videovigilancia</h1><p className="mt-2 text-sm text-slate-500">Ubicación, ciclo de vida, salud y mantenimiento en una sola vista.</p><p className={`mt-2 text-xs font-semibold ${apiError ? "text-amber-700" : "text-emerald-700"}`}>{apiError ? `Modo local: ${apiError}` : apiNotice || (loadingDisks ? "Conectando con el backend…" : "Conectado al inventario del servidor")}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Inventario técnico · {data.discos.length} registros</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Discos de videovigilancia</h1><p className="mt-2 text-sm text-slate-500">Busca un disco para revisar su ubicación, estado y mantenimiento.</p><p className={`mt-2 text-xs font-semibold ${apiError ? "text-amber-700" : "text-emerald-700"}`}>{apiError ? `Modo local: ${apiError}` : apiNotice || (loadingDisks ? "Conectando con el backend…" : "Conectado al inventario del servidor")}</p></div>
         <Button icon="+" data-shortcut-new onClick={openNew}>Registrar disco</Button>
       </header>
 

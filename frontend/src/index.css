@@ -4,6 +4,8 @@
   font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif;
   line-height: 1.5;
   font-weight: 400;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv11", "ss01";
   color: #17243a;
   background: #f3f6fa;
   font-synthesis: none;
@@ -33,7 +35,18 @@ body {
     radial-gradient(ellipse at 5% 48%, rgba(40, 82, 130, 0.045), transparent 36rem),
     var(--app-bg);
   font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv11", "ss01";
   color: var(--text-strong);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .app-frame {

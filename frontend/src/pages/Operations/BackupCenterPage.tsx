@@ -101,7 +101,7 @@ function BackupCenterPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Administración · Continuidad</p>
           <h1 className="mt-1 text-3xl font-black text-slate-950">Respaldos y recuperación</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">Crea respaldos manuales de PostgreSQL, verifica archivo y checksum, y conserva evidencia de pruebas de restauración en un destino aislado.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-600">Genera respaldos, verifica el checksum y registra pruebas de restauración.</p>
         </div>
         {canAdminister && <button type="button" disabled={working || status?.configurado !== true} onClick={() => void createBackup()} className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
           {working ? "Procesando…" : "Crear respaldo"}

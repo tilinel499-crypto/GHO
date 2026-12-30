@@ -338,7 +338,7 @@ function DailyTechnicalOperationsPage() {
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Operaciones · captura técnica</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Operación diaria técnica</h1>
-        <p className="mt-2 text-sm text-slate-600">Registra el cambio de disco por autobús. La fecha y el responsable se toman de la sesión y el inventario se actualiza al guardar.</p>
+        <p className="mt-2 text-sm text-slate-600">Registra el intercambio D1/D2 con datos del autobús; fecha y responsable se asignan desde tu sesión.</p>
       </header>
 
       {error && <p role="alert" className="border-l-4 border-rose-500 bg-rose-50 px-4 py-3 text-sm text-rose-900">{error}</p>}
@@ -355,7 +355,7 @@ function DailyTechnicalOperationsPage() {
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-700 text-sm font-bold text-white">1</span>
           <div>
             <h2 className="text-lg font-bold text-slate-900">Datos del autobús y del servicio</h2>
-            <p className="mt-1 text-sm text-slate-600">Indica la unidad, la posición que se atenderá, el chofer y el destino.</p>
+            <p className="mt-1 text-sm text-slate-600">Elige unidad y posición; captura chofer y destino.</p>
           </div>
         </div>
         <div className="grid gap-4 md:grid-cols-2">

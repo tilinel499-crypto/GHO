@@ -150,7 +150,7 @@ function IntegrityCenterPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Gobierno de datos · HDO</p>
           <h1 className="mt-1 text-3xl font-black text-slate-950">Centro de integridad</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">Detecta discrepancias y conviértelas en casos revisables. El análisis no corrige ni reescribe discos, asignaciones o historiales.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-600">Revisa discrepancias y crea casos sin modificar los registros originales.</p>
         </div>
         {canManage && <button type="button" disabled={working} onClick={() => void runScan()} className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
           {working ? "Analizando…" : "Analizar ahora"}

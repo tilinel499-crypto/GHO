@@ -111,7 +111,7 @@ function SlaManagementPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Administración · Supervisión técnica</p>
           <h1 className="mt-1 text-3xl font-black text-slate-950">SLA y escalamientos</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">Define tiempos aprobados por prioridad y revisa incumplimientos de respuesta y resolución. No se asignan tiempos por defecto.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-600">Configura tiempos por prioridad y revisa incumplimientos; no hay valores predeterminados.</p>
         </div>
         <button type="button" disabled={loading} onClick={() => void loadData()} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Actualizar datos</button>
       </header>

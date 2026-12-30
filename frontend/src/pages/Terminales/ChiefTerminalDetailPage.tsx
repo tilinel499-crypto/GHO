@@ -62,7 +62,7 @@ export default function ChiefTerminalDetailPage() {
       <header className="mb-5 rounded-[24px] bg-slate-950 px-5 py-6 text-white">
         <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300">Jefe · Supervisión detallada</p>
         <h1 className="mt-2 text-3xl font-bold">{terminalName}</h1>
-        <p className="mt-2 text-sm text-slate-300">Personal, activos, operaciones e incidencias de esta terminal.</p>
+        <p className="mt-2 text-sm text-slate-300">Consulta personal, activos y actividad de esta terminal.</p>
       </header>
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error} <button type="button" onClick={retry} className="font-bold underline">Reintentar</button></div>}

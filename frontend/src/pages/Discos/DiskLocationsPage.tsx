@@ -37,7 +37,7 @@ function DiskLocationsPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Consulta de activos</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-950">Ubicación de discos</h1>
-          <p className="mt-1 text-sm text-slate-600">Terminal, unidad asignada, ubicación física y chofer responsable.</p>
+          <p className="mt-1 text-sm text-slate-600">Busca por disco, unidad o chofer para localizarlo.</p>
         </div>
         <label className="w-full text-xs font-semibold text-slate-700 sm:max-w-sm">
           Buscar

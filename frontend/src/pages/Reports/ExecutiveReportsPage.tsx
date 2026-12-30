@@ -124,7 +124,7 @@ function ExecutiveReportsPage() {
 
   return <div className="mx-auto max-w-7xl">
     <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Reportes · Gerencia</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Resumen ejecutivo</h1><p className="mt-2 text-sm text-slate-500">Indicadores calculados con inventario, incidencias, órdenes y reemplazos del backend.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Reportes · Gerencia</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Resumen ejecutivo</h1><p className="mt-2 text-sm text-slate-500">Revisa inventario, incidencias, órdenes y reemplazos por periodo.</p></div>
       <button type="button" className="bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" onClick={exportReport} disabled={loading || Boolean(error) || !hasValidRange}>Exportar CSV del periodo</button>
     </header>
     {error && <div role="alert" className="mb-5 border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}

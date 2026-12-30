@@ -88,7 +88,7 @@ function OfflineSyncPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Operación confiable</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-950">Sincronización offline</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">Consulta únicamente las capturas y borradores guardados en este dispositivo para tu cuenta. Los elementos con conflicto requieren revisión en su módulo de origen.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-600">Revisa borradores locales y resuelve los conflictos desde su módulo de origen.</p>
           <p className="mt-2 max-w-3xl text-xs text-slate-500">En dispositivos compatibles, el shell estático puede abrirse sin conexión; los datos del servidor y la sincronización requieren internet. Las respuestas API autenticadas no se guardan en la caché offline.</p>
         </div>
         <div className="flex flex-wrap gap-2">

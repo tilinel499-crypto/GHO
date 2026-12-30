@@ -248,7 +248,7 @@ export default function AdminUsersPage() {
                 <header className="border-b border-slate-200 px-5 py-4 sm:px-6">
                     <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Alta segura</p>
                     <h2 className="mt-1 text-lg font-bold text-slate-950">Crear cuenta de operación</h2>
-                    <p className="mt-1 text-sm text-slate-600">Define el rol y la ubicación para que la cuenta aparezca en el equipo correcto.</p>
+                    <p className="mt-1 text-sm text-slate-600">Asigna un rol y una terminal para incorporar la cuenta al equipo.</p>
                 </header>
                 <form onSubmit={handleSubmit} className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
                 <label className="block text-sm font-semibold text-slate-700">
@@ -333,7 +333,7 @@ export default function AdminUsersPage() {
                 <header className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h2 className="text-lg font-bold">Directorio de usuarios</h2>
-                        <p className="mt-1 text-sm text-slate-600">Cuentas agrupadas por región, terminal y rol; se identifica a la Jefatura vinculada. El estado muestra si la cuenta está habilitada, no si inició jornada.</p>
+                        <p className="mt-1 text-sm text-slate-600">Consulta cuentas por región, terminal y rol. El estado indica acceso, no jornada activa.</p>
                     </div>
                     <p className="text-xs font-semibold text-slate-500">{users.length} cuentas</p>
                 </header>

@@ -161,7 +161,7 @@ function InventoryPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Control de existencias</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Inventario inteligente</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-500">Consulta el estado real de cada disco, prioriza reposición y reserva equipos sin perder su trazabilidad.</p>
+        <p className="mt-2 max-w-3xl text-sm text-slate-500">Busca discos, consulta existencias y reserva equipos disponibles.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Link className="inline-flex items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" to="/discos">Ver fichas y etiquetas QR</Link>

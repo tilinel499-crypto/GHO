@@ -111,7 +111,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
     eyebrow: "Jefe · Centro de mando departamental",
     title: "Ve la operación y decide dónde intervenir.",
     description: "Supervisa terminales, personal, activos y excepciones dentro de tu alcance departamental.",
-    dashboardTitle: "Tu departamento en una sola vista",
+    dashboardTitle: "Control departamental",
     dashboardDescription: "Compara terminales, consulta actividad registrada y abre las alertas que requieren seguimiento.",
     metrics: [
       { key: "disks", label: "Discos activos", detail: "Activos visibles en tu alcance", tone: "blue" },
@@ -130,7 +130,7 @@ export const roleWorkspaces: Record<string, RoleWorkspace> = {
   Gerente: {
     eyebrow: "Gerencia · Resumen ejecutivo",
     title: "Actividad de las terminales de tu personal.",
-    description: "Consulta únicamente un resumen ejecutivo de actividad dentro de las terminales a las que pertenece el personal supervisado.",
+    description: "Consulta indicadores y actividad de las terminales de tu personal.",
     dashboardTitle: "Resumen de actividad",
     dashboardDescription: "Indicadores y actividad registrados; sin operaciones técnicas ni acciones de captura.",
     metrics: [

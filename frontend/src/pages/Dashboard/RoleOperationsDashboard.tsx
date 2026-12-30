@@ -11,7 +11,7 @@ const rolePresentation: Record<OperationalRole, { eyebrow: string; title: string
   Coordinador: {
     eyebrow: "Coordinador · Operación de terminal",
     title: "Organiza el turno de tu terminal.",
-    description: "Prioriza incidencias, revisiones y trabajo de tu equipo dentro del alcance asignado.",
+    description: "Prioriza incidencias, revisiones y tareas del equipo.",
   },
   Tecnico: {
     eyebrow: "Técnico · Trabajo asignado",
@@ -26,7 +26,7 @@ const rolePresentation: Record<OperationalRole, { eyebrow: string; title: string
   Supervisor: {
     eyebrow: "Supervisor · Prioridades del turno",
     title: "Coordina los casos que requieren atención.",
-    description: "Supervisa pendientes, incidencias e intervenciones de tu equipo visible.",
+    description: "Supervisa pendientes, incidencias e intervenciones del equipo.",
   },
   Consulta: {
     eyebrow: "Consulta · Información autorizada",

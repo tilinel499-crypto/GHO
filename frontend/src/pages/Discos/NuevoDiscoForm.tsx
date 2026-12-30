@@ -72,7 +72,7 @@ export interface DiscoFormData {
             <div className= "sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
                 <div>
                     <h2 id="nuevo-disco-titulo" className="text-xl font-bold text-slate-950">Nuevo Disco</h2>
-                    <p className="mt-1 text-sm text-slate-500">Registre la informacion del disco de videovigilancia</p>
+                    <p className="mt-1 text-sm text-slate-500">Completa la clave, marca, serie y terminal del disco.</p>
                 </div>
                 <button 
                     type="button"

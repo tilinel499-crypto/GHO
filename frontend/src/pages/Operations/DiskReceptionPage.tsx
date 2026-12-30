@@ -299,7 +299,7 @@ function DiskReceptionPage() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Operación · trazabilidad física</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Recepción de discos</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-500">Registra la llegada física, el estado recibido y el ciclo hasta revisión y devolución o salida.</p>
+        <p className="mt-2 max-w-3xl text-sm text-slate-500">Registra la recepción, inspección y devolución del disco.</p>
       </div>
       <Link className="inline-flex items-center gap-2 border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" to="/discos">Consultar expedientes</Link>
     </header>

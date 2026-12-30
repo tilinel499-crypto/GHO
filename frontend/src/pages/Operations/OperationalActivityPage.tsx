@@ -330,13 +330,12 @@ export default function OperationalActivityPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-200">Trabajo compartido</p>
           <h1 className="mt-2 text-3xl font-black">Centro de actividad operativa</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-300">Operaciones técnicas, incidencias, órdenes, intervenciones, movimientos y recepciones en un mismo flujo. Los registros físicos terminados se conservan; su colaboración ocurre en seguimientos auditados.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-300">Abre un registro para consultar el detalle y agregar seguimiento, comentarios o evidencia.</p>
         </div>
         <button type="button" className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/15 disabled:opacity-60" onClick={() => polling.retry()} disabled={loading}>
           {loading ? "Actualizando…" : "Actualizar"}
         </button>
       </div>
-      <p className="mt-4 text-xs text-sky-100">Actualización compartida por eventos del servidor y respaldo automático cada 15 segundos.</p>
     </header>
 
     <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-2 xl:grid-cols-5">

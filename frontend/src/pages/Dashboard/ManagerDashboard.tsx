@@ -274,7 +274,7 @@ function ManagerDashboard() {
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">GHO · Vista gerencial</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Resumen de operación</h1>
-        <p className="mt-2 text-sm text-slate-600">Estado de todas las bases, pendientes y actividad registrada. Indicadores de seguimiento, no telemetría en tiempo real.</p>
+        <p className="mt-2 text-sm text-slate-600">Consulta pendientes y actividad por terminal. Datos de seguimiento; no es monitoreo en tiempo real.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={exportReport} disabled={!dataReady || Boolean(error) || invalidDateRange}

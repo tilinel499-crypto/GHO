@@ -36,7 +36,7 @@ export default function CentralAdministrationPage() {
       <header className="mb-5 rounded-[24px] bg-slate-950 px-5 py-6 text-white">
         <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300">Administrador central · Plataforma</p>
         <h1 className="mt-2 text-3xl font-bold">Administración Central HDO</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Resumen de zonas, terminales y cuentas registrados en la plataforma.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Administra las zonas, terminales y cuentas de la organización.</p>
       </header>
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}

@@ -264,7 +264,7 @@ function ReviewSchedulePage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-300">Operación técnica · seguimiento</p>
         <h1 className="mt-1 text-3xl font-black text-white">Agenda de revisiones</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-400">Organiza las fechas objetivo, responsables y pendientes de cada disco. Las fechas y lecturas provienen de los registros de HDO; no se asignan horas de cita automáticamente.</p>
+        <p className="mt-2 max-w-3xl text-sm text-slate-400">Asigna fecha objetivo y responsable a cada revisión. No se crean citas por hora.</p>
         <p className="mt-2 text-xs text-slate-500" aria-live="polite">
           {lastUpdatedAt
             ? `Sincronizado ${isRefreshing ? "· actualizando…" : `a las ${lastUpdatedAt.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`}`

@@ -39,7 +39,7 @@ export default function FavoritesPage() {
     <header className="mb-7">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Preferencias de cuenta</p>
       <h1 className="mt-2 text-3xl font-bold text-slate-950">Favoritos</h1>
-      <p className="mt-2 text-sm text-slate-500">Tus discos guardados están disponibles al iniciar sesión desde cualquiera de tus dispositivos.</p>
+      <p className="mt-2 text-sm text-slate-500">Tus discos favoritos se sincronizan con tu cuenta.</p>
     </header>
     <AssetWorkspaceNav workspace="inventory" />
     {error && <div role="alert" className="mb-4 border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}

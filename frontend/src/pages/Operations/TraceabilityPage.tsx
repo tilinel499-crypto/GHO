@@ -143,7 +143,7 @@ function TraceabilityPage() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-800">Trazabilidad integral</p>
           <h1 className="mt-2 text-3xl font-bold text-slate-950">Historial de autobuses, discos y bandejas</h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">Consulta movimientos, intervenciones, revisiones de grabación y capturas QR con responsable y fecha.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-600">Busca un activo para consultar movimientos, intervenciones, revisiones y capturas QR.</p>
         </div>
         <button type="button" className="rounded-xl bg-orange-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" onClick={downloadCsv} disabled={loading || filteredEvents.length === 0}>Descargar CSV</button>
       </header>

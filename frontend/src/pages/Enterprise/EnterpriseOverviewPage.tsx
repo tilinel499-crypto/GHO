@@ -68,7 +68,7 @@ function EnterpriseOverviewPage() {
   return (
     <div className="mx-auto max-w-[1500px]">
       <header className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">GHO · Gobierno empresarial</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Control corporativo</h1><p className="mt-2 text-sm text-slate-500">Indicadores, proveedores, contratos y evidencia documental.</p></div>
+        <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">GHO · Gobierno empresarial</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Control corporativo</h1><p className="mt-2 text-sm text-slate-500">Revisa indicadores corporativos, contratos y proveedores.</p></div>
         <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setProviderFormOpen(true)}>Nuevo proveedor</Button><Button onClick={() => setDocumentFormOpen(true)}>Subir documento</Button></div>
       </header>
 

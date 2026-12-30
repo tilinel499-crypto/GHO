@@ -44,7 +44,7 @@ export default function PapeleraPage() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Administración · recuperación</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Papelera de discos</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-500">Los registros se conservan hasta una purga manual. Solo Supervisores y Administradores pueden restaurarlos.</p>
+        <p className="mt-2 max-w-3xl text-sm text-slate-500">Administradores y Supervisores pueden restaurar; la purga es manual.</p>
       </div>
       <Link to="/discos" className="border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Volver al inventario</Link>
     </header>

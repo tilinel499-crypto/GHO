@@ -233,7 +233,7 @@ function RefaccionesPage() {
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Almacén · operación</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Refacciones</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-600">Existencia, reservas por orden, consumo parcial y trazabilidad por terminal. Las reservas no reducen el inventario físico hasta registrar el consumo.</p>
+        <p className="mt-2 max-w-3xl text-sm text-slate-600">Consulta existencias y reserva refacciones por orden; el inventario se descuenta al registrar el consumo.</p>
       </div>
       {canManageCatalog && <Button onClick={() => setAction({ kind: "create" })}>Nueva refacción</Button>}
     </header>

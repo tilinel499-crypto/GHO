@@ -166,7 +166,7 @@ function AuxiliaryInspectionPage() {
 
   return <div className="mx-auto max-w-5xl space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Verificación en campo</p><h1 className="mt-1 text-3xl font-black text-slate-950">Inspección física</h1><p className="mt-2 text-sm text-slate-600">Checklist visual rápido; no reemplaza una prueba SMART ni modifica inventario.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Verificación en campo</p><h1 className="mt-1 text-3xl font-black text-slate-950">Inspección física</h1><p className="mt-2 text-sm text-slate-600">Completa el checklist visual; no reemplaza SMART ni modifica el inventario.</p></div>
       <Link to="/auxiliar" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800">Mi espacio</Link>
     </header>
 

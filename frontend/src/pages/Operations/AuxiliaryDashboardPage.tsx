@@ -49,7 +49,7 @@ function AuxiliaryDashboardPage() {
     <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-6 text-white shadow-xl sm:p-8">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">GHO · Espacio Auxiliar</p>
       <h1 className="mt-2 text-3xl font-black sm:text-4xl">Buen día{user?.nombre ? `, ${user.nombre.split(" ")[0]}` : ""}</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Tus herramientas de campo en un solo lugar. Las consultas y capturas quedan vinculadas a tu usuario y a la terminal asignada.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Escanea activos, registra operaciones D1/D2 y completa las inspecciones asignadas.</p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Link className="inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-cyan-50" to="/operacion-diaria">Empezar operación</Link>
         <Link className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10" to="/auxiliar/actividad">Ver mi actividad</Link>

@@ -160,7 +160,7 @@ function UnitsPage() {
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Catálogo operativo</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-950">Unidades</h1>
-        <p className="mt-2 text-sm text-slate-600">Registra autobuses, conserva sus relaciones con discos y consulta sus movimientos históricos.</p>
+        <p className="mt-2 text-sm text-slate-600">Registra unidades y consulta los discos y movimientos asociados.</p>
       </header>
 
       <AssetWorkspaceNav workspace="sites" />

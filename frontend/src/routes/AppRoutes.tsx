@@ -91,13 +91,13 @@ function AppRoutes() {
         <Route element={<MainLayout><PapeleraPage /></MainLayout>} path="/discos/papelera" />
         <Route element={<MainLayout><FavoritesPage /></MainLayout>} path="/favoritos" />
         <Route element={<MainLayout><InventoryPage /></MainLayout>} path="/inventario" />
-        <Route element={<MainLayout><SectionPage title="Historial de Revisiones" subtitle="Registro de todas las revisiones realizadas" type="revisiones" /></MainLayout>} path="/revisiones" />
-        <Route element={<MainLayout><SectionPage title="Centro de Alertas" subtitle="Discos que requieren atención inmediata" type="alertas" /></MainLayout>} path="/alertas" />
-        <Route element={<MainLayout><SectionPage title="Generación de Reportes" subtitle="Exporta información de la plataforma" type="reportes" /></MainLayout>} path="/reportes" />
+        <Route element={<MainLayout><SectionPage title="Historial de Revisiones" subtitle="Revisa mediciones y resultados por disco." type="revisiones" /></MainLayout>} path="/revisiones" />
+        <Route element={<MainLayout><SectionPage title="Centro de Alertas" subtitle="Prioriza discos que requieren revisión." type="alertas" /></MainLayout>} path="/alertas" />
+        <Route element={<MainLayout><SectionPage title="Generación de Reportes" subtitle="Filtra resultados y descarga reportes." type="reportes" /></MainLayout>} path="/reportes" />
         <Route element={<MainLayout><TraceabilityPage /></MainLayout>} path="/trazabilidad" />
-        <Route element={<MainLayout><SectionPage title="Incidencias" subtitle="Registro y seguimiento de incidentes operativos" type="incidencias" /></MainLayout>} path="/incidencias" />
-        <Route element={<MainLayout><SectionPage title="Reemplazos" subtitle="Flujo de solicitud, aprobacion y cambio de discos" type="reemplazos" /></MainLayout>} path="/reemplazos" />
-        <Route element={<MainLayout><SectionPage title="Grabadores DVR y NVR" subtitle="Inventario de equipos y discos instalados" type="grabadores" /></MainLayout>} path="/grabadores" />
+        <Route element={<MainLayout><SectionPage title="Incidencias" subtitle="Registra problemas y actualiza su seguimiento." type="incidencias" /></MainLayout>} path="/incidencias" />
+        <Route element={<MainLayout><SectionPage title="Reemplazos" subtitle="Solicita o confirma el reemplazo de discos." type="reemplazos" /></MainLayout>} path="/reemplazos" />
+        <Route element={<MainLayout><SectionPage title="Grabadores DVR y NVR" subtitle="Administra grabadores y discos instalados por unidad." type="grabadores" /></MainLayout>} path="/grabadores" />
         <Route element={<MainLayout><AdminUsersPage /></MainLayout>} path="/usuarios" />
         <Route element={<MainLayout><TerminalManagementPage /></MainLayout>} path="/terminales" />
         <Route element={<MainLayout><ChiefTerminalDetailPage /></MainLayout>} path="/terminales/:terminalId" />
@@ -108,21 +108,21 @@ function AppRoutes() {
         <Route element={<MainLayout><CentralAdministrationPage /></MainLayout>} path="/administracion-central" />
         <Route element={<MainLayout><QuickOperationalHubPage /></MainLayout>} path="/operacion-rapida" />
         <Route element={<MainLayout><OperationalActivityPage /></MainLayout>} path="/actividad-operativa" />
-        <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Inventario, grabadores asociados y estado de conexion" type="camaras" /></MainLayout>} path="/camaras" />
+        <Route element={<MainLayout><SectionPage title="Camaras" subtitle="Consulta cámaras, grabadores asociados y conexión." type="camaras" /></MainLayout>} path="/camaras" />
         <Route element={<MainLayout><RefaccionesPage /></MainLayout>} path="/refacciones" />
         <Route element={<MainLayout><ReviewSchedulePage /></MainLayout>} path="/mantenimiento" />
-        <Route element={<MainLayout><SectionPage title="Ordenes de trabajo" subtitle="Asignacion, prioridad y seguimiento de trabajos" type="ordenes" /></MainLayout>} path="/ordenes" />
-        <Route element={<MainLayout><SectionPage title="Movimientos de inventario" subtitle="Cambios de ubicacion con responsable y fecha" type="movimientos" /></MainLayout>} path="/movimientos" />
-        <Route element={<MainLayout><SectionPage title="Bitacora de auditoria" subtitle="Registro de cambios y responsables" type="auditoria" /></MainLayout>} path="/auditoria" />
+        <Route element={<MainLayout><SectionPage title="Ordenes de trabajo" subtitle="Asigna responsables y fechas; actualiza los avances." type="ordenes" /></MainLayout>} path="/ordenes" />
+        <Route element={<MainLayout><SectionPage title="Movimientos de inventario" subtitle="Consulta traslados, asignaciones y bajas por disco." type="movimientos" /></MainLayout>} path="/movimientos" />
+        <Route element={<MainLayout><SectionPage title="Bitacora de auditoria" subtitle="Filtra cambios por registro, usuario y fecha." type="auditoria" /></MainLayout>} path="/auditoria" />
         <Route element={<MainLayout><MantenimientoPreventivoPage /></MainLayout>} path="/riesgos" />
-        <Route element={<MainLayout><SectionPage title="Roles" subtitle="Permisos de referencia para cada perfil" type="roles" /></MainLayout>} path="/roles" />
-        <Route element={<MainLayout><SectionPage title="Configuracion y catalogos" subtitle="Catalogos de estados, prioridades y politicas operativas" type="configuracion" /></MainLayout>} path="/configuracion" />
-        <Route element={<MainLayout><SectionPage title="Mapa de activos" subtitle="Jerarquia fisica y logica de terminales, racks, grabadores, discos y camaras" type="activos" /></MainLayout>} path="/activos" />
+        <Route element={<MainLayout><SectionPage title="Roles" subtitle="Consulta permisos y alcance de cada perfil." type="roles" /></MainLayout>} path="/roles" />
+        <Route element={<MainLayout><SectionPage title="Configuracion y catalogos" subtitle="Administra catálogos y políticas operativas." type="configuracion" /></MainLayout>} path="/configuracion" />
+        <Route element={<MainLayout><SectionPage title="Mapa de activos" subtitle="Ubica terminales, unidades, grabadores y discos." type="activos" /></MainLayout>} path="/activos" />
         <Route element={<MainLayout><OperationalReportsPage /></MainLayout>} path="/reportes/operativos" />
         <Route element={<MainLayout><ExecutiveReportsPage /></MainLayout>} path="/reportes/ejecutivos" />
         <Route element={<MainLayout><WeeklyInventoryReportsPage /></MainLayout>} path="/reportes/semanales" />
         <Route element={<MainLayout><TechnicalReportsPage /></MainLayout>} path="/reportes/tecnicos" />
-        <Route element={<MainLayout><SectionPage title="Exportaciones" subtitle="Descargas de inventario e incidencias" type="exportaciones" /></MainLayout>} path="/reportes/exportaciones" />
+        <Route element={<MainLayout><SectionPage title="Exportaciones" subtitle="Exporta inventario e incidencias en CSV o PDF." type="exportaciones" /></MainLayout>} path="/reportes/exportaciones" />
         <Route element={<MainLayout><TechnicalAssistantPage /></MainLayout>} path="/asistente-tecnico" />
         <Route element={<MainLayout><ReviewCapturePage /></MainLayout>} path="/revisiones/nueva" />
       </Routes>

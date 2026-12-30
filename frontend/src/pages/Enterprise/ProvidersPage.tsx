@@ -89,7 +89,7 @@ function ProvidersPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">GHO · Gestión empresarial</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Proveedores</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-500">Contactos, compras asociadas y estado de los proveedores de la operación.</p>
+          <p className="mt-2 max-w-2xl text-sm text-slate-500">Registra proveedores y consulta sus compras, contactos y garantías.</p>
         </div>
         <Button icon="＋" onClick={() => { setFormError(""); setFormOpen(true); }}>Nuevo proveedor</Button>
       </header>

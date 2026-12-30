@@ -60,7 +60,7 @@ export default function AuthorizationCenterPage() {
       <header className="mb-5 rounded-[24px] bg-slate-950 px-5 py-6 text-white">
         <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300">Control departamental · Autorizaciones</p>
         <h1 className="mt-2 text-3xl font-bold">Centro de autorizaciones</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Consolida solicitudes pendientes y abre el flujo real donde corresponde decidir.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">Abre cada solicitud pendiente para revisar los datos y tomar una decisión.</p>
       </header>
 
       {error && <div role="alert" className="mb-4 flex justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={retry} className="font-bold underline">Reintentar</button></div>}
